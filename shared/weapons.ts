@@ -19,6 +19,8 @@ export const GUNS: (Gun | undefined)[] = [undefined,
   { name: 'Assault rifle', ammo: 20, cool: 6, burst: 4, kick: 14, spread: 1.5, shot: 9, long: true },
 ];
 export const CANS = [undefined, { name: 'Grenade', count: 3 }, { name: 'Tar charge', count: 2 }, { name: 'Oil bottle', count: 2 }] as const;
+/** How far away something may lie to take it with crouch and attack, or attack while rolling. */
+export const TAKE_REACH = 22;
 export const WRENCH = { name: 'Pipe wrench', hits: 10, damage: 6, reach: 5 };
 /** Things lying around: 1-8 guns, 9-11 throwables, 12 the wrench, 13 the bandage, 14 the medkit. */
 /** Crane loads: how much their cable takes, and the damage to whoever they fall on. */

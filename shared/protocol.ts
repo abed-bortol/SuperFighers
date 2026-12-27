@@ -6,7 +6,7 @@ import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
 /** How many fighters there are to pick from. */
 export const CREWS = 10;
-export const VERSION = 30;
+export const VERSION = 31;
 export const MAX_PLAYERS = 8;
 export const SNAPSHOT_EVERY = 1; // ticks, so 60 per second
 
@@ -39,7 +39,7 @@ export type ToServer =
 export type ToClient =
   | { t: 'hi'; i: number; room: string }
   | { t: 'no'; why: 'full' | 'version' | 'room' | 'busy' | 'moved' }
-  | { t: 'who'; p: Seat[]; goal: number; rise: boolean } // one seat for each place
+  | { t: 'who'; p: Seat[]; goal: number; rise: boolean; host: number } // one seat for each place, and which one made the room
   | { t: 's'; k: number; m: number; a: number; b: PackedMatch | 0; g: number; f: number[][]; r: number[][][] } // tick, map, last input used, broken glass bits, fighters, the rest of the room
   | { t: 'pong'; n: number };
 

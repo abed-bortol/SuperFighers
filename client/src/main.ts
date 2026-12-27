@@ -2,8 +2,8 @@ import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import { CRANE_DECK, MAPS, arenaFor } from '../../shared/map.ts';
 import { ESCAPE, STRIKES } from '../../shared/melee.ts';
-import { GUN_OUT, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, itemName } from '../../shared/weapons.ts';
-import { HELD, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
+import { GUN_OUT, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, TAKE_REACH, itemName } from '../../shared/weapons.ts';
+import { HELD, itemNear, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
 import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type Tuning, type World } from '../../shared/sim.ts';
 import { AIM_HAND, ANIM, CREW, DIVE_TILTS, FOOT, PERCH, SIZE, drawFrame } from './fighters.ts';
@@ -14,7 +14,7 @@ import { NetGame, SlowLine, along, glide, type Shown, type Things } from './net.
 import { BOT, EMPTY, GOALS, MAX_PLAYERS, PERSON, VERSION, notReady, roomCode, type Seat, type ToClient, type ToServer } from '../../shared/protocol.ts';
 import { sideOf, FIGHT, MATCH_OVER, READY, ROUND_OVER, TIDE_AT, TIDE_WARN, newMatch, seaOf, standing } from '../../shared/match.ts';
 import { botInput, newBrain, type Brain } from '../../shared/bots.ts';
-import { TEAM_COLORS, drawBoard, goalText, drawMenu, drawPause, drawResults, seatName, winnerName, type MenuState } from './menu.ts';
+import { TEAM_COLORS, drawBoard, goalText, drawMenu, drawPause, drawResults, isBoss, seatName, winnerName, type MenuState } from './menu.ts';
 import { drawEntry, drawInvite, inviteLinks } from './invite.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -273,7 +273,7 @@ function drawThings(t: Things, dt: number, now: number, shown: Shown[], near: Sh
   while (rings.length && rings[0].t > .3) rings.shift();
   // Say what is on the floor when a fighter stands on it
   labels.forEach(l => { l.visible = false; });
-  near.forEach((s, i) => { const q = s.f.mode === 'move' && t.items.find(q => Math.abs(q.x - s.x) < 11 && Math.abs(q.y - s.y) < 8); if (!q || !labels[i]) return; const l = labels[i]; l.visible = true; l.text = itemName(q.kind); l.position.set(Math.round(view.x + q.x * view.scale.x), Math.round(view.y + (q.y + 5) * view.scale.x)); });
+  near.forEach((s, i) => { const q = s.f.mode === 'move' && world.items[itemNear(world, s.x, s.y, TAKE_REACH)]; if (!q || !labels[i]) return; const l = labels[i]; l.visible = true; l.text = itemName(q.kind); l.position.set(Math.round(view.x + q.x * view.scale.x), Math.round(view.y + (q.y + 5) * view.scale.x)); });
 }
 /** The weapon in a fighter's hands. Guns only come out to aim and shoot. */
 function drawGun(s: Shown) {
@@ -452,19 +452,20 @@ function render(now: number, alpha: number, dt: number) {
 }
 
 // ---------- menu, results and calls ----------
-const state = (): MenuState => link ? { seats: link.game.seats, goal: link.game.goal, rise: link.game.rise, map: arenaFor(world.map), me: link.game.me, online: true, running: !!world.match, room: link.room } : { seats, goal, rise, map: arenaFor(arena), me: 0, online: false, running: playing === 'match' };
-function chooseMap(i: number) { if (link) { if (world.map !== i) link.say({ t: 'map', m: i }); } else { arena = i; store.set('stormdock-map', String(i)); const was = playing; goLocal(); playing = was === 'practice' ? was : 'menu'; } }
+const state = (): MenuState => link ? { seats: link.game.seats, goal: link.game.goal, rise: link.game.rise, map: arenaFor(world.map), me: link.game.me, online: true, running: !!world.match, room: link.room, host: link.game.host } : { seats, goal, rise, map: arenaFor(arena), me: 0, online: false, running: playing === 'match', host: 0 };
+function chooseMap(i: number) { if (link) { if (isBoss(state()) && world.map !== i) link.say({ t: 'map', m: i }); } else { arena = i; store.set('stormdock-map', String(i)); const was = playing; goLocal(); playing = was === 'practice' ? was : 'menu'; } }
 function startMatch() {
   if (link) { link.say({ t: 'start' }); return; } if (notReady(seats)) return;
   arena = arenaFor(arena); world = newMatch(arena, seats.map(s => s.kind ? s.team : -1), goal, rise); here = -1; seenRound = 0; playing = 'match'; paused = false; two = false; menuKey = ''; down.clear();
   brains.clear(); seats.forEach((s, i) => { if (s.kind >= BOT) brains.set(i, newBrain(s.kind - BOT)); }); $('hint').hidden = true;
 }
-function toMenu() { if (link) { if (world.match) link.say({ t: 'stop' }); lobby = true; } else { goLocal(); playing = 'menu'; } menuKey = ''; }
+function toMenu() { if (link) { if (world.match && !isBoss(state())) return; if (world.match) link.say({ t: 'stop' }); lobby = true; } else { goLocal(); playing = 'menu'; } menuKey = ''; }
 /** Shows the right screen over the game, and only touches the page when something changed. */
 function overlay() {
-  $('fresh').hidden = !!link || playing !== 'practice';
   const box = $('menu'), m = world.match, st = state(), open = link ? lobby && !m : playing === 'menu', ready = !link || (link.game.me >= 0 && st.seats.length > 0);
-  const key = m?.phase === MATCH_OVER ? 'over' + m.winner + JSON.stringify(st.seats) : paused ? 'pause' : entry && !link && playing === 'menu' ? 'entry' + said : open && ready && link && invite ? 'invite' + link.room + lanPick + st.me + JSON.stringify(st.seats) : open && ready ? 'menu' + st.map + st.goal + st.rise + st.online + st.me + JSON.stringify(st.seats) : 'none';
+  const boss = isBoss(st); $('fresh').hidden = !!link || playing !== 'practice'; $('to-menu').hidden = !boss && !!m; // it would end the match for everyone
+  if (mapsOpen !== boss) { mapsOpen = boss; document.querySelectorAll<HTMLButtonElement>('#maps button').forEach(b => { b.disabled = !boss; }); }
+  const key = m?.phase === MATCH_OVER ? 'over' + m.winner + st.host + JSON.stringify(st.seats) : paused ? 'pause' : entry && !link && playing === 'menu' ? 'entry' + said : open && ready && link && invite ? 'invite' + link.room + lanPick + st.me + JSON.stringify(st.seats) : open && ready ? 'menu' + st.map + st.goal + st.rise + st.online + st.me + '/' + st.host + JSON.stringify(st.seats) : 'none';
   if (key !== menuKey) {
     menuKey = key;
     if (key === 'none') { box.hidden = true; box.replaceChildren(); }
@@ -487,7 +488,7 @@ function overlay() {
   else if (m?.phase === ROUND_OVER) { const who = m.winner && winnerName(m, m.winner, st.seats, st.me, st.online); big = !who ? 'Nobody wins this round' : who === 'You' ? 'You win the round' : `${who} wins the round`; }
   if (callKey !== big) { callKey = big; const s = document.createElement('small'); s.textContent = small; $('call').replaceChildren(...(big ? [big, s] : [])); $('call').style.color = !link?.lost && m?.phase === ROUND_OVER && m.winner < 10 ? TEAM_COLORS[m.winner] ?? '' : ''; }
 }
-let callKey = '', boardKey = '';
+let mapsOpen = true, callKey = '', boardKey = '';
 
 app.ticker.add(() => {
   const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now; acc += dt;

@@ -18,12 +18,12 @@ const crewId = (n: unknown) => range(n, CREWS - 1) ? n as number : 0;
 
 export type Room = ReturnType<typeof newRoom>;
 export function newRoom(code: string, map: number) {
-  let { starts } = MAPS[map], changed = 0, goal = 2, rise = false, emptySince = Date.now();
+  let { starts } = MAPS[map], changed = 0, goal = 2, rise = false, host = -1, emptySince = Date.now();
   const players = new Map<number, Player>(), brains = new Map<number, Brain>();
   const nobody = (i: number): Seat => ({ kind: EMPTY, crew: i % CREWS, team: 0 }), seats = Array.from({ length: MAX_PLAYERS }, (_, i) => nobody(i));
   const world: World = { tick: 0, ...freshRoom(map), fighters: starts.map(p => ({ ...newFighter(p.x, p.y), active: false })) };
   const here = () => [...players.values()].filter(p => !p.lost);
-  const who = () => { for (const p of here()) send(p.ws, { t: 'who', p: seats, goal, rise }); };
+  const who = () => { for (const p of here()) send(p.ws, { t: 'who', p: seats, goal, rise, host }); };
   /** Back to walking around freely, without a match. */
   const free = () => { brains.clear(); Object.assign(world, freshRoom(map), { match: undefined, fighters: starts.map((p, i) => ({ ...newFighter(p.x, p.y), face: p.face ?? 1, active: players.has(i) })) }); };
 
@@ -36,7 +36,7 @@ export function newRoom(code: string, map: number) {
     // A free place, or else that of a computer fighter
     const empty = seats.findIndex(s => !s.kind), slot = empty >= 0 ? empty : seats.findIndex(s => s.kind >= BOT), taken = slot >= 0 && seats[slot].kind >= BOT;
     if (slot < 0) return;
-    const me: Player = { ws, key, slot, ...fresh() }; players.set(slot, me);
+    const me: Player = { ws, key, slot, ...fresh() }; players.set(slot, me); if (host < 0) host = slot;
     seats[slot] = { kind: PERSON, crew: crewId(crew), team: seats[slot].team }; brains.delete(slot);
     if (!world.match) world.fighters[slot] = { ...newFighter(starts[slot].x, starts[slot].y), face: starts[slot].face ?? 1 };
     else if (taken) { if (!world.match.teams[slot]) world.match.wins[slot] = 0; } else world.match.teams[slot] = 0; // in from the next round
@@ -44,7 +44,8 @@ export function newRoom(code: string, map: number) {
   }
 
   function remove(me: Player) {
-    players.delete(me.slot); leave(world, me.slot); seats[me.slot] = nobody(me.slot);
+    players.delete(me.slot); if (host === me.slot) host = (here()[0] ?? [...players.values()][0])?.slot ?? -1; // the next person looks after the room
+    leave(world, me.slot); seats[me.slot] = nobody(me.slot);
     const m = world.match;
     if (m) {
       m.teams[me.slot] = -1; m.wins[me.slot] = 0; // the next one here starts from zero
@@ -59,20 +60,20 @@ export function newRoom(code: string, map: number) {
   function tidy(hold: number) { for (const p of [...players.values()]) if (p.lost && Date.now() - p.lost > hold) remove(p); }
 
   function message(me: Player, m: any) {
+    const boss = me.slot === host; // only who made the room changes the settings and the computer fighters
     if (m.t === 'crew') { seats[me.slot].crew = crewId(m.c); who(); }
     else if (m.t === 'seat' && !world.match && range(m.i, MAX_PLAYERS - 1) && m.s && typeof m.s === 'object') {
-      // Anyone may set up the teams and the computer fighters, but nobody else's fighter
-      const s = seats[m.i], own = m.i === me.slot; if (s.kind === PERSON && !own) { if (!range(m.s.team, 4)) return; s.team = m.s.team; who(); return; }
+      const s = seats[m.i], own = m.i === me.slot; if (!own && (!boss || s.kind === PERSON)) return; // people choose their own fighter and team
       if (range(m.s.team, 4)) s.team = m.s.team; if (range(m.s.crew, CREWS - 1)) s.crew = m.s.crew;
       if (!own && range(m.s.kind, BOT + 2) && m.s.kind !== PERSON) s.kind = m.s.kind;
       who();
-    } else if (m.t === 'goal' && !world.match && GOALS.includes(m.n)) { goal = m.n; who(); }
-    else if (m.t === 'rise' && !world.match && typeof m.on === 'boolean') { rise = m.on; who(); }
-    else if (m.t === 'start' && (!world.match || world.match.phase === MATCH_OVER)) {
+    } else if (m.t === 'goal' && boss && !world.match && GOALS.includes(m.n)) { goal = m.n; who(); }
+    else if (m.t === 'rise' && boss && !world.match && typeof m.on === 'boolean') { rise = m.on; who(); }
+    else if (m.t === 'start' && boss && (!world.match || world.match.phase === MATCH_OVER)) {
       if (notReady(seats, 2)) return; brains.clear(); seats.forEach((s, i) => { if (s.kind >= BOT) brains.set(i, newBrain(s.kind - BOT)); });
       map = arenaFor(map); starts = MAPS[map].starts; const { tick } = world; Object.assign(world, newMatch(map, seats.map(s => s.kind ? s.team : -1), goal, rise), { tick }); who();
-    } else if (m.t === 'stop' && world.match) { free(); who(); }
-    else if (m.t === 'map' && (!world.match || world.match.phase === MATCH_OVER) && Number.isInteger(m.m) && MAPS[m.m] && m.m !== map && Date.now() - changed > 300) {
+    } else if (m.t === 'stop' && boss && world.match) { free(); who(); }
+    else if (m.t === 'map' && boss && (!world.match || world.match.phase === MATCH_OVER) && Number.isInteger(m.m) && MAPS[m.m] && m.m !== map && Date.now() - changed > 300) {
       map = m.m; changed = Date.now(); ({ starts } = MAPS[map]); free();
     }
     else if (m.t === 'in' && Number.isInteger(m.s) && Array.isArray(m.b) && m.b.length <= 30) {

@@ -405,10 +405,16 @@ export function drop(w: World, kind: number, n: number, x: number, y: number) {
   const floor = Math.min(...[...mapOf(w).solids, ...mapOf(w).platforms].filter(b => x >= b.x && x <= b.x + b.w && b.y >= y - 2).map(b => b.y));
   if (n > 0 && Number.isFinite(floor)) w.items.push({ kind, x, y: floor, n, t: W.DROPPED, turn: 0 });
 }
+/** The nearest thing lying within reach, with no wall in between. -1 when there is none. */
+export function itemNear(w: World, x: number, y: number, reach: number, ok: (q: Item) => unknown = () => true) {
+  let best = reach, found = -1;
+  w.items.forEach((q, i) => { const d = Math.abs(q.x - x); if (d < best && (i >= mapOf(w).spots.length || !q.t) && Math.abs(q.y - y) < 8 && ok(q) && (d < 11 || clear(w, x, y - 6, q.x, q.y - 6))) { best = d; found = i; } });
+  return found;
+}
 /** Take what lies here. `free`: only what we have nothing of, which happens by walking over it. Otherwise it takes
  *  crouch and attack, and replaces what we hold. Returns false when there is nothing to take. */
 export function pickUp(w: World, f: Fighter, full: boolean, free = false) {
-  const i = w.items.findIndex((q, i) => (i >= mapOf(w).spots.length || !q.t) && Math.abs(q.x - f.x) < 11 && Math.abs(q.y - f.y) < 8 && (free ? !has(f, q.kind) : wants(f, q)));
+  const i = itemNear(w, f.x, f.y, free ? 11 : W.TAKE_REACH, q => free ? !has(f, q.kind) : wants(f, q));
   if (i < 0) return false;
   if (!full) return true; // the server decides; until then only skip the attack
   const q = w.items[i], got = { ...q };

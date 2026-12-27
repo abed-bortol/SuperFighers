@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { explode } from '../shared/arms.ts';
+import { itemNear, mapOf, explode } from '../shared/arms.ts';
 import { PROPS, SPOTS, cargo } from '../shared/map.ts';
 import { packWorld, unpackWorld } from '../shared/protocol.ts';
 import { Btn, hurt, newFighter, newWorld, step, type World } from '../shared/sim.ts';
@@ -181,6 +181,14 @@ describe('pickups', () => {
       expect([f.gun, f.mode]).toEqual([RIFLE, 'roll']); expect(w.items).toHaveLength(SPOTS.length);
     }
     const w = room(), f = w.fighters[0]; f.x = SPOTS[0].x - 30; run(w, 3, R); run(w, 3); run(w, 2, R); run(w, 14, R | D); expect(f.gun).toBe(PISTOL);
+  });
+  it('crouch and attack, or a roll, also takes a gun that lies close by, but not a far one or one behind a wall', () => {
+    for (const [d, got] of [[20, RIFLE], [-20, RIFLE], [26, PISTOL]]) { const w = room(), f = w.fighters[0]; f.x = SPOTS[0].x + d; run(w, 5); expect(f.gun).toBe(PISTOL); run(w, 2, D | F); expect(f.gun).toBe(got); }
+    const w = room(), f = w.fighters[0]; Object.assign(f, { gun: 0, ammo: 0, x: SPOTS[0].x - 18 }); run(w, 5); expect(f.gun).toBe(0); // walking still has to touch it
+    const n = room(), o = n.fighters[0]; n.items.push({ ...n.items[0], kind: SMG, x: SPOTS[0].x + 14, t: 900 }); o.x = SPOTS[0].x + 12; run(n, 2, D | F); expect(o.gun).toBe(SMG); // the nearest one
+    const r = room(), q = r.fighters[0]; Object.assign(q, { x: SPOTS[0].x - 20, mode: 'roll', modeT: 0, vx: 0 }); run(r, 1, D | F); expect([q.gun, q.mode]).toEqual([RIFLE, 'roll']);
+    const b = room(), t = b.fighters[0], wall = mapOf(b).solids.find(o => o.w < 16 && o.h > 30)!; Object.assign(t, { x: wall.x - 5, y: wall.y + wall.h, fallFrom: wall.y + wall.h }); b.items = b.items.map(i => ({ ...i, t: 9999 })); // the other side of a thin wall
+    b.items.push({ kind: SMG, x: wall.x + wall.w + 1, y: t.y, n: 25, t: 900, turn: 0 }); expect(Math.abs(b.items.at(-1)!.x - t.x)).toBeLessThan(22); expect(itemNear(b, t.x, t.y, 22)).toBe(-1); expect(itemNear(b, wall.x + wall.w + 8, t.y, 22)).toBe(b.items.length - 1);
   });
   it('empty hands take what they walk over: gun, throwable and wrench', () => {
     const w = room(), f = w.fighters[0]; expect([f.gun, f.ammo, f.can, f.cans]).toEqual([PISTOL, 15, 1, 3]); Object.assign(f, { gun: 0, ammo: 0, can: 0, cans: 0, x: SPOTS[0].x - 25 }); run(w, 1); expect(f.gun).toBe(0); run(w, 20, R); expect([f.gun, f.ammo]).toEqual([RIFLE, 20]);

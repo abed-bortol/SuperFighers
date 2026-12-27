@@ -233,4 +233,13 @@ describe('online', () => {
     const again = await join(g.port); await wait(60); expect(again.net.me).toBe(0); const b = await join(g.port, 0, 0, ''), full = await join(g.port, 0, 0, ''); await wait(80); expect(full.said).toContainEqual({ t: 'no', why: 'busy' });
     b.ws.close(); await wait(80); const c = await join(g.port, 0, 0, ''); await wait(60); expect(c.said[0].t).toBe('hi'); again.ws.close(); await wait(1000); expect(g.rooms.has(code)).toBe(false);
   });
+  it('only the person who made the room changes the settings; everyone has their own fighter and team', async () => {
+    const g = await serve(), a = await join(g.port), b = await join(g.port), c = await join(g.port); await wait(80); const say = (p: typeof a, ...all: object[]) => all.forEach(o => p.ws.send(JSON.stringify(o)));
+    say(b, { t: 'goal', n: 5 }, { t: 'rise', on: true }, { t: 'map', m: 3 }, { t: 'seat', i: 4, s: { kind: BOT } }, { t: 'seat', i: 0, s: { team: 2, crew: 5 } }, { t: 'start' }); await wait(100);
+    expect([a.net.host, a.net.goal, a.net.rise, a.net.world!.map, a.net.seats[4].kind, a.net.seats[0]]).toEqual([0, 2, false, PRACTICE, 0, { kind: PERSON, crew: 2, team: 0 }]); expect(g.world.match).toBeUndefined();
+    say(b, { t: 'seat', i: 1, s: { team: 3, crew: 9 } }); say(a, { t: 'seat', i: 1, s: { team: 1 } }, { t: 'seat', i: 4, s: { kind: BOT, team: 2 } }, { t: 'goal', n: 5 }, { t: 'map', m: 3 }); await wait(100);
+    expect([a.net.seats[1], a.net.seats[4].team, b.net.goal, b.net.world!.map]).toEqual([{ kind: PERSON, crew: 9, team: 3 }, 2, 5, 3]);
+    say(a, { t: 'start' }); await wait(80); say(b, { t: 'stop' }); await wait(80); expect(g.world.match).toBeDefined();
+    a.ws.close(); await wait(100); expect(c.net.host).toBe(1); say(b, { t: 'stop' }); await wait(80); expect(g.world.match).toBeUndefined(); // the next one takes over
+  });
 });

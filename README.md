@@ -22,7 +22,9 @@ each other.
 ## Matches
 
 In the menu, choose who takes each place (you, a second player on this keyboard, or a computer
-fighter), the teams, the map and how many rounds win. Online, a match needs at least two people;
+fighter), the teams, the map and how many rounds win. Online, the person who made the room
+sets the map, the rounds, the water and the computer fighters, and starts the match; everyone picks
+their own fighter and team. When that person leaves, the next one takes over. A match needs at least two people;
 computer fighters can fill the other places. The last fighter or team standing wins the round.
 With "Rising water" on, the water comes up after a minute. "Endless rounds" goes on until you leave through the menu. Hold Tab for
 the leaderboard: every round won is a point. Esc pauses when you play on one computer.

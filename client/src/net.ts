@@ -22,6 +22,8 @@ export class NetGame {
   seats: Seat[] = [];
   goal = 2;
   rise = false;
+  /** The place of the person who made the room. */
+  host = -1;
   world?: World;
   ping = 0;
   /** Visible corrections of our own fighter, for the connection panel. */
@@ -43,7 +45,7 @@ export class NetGame {
 
   receive(m: ToClient, now: number) {
     if (m.t === 'hi') this.me = m.i;
-    else if (m.t === 'who') { this.seats = m.p; this.goal = m.goal; this.rise = m.rise; }
+    else if (m.t === 'who') { this.seats = m.p; this.goal = m.goal; this.rise = m.rise; this.host = m.host; }
     else if (m.t === 'pong') { const p = now - m.n; this.ping = this.ping ? mix(this.ping, p, 0.3) : p; }
     else if (m.t === 's' && this.me >= 0) {
       const world = unpackWorld(m);
