@@ -1,3 +1,4 @@
+import { CREW, CUTS } from '../client/src/fighters.ts';
 import { describe, expect, it } from 'vitest';
 import { walls } from '../shared/arms.ts';
 import { type Hatch, MAPS, type Box, type GameMap } from '../shared/map.ts';
@@ -120,4 +121,8 @@ describe('thrown and pushed through a passage', () => {
     for (let i = 0; i < 40 && p.hp > 0 && !out; i++) { step(w, []); if (Math.hypot(p.x + d.w / 2 - o.x, p.y + d.h - o.y) < 40) { out = true; expect(Math.sign(p.vx), what).toBe(-o.side); expect(m.solids.some(b => p.x + 1 < b.x + b.w && p.x + d.w - 1 > b.x && p.y + 1 < b.y + b.h && p.y + d.h - 1 > b.y), what).toBe(false); } }
     expect(out, what).toBe(true);
   } })));
+});
+
+it('the blood of a badly hurt fighter is small and on the head, for every fighter', () => {
+  for (const c of CREW) { const cut = CUTS[c.name], solid = c.head.join('').replaceAll('.', '').length; expect(cut.length, c.name).toBeGreaterThan(3); expect(cut.length / solid, c.name).toBeLessThan(.12); for (const [x, y] of cut) { expect(c.head[y]?.[x] ?? '.', `${c.name} ${x} ${y}`).not.toBe('.'); expect('ek'.includes(c.head[y][x]) && c.name !== 'Wissam' && c.name !== 'Boris', `${c.name}'s eye`).toBe(false); } }
 });

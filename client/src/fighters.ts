@@ -52,6 +52,22 @@ export const CREW: Crew[] = [
     back: ['...hhhh...', '..hhhhhh..', '.hhhhhhhh.', '.hhhhhhhh.', '.HhhhhhhH.', '.sHHhhHHs.', '.sHHHHHHs.', '..dssssd..', '...dssd...'] },
 ];
 
+/** Below this much health a fighter bleeds a little from the face. */
+export const BLEEDS = 25;
+/** Where: a cut and a trickle on the head seen from the side. Column, row, and 1 for the darker red. */
+export const CUTS: Record<string, [number, number, 0 | 1][]> = {
+  'Marlow': [[4, 3, 0], [4, 4, 0], [4, 5, 1], [4, 6, 0], [7, 6, 1]],
+  'Brine': [[6, 3, 0], [5, 4, 0], [6, 4, 1], [5, 5, 0], [6, 6, 1]],
+  'Sparks': [[2, 3, 0], [2, 4, 0], [2, 5, 1], [2, 6, 0], [4, 5, 1]],
+  'Old Gull': [[4, 3, 0], [4, 4, 0], [4, 5, 1], [4, 6, 0], [4, 7, 1]],
+  'Kelp': [[4, 3, 0], [4, 4, 0], [4, 5, 1], [4, 6, 0], [7, 6, 1]],
+  'Rivet': [[3, 5, 0], [3, 6, 0], [4, 6, 1], [4, 7, 0], [7, 6, 1]],
+  'Aicha': [[6, 4, 0], [6, 5, 0], [6, 6, 1], [5, 7, 0], [9, 7, 1]],
+  'Wissam': [[4, 4, 0], [4, 5, 0], [4, 6, 1], [4, 7, 0], [10, 8, 1]],
+  'Boris': [[4, 3, 0], [4, 4, 0], [4, 5, 1], [4, 6, 0], [7, 6, 1]],
+  'Thor Wissam': [[4, 3, 0], [4, 4, 0], [4, 5, 1], [4, 6, 0], [7, 6, 1]],
+};
+
 type V = [number, number];
 interface Pose { hip: V; chest: V; head: V; hands: [V, V]; feet: [V, V]; knees?: [V, V]; spin?: 0 | 1 | 2 | 3; pivot?: number; blink?: boolean; back?: boolean; tilt?: number; about?: number }
 
@@ -147,7 +163,7 @@ function tilted(grid: (string | undefined)[], deg: number, about: number) {
 export const LOOSE = (p: Pose) => !p.back && !p.spin && !p.tilt;
 /** Where a cloak is tied, from the feet. */
 export const SHOULDER = (p: Pose): V => [p.chest[0], p.chest[1] + 1];
-export function drawFrame(c: Crew, p: Pose, bare = false): HTMLCanvasElement {
+export function drawFrame(c: Crew, p: Pose, bare = false, bleeding = false): HTMLCanvasElement {
   const grid: (string | undefined)[] = new Array(SIZE * SIZE);
   const put = (x: number, y: number, col?: string) => {
     if (!col) return;
@@ -226,6 +242,7 @@ export function drawFrame(c: Crew, p: Pose, bare = false): HTMLCanvasElement {
     const blink = p.blink && ch === 'e' ? k.d : k[ch];
     put(p.head[0] + x + ax, p.head[1] + r + ay, blink);
   }));
+  if (bleeding && !p.back) for (const [x, y, dark] of CUTS[c.name]) put(p.head[0] + x + ax, p.head[1] + y + ay, dark ? '#960c1e' : '#dc1430');
   if (!p.back) arm(0, k.a ?? k.c, k.v ?? k.s);
   if (c.name === 'Thor Wissam' && !p.back) for (let x = 0; x < 4; x++) for (let y = 0; y < 2; y++) if (x < 3 || y) put(p.chest[0] + x, p.chest[1] + 1 + y, y ? k.C : k.t); // shoulder guard, so the bare arm stands out
   const pix = p.tilt ? tilted(grid, p.tilt, p.about ?? 7) : grid;

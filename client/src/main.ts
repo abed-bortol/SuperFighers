@@ -6,7 +6,7 @@ import { BLINKS, GUN_OUT, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S
 import { HELD, itemNear, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
 import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type World } from '../../shared/sim.ts';
-import { LOOSE, SHOULDER, AIM_HAND, ANIM, CREW, DIVE_TILTS, FOOT, PERCH, SIZE, drawFrame } from './fighters.ts';
+import { LOOSE, SHOULDER, AIM_HAND, ANIM, BLEEDS, CREW, DIVE_TILTS, FOOT, PERCH, SIZE, drawFrame } from './fighters.ts';
 import { Cloak, Gulls, Post, Swarm, rgb, type Light, type Look } from './effects.ts';
 import { turn, type V3 } from './optics.ts';
 import * as art from './scene.ts';
@@ -158,6 +158,9 @@ function showMap(i: number) {
 const frames = CREW.map(c => Object.fromEntries(Object.entries(ANIM).map(([k, ps]) => [k, ps.map(p => tex(drawFrame(c, p)))])));
 /** The same without a cloak, for fighters whose cloak is moving cloth. */
 const bareFrames = CREW.map((c, i) => c.colors.r && c.name === 'Thor Wissam' ? Object.fromEntries(Object.entries(ANIM).map(([k, ps]) => [k, ps.map((p, n) => LOOSE(p) ? tex(drawFrame(c, p, true)) : frames[i][k][n])])) : frames[i]);
+/** The same picture with a little blood on the face, painted when first needed. */
+const bloody = new Map<Texture, Texture>();
+function bleeding(crew: number, anim: string, n: number) { const clean = (fancy() ? bareFrames : frames)[crew][anim][n]; let t = bloody.get(clean); if (!t) bloody.set(clean, t = tex(drawFrame(CREW[crew], ANIM[anim][n], clean !== frames[crew][anim][n], true))); return t; }
 interface Bit { /** Turns in 3D while it flies: the axis and how fast. */ spin?: [V3, number]; long?: number; x: number; y: number; vx: number; vy: number; life: number; color: string; size: number; g: number }
 let bits: Bit[] = [];
 const spray = (n: number, x: number, y: number, color: string[], speed: number, g = 500, w = 8, chips = false) => {
@@ -389,7 +392,7 @@ function effects(shown: Shown[], dt: number) {
 
 /** A picture of what the fighter holds, with how much is left. */
 // One small card for each player, above the map
-const faces = CREW.map(c => { const cv = document.createElement('canvas'); cv.width = 20; cv.height = 20; cv.getContext('2d')!.drawImage(drawFrame(c, ANIM.idle[0]), Math.round(FOOT.x * SIZE) - 10, Math.round(FOOT.y * SIZE) - 28, 20, 20, 0, 0, 20, 20); return cv.toDataURL(); });
+const [faces, hurtFaces] = [false, true].map(blood => CREW.map(c => { const cv = document.createElement('canvas'); cv.width = 20; cv.height = 20; cv.getContext('2d')!.drawImage(drawFrame(c, ANIM.idle[0], false, blood), Math.round(FOOT.x * SIZE) - 10, Math.round(FOOT.y * SIZE) - 28, 20, 20, 0, 0, 20, 20); return cv.toDataURL(); }));
 const icons = GEAR.map(a => a && a.cv.toDataURL());
 const cards = heroes.map((_, slot) => {
   const el = document.createElement('div'); el.className = 'card'; el.hidden = true;
@@ -404,7 +407,8 @@ const cards = heroes.map((_, slot) => {
     set('here', !!s, () => { el.hidden = !s; }); if (!s) return; const f = s.f, name = CREW[s.crew].name, mt = world.match, won = mt?.wins[slot] ?? 0;
     set('team', mt?.teams[slot] ?? 0, () => el.style.setProperty('--team', TEAM_COLORS[mt?.teams[slot] ?? 0] || 'var(--line)'));
     set('wins', mt ? won * 10 + mt.goal : -1, () => { if (mt && !mt.goal) { q('.wins').textContent = String(won); return; } q('.wins').replaceChildren(...Array.from({ length: mt?.goal ?? 0 }, (_, k) => { const i = document.createElement('i'); if (k < won) i.className = 'won'; return i; })); });
-    set('crew', s.crew, () => { q<HTMLImageElement>('.face').src = faces[s.crew]; q('b').textContent = name; el.setAttribute('role', 'group'); el.setAttribute('aria-label', `Player ${slot + 1}, ${name}`); });
+    set('face', s.crew * 2 + +(f.health < BLEEDS), () => { q<HTMLImageElement>('.face').src = (f.health < BLEEDS ? hurtFaces : faces)[s.crew]; });
+    set('crew', s.crew, () => { q('b').textContent = name; el.setAttribute('role', 'group'); el.setAttribute('aria-label', `Player ${slot + 1}, ${name}`); });
     set('me', s.me, () => el.classList.toggle('me', s.me)); set('ko', f.mode === 'ko', () => el.classList.toggle('ko', f.mode === 'ko'));
     set('hp', Math.round(f.health * 2), () => { const b = q('.bar i'); b.style.width = f.health + '%'; b.style.background = f.health > 35 ? '#5fd38a' : '#ff6b57'; });
     set('run', Math.round(f.energy * 2), () => { q('.run i').style.width = f.energy + '%'; });
@@ -437,7 +441,7 @@ function render(now: number, alpha: number, dt: number) {
   heroes.forEach(h => { h.visible = false; }); guns.forEach(g => { g.visible = false; }); tags.forEach(t => { t.visible = false; });
   for (const s of shown) {
     const h = heroes[s.slot], { hurt, fired } = memory.get(s.slot)!, [anim, n] = look(s.f, fired > 0);
-    h.visible = true; h.texture = (fancy() ? bareFrames : frames)[s.crew][anim][n]; h.position.set(Math.round(s.x * 4) / 4, Math.round(s.y * 4) / 4 + 1);
+    h.visible = true; h.texture = s.f.health < BLEEDS ? bleeding(s.crew, anim, n) : (fancy() ? bareFrames : frames)[s.crew][anim][n]; h.position.set(Math.round(s.x * 4) / 4, Math.round(s.y * 4) / 4 + 1);
     h.scale.x = anim === 'climb' ? 1 : s.f.face; h.tint = hurt && Math.floor(hurt * 16) % 2 === 0 ? '#ff6b57' : '#ffffff'; h.zIndex = s.me ? 1 : 0;
     h.rotation = 0; if (s.f.mode === 'ride') { h.rotation = Math.atan2(s.f.vy, s.f.vx) + (s.f.face < 0 ? Math.PI : 0); h.position.y = s.y - 6; }
     h.alpha = s.f.safeT && s.f.mode === 'move' && s.f.safeT % 8 < 4 ? .45 : 1; // cannot be hit yet
