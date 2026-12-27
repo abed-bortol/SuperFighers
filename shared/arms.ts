@@ -88,6 +88,7 @@ export function stepArms(w: World, only?: Set<number>) {
   for (const b of w.booms) b.t--; w.booms = w.booms.filter(b => b.t > 0);
   stepProps(w); stepFires(w);
   for (const f of w.fighters) if (f.active && f.mode === 'ko' && f.gun > 1) { drop(w, f.gun, f.ammo, f.x, f.y - 2); f.gun = 0; f.ammo = 0; }
+  for (const f of w.fighters) if (f.active && f.mode === 'move' && f.grounded) pickUp(w, f, true, true);
   w.items = w.items.filter((q, i) => { if (q.t > 0) q.t--; return i < SPOTS.length || q.t > 0; });
 }
 
@@ -240,27 +241,27 @@ export function drop(w: World, kind: number, n: number, x: number, y: number) {
   const floor = Math.min(...[...SOLIDS, ...PLATFORMS].filter(b => x >= b.x && x <= b.x + b.w && b.y >= y - 2).map(b => b.y));
   if (n > 0 && Number.isFinite(floor)) w.items.push({ kind, x, y: floor, n, t: W.DROPPED, turn: 0 });
 }
-/** Crouch on something and press attack to take it. Returns false when there is nothing to take. */
-export function pickUp(w: World, f: Fighter, full: boolean) {
-  const i = w.items.findIndex((q, i) => (i >= SPOTS.length || !q.t) && Math.abs(q.x - f.x) < 11 && Math.abs(q.y - f.y) < 8 && wants(f, q));
+/** Take what lies here. `free`: only what we have nothing of, which happens by walking over it. Otherwise it takes
+ *  crouch and attack, and replaces what we hold. Returns false when there is nothing to take. */
+export function pickUp(w: World, f: Fighter, full: boolean, free = false) {
+  const i = w.items.findIndex((q, i) => (i >= SPOTS.length || !q.t) && Math.abs(q.x - f.x) < 11 && Math.abs(q.y - f.y) < 8 && (free ? !has(f, q.kind) : wants(f, q)));
   if (i < 0) return false;
   if (!full) return true; // the server decides; until then only skip the attack
   const q = w.items[i], got = { ...q };
   if (i >= SPOTS.length) w.items.splice(i, 1);
   else { const kinds = SPOTS[i].kinds; q.turn++; q.kind = kinds[q.turn % kinds.length]; q.n = fullCount(q.kind); q.t = W.ITEM_BACK; }
-  take(w, f, got); return true;
+  take(f, got); return true;
 }
+const has = (f: Fighter, kind: number) => kind <= W.LAST_GUN ? f.gun : kind <= W.LAST_CAN ? f.cans : f.tool;
 /** Not if we already have as many as we can carry. */
 const wants = (f: Fighter, q: Item) => (q.kind <= W.LAST_GUN ? (q.kind === f.gun ? f.ammo : 0) : q.kind <= W.LAST_CAN ? (q.kind - W.LAST_GUN === f.can ? f.cans : 0) : f.tool) < fullCount(q.kind);
-function take(w: World, f: Fighter, q: Item) {
+function take(f: Fighter, q: Item) {
   const add = (have: number) => Math.min(fullCount(q.kind), have + q.n);
   if (q.kind <= W.LAST_GUN) {
     if (q.kind === f.gun) { f.ammo = add(f.ammo); return; }
-    if (f.gun > 1) drop(w, f.gun, f.ammo, f.x, f.y - 1); // what we held stays on the floor
     f.gun = q.kind; f.ammo = q.n; f.coolT = 12;
   } else if (q.kind <= W.LAST_CAN) {
     const can = q.kind - W.LAST_GUN; if (can === f.can) { f.cans = add(f.cans); return; }
-    if (f.cans) drop(w, f.can + W.LAST_GUN, f.cans, f.x, f.y - 1);
     f.can = can; f.cans = q.n;
   } else f.tool = add(f.tool);
 }

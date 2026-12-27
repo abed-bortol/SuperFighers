@@ -8,7 +8,7 @@ export interface Gun {
   long?: boolean; // held with both hands apart
 }
 export const GUNS: (Gun | undefined)[] = [undefined,
-  { name: 'Pistol', ammo: 20, cool: 14, kick: 15, shot: 0 },
+  { name: 'Pistol', ammo: 15, cool: 14, kick: 15, shot: 0 },
   { name: 'SMG', ammo: 36, cool: 4, burst: 6, kick: 8, spread: 3, shot: 1, long: true },
   { name: 'Magnum', ammo: 6, cool: 34, kick: 70, shot: 2 },
   { name: 'Shotgun', ammo: 6, cool: 46, kick: 120, shot: 5, long: true },

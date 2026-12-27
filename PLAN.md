@@ -80,7 +80,7 @@ strikes metal, and waves wash loose objects across the deck.
 | Move / jump / crouch | W A S D | Arrow keys |
 | Attack / block | F / G | K / L |
 | Shoot / throw | H / J | ; / ' (practice room: 1 / 3) |
-| Pick up / swap | S + F on it, or F while rolling over it | Down + attack on it |
+| Pick up / swap | Walk over it with empty hands; S + F or F while rolling to swap | Down + attack on it |
 
 All keys can be changed; gamepads are supported.
 

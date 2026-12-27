@@ -109,7 +109,7 @@ const gearTex = GEAR.map(a => a && tex(a.cv)), flyTex = FLYING.map(a => tex(a.cv
 const props = PROPS.map(p => new Sprite(p.drum ? drumTex : crateTex)), things = new Container(), guns = heroes.map(() => new Sprite());
 /** Sprites handed out anew each frame, for things that come and go. */
 const pool: Sprite[] = []; let used = 0;
-const place = (t: Texture, x: number, y: number, ax: number, ay: number, turn = 0) => { const s = pool[used++] ??= things.addChild(new Sprite()); s.visible = true; s.texture = t; s.anchor.set(ax, ay); s.position.set(x, y); s.rotation = turn; s.scale.set(1); return s; };
+const place = (t: Texture, x: number, y: number, ax: number, ay: number, turn = 0) => { const s = pool[used++] ??= things.addChild(new Sprite()); s.visible = true; s.texture = t; s.anchor.set(ax, ay); s.position.set(x, y); s.rotation = turn; s.scale.set(1); s.alpha = 1; return s; };
 guns.forEach(g => { g.visible = false; }); crowd.addChild(...guns);
 const flames = new Graphics();
 view.addChild(...props, things, crowd, flames, fx, frontSea, rain);
@@ -152,7 +152,7 @@ function look(f: Fighter, firing: boolean): [string, number] {
 let prev = world.fighters.map(o => ({ x: o.x, y: o.y }));
 const cam = { x: 130, y: 240, wide: 400 };
 let shake = 0, acc = 0, last = performance.now(), storm = 4, flashA = 0, broken = [...world.broken];
-interface Memory { mode: string; health: number; grounded: boolean; vy: number; splashes: number; guarded: number; shotN: number; fired: number; x: number; hurt: number }
+interface Memory { mode: string; health: number; grounded: boolean; vy: number; splashes: number; guarded: number; shotN: number; fired: number; gun: number; x: number; hurt: number }
 const memory = new Map<number, Memory>();
 const tags = heroes.map(() => { const t = new Text({ text: '', style: { fontFamily: 'Rubik, sans-serif', fontSize: 13, fontWeight: '600', fill: '#e6f6ef', stroke: { color: '#0a1519', width: 4 } } }); t.anchor.set(.5, 1); t.visible = false; app.stage.addChild(t); return t; });
 
@@ -175,14 +175,15 @@ function everyone(now: number, alpha: number): Shown[] {
 }
 
 /** Flash, smoke and spent parts when a gun fires. */
-function muzzle(f: Fighter, x: number, y: number) {
-  if (!f.gun) return;
-  const a = f.aim * Math.PI / 180, ux = Math.cos(a) * f.face, uy = -Math.sin(a), my = y + muzzleY(f) - f.y, far = AIM_HAND + barrel(f.gun);
+const fallen: { kind: number; x: number; y: number; vx: number; vy: number; t: number }[] = [];
+function muzzle(f: Fighter, x: number, y: number, gun: number) {
+  if (!gun) return;
+  const a = f.aim * Math.PI / 180, ux = Math.cos(a) * f.face, uy = -Math.sin(a), my = y + muzzleY(f) - f.y, far = AIM_HAND + barrel(gun);
   const puff = (n: number, spread: number, speed: number, colors: string[], life: number, size: number) => { for (let i = 0; i < n; i++) { const t = (Math.random() - .5) * spread, c = Math.cos(t), s = Math.sin(t), v = speed * (.4 + Math.random() * .6); bits.push({ x: x + ux * far, y: my + uy * far, vx: (ux * c - uy * s) * v, vy: (ux * s + uy * c) * v, life: life * (.5 + Math.random() * .5), color: colors[i % colors.length], size: size + i % 2, g: 0 }); } };
-  if (f.gun === FLAMER) { puff(9, .4, 270, ['#fff4c8', '#ffe27a', '#ff9d3b', '#ff5a2f'], .28, 3); return; }
-  if (f.gun === SHOTGUN) { shake = Math.max(shake, .14); }
+  if (gun === FLAMER) { puff(9, .4, 270, ['#fff4c8', '#ffe27a', '#ff9d3b', '#ff5a2f'], .28, 3); return; }
+  if (gun === SHOTGUN) { shake = Math.max(shake, .14); }
   puff(7, .7, 150, ['#fff', '#ffe27a', '#ff9d3b'], .12, 2); puff(3, 1, 45, ['#9aa7ab', '#6d7b80'], .4, 2);
-  if (f.gun !== RPG) bits.push({ x: x + f.face * 6, y: my, vx: -f.face * (30 + Math.random() * 40), vy: -90, life: .5, color: '#ffc62e', size: 1, g: 500 }); // empty case
+  if (gun !== RPG) bits.push({ x: x + f.face * 6, y: my, vx: -f.face * (30 + Math.random() * 40), vy: -90, life: .5, color: '#ffc62e', size: 1, g: 500 }); // empty case
 }
 
 /** Bombs, flames, pickups, crates and drums. */
@@ -201,6 +202,8 @@ function drawThings(t: Things, dt: number, now: number, near: Shown[]) {
     hadCrate[i] = s.visible;
   });
   for (const q of t.items) { const a = GEAR[q.kind]!; place(gearTex[q.kind]!, q.x, q.y - 5 + (still ? 0 : Math.sin(now / 260 + q.x) * 1.5), .5, .5); if (Math.floor(now / 90 + q.x) % 14 === 0) fx.rect(q.x + a.cv.width / 2 - 2, q.y - 12, 2, 2).fill('#fff'); }
+  for (const g of fallen) { g.t += dt; g.vy += 500 * dt; g.x += g.vx * dt; g.y += g.vy * dt; const a = GEAR[g.kind]!; place(gearTex[g.kind]!, g.x, g.y, a.ax, a.ay, g.t * 5 * Math.sign(g.vx)).alpha = Math.max(0, 1 - g.t / .7); }
+  while (fallen.length && fallen[0].t > .7) fallen.shift();
   for (const s of t.shots) {
     const spin = s.stuck >= 0 ? 0 : SHOTS[s.kind].gravity ? now / 70 * Math.sign(s.vx || 1) * Math.min(1, Math.abs(s.vx) / 60) : Math.atan2(s.vy, s.vx), a = FLYING[s.kind]; place(flyTex[s.kind], s.x, s.y, a.ax, a.ay, spin);
     if (s.kind === S_ROCKET && Math.random() < dt * 90) bits.push({ x: s.x - s.vx * .016, y: s.y - s.vy * .016, vx: (Math.random() - .5) * 20, vy: -10, life: .25 + Math.random() * .4, color: ['#ffe27a', '#ff9d3b', '#b7c2c5', '#7f8d92'][Math.floor(Math.random() * 4)], size: 2, g: 0 });
@@ -217,7 +220,7 @@ function drawThings(t: Things, dt: number, now: number, near: Shown[]) {
 }
 /** The weapon in a fighter's hands. Guns only come out to aim and shoot. */
 function drawGun(s: Shown) {
-  const g = guns[s.slot], f = s.f, swing = f.mode === 'attack' && f.tool && f.strike < 2, aim = f.mode === 'aim', out = f.mode === 'move' && memory.get(s.slot)!.fired > 0, kind = swing ? LAST_GUN + 4 : f.mode === 'toss' ? f.can + LAST_GUN : aim || out ? f.gun : 0;
+  const g = guns[s.slot], f = s.f, swing = f.mode === 'attack' && f.tool && f.strike < 2, aim = f.mode === 'aim', out = f.mode === 'move' && memory.get(s.slot)!.fired > 0, kind = swing ? LAST_GUN + 4 : f.mode === 'toss' ? f.can + LAST_GUN : aim || out ? memory.get(s.slot)!.gun : 0;
   if (!kind || !gearTex[kind]) { g.visible = false; return; }
   const a = GEAR[kind]!;
   const at = f.aim * Math.PI / 180, spot = [1 + Math.cos(at) * AIM_HAND, (f.crouch ? -8 : -15) - Math.sin(at) * AIM_HAND], [hx, hy] = swing ? [f.modeT < .05 ? 2 : 14, -17] : f.mode === 'toss' ? [-8, -20] : spot;
@@ -229,18 +232,20 @@ function drawGun(s: Shown) {
 function effects(shown: Shown[], dt: number) {
   for (const slot of memory.keys()) if (!shown.some(s => s.slot === slot)) memory.delete(slot);
   for (const { slot, f, x, y } of shown) {
-    const m = memory.get(slot) ?? { mode: f.mode, health: f.health, grounded: f.grounded, vy: 0, splashes: f.splashes, guarded: f.guarded, shotN: f.shotN, fired: 0, x, hurt: 0 };
+    const m = memory.get(slot) ?? { mode: f.mode, health: f.health, grounded: f.grounded, vy: 0, splashes: f.splashes, guarded: f.guarded, shotN: f.shotN, fired: 0, gun: f.gun, x, hurt: 0 };
     if (f.splashes > m.splashes) spray(34, m.x, ROOM.sea, ['#8fd6cf', '#e9fbf5', '#2a8188'], 260, 520, 16);
     if (f.health < m.health) { const big = m.health - f.health >= 8; m.hurt = big ? .4 : .22; spray(big ? 16 : m.health - f.health < 3 ? 3 : 9, x + f.face * 5, y - 15, ['#fff', '#ffd48a', '#ff6b57'], big ? 230 : 150, 400); if (big) shake = .16; }
     if (f.guarded > m.guarded) spray(8, x + f.face * 9, y - 17, ['#8ce0d2', '#fff'], 170, 200, 3);
-    if (f.shotN > m.shotN && f.mode !== 'attack') { muzzle(f, x, y); m.fired = .22; }
+    if (f.shotN > m.shotN && f.mode !== 'attack') { muzzle(f, x, y, f.gun || m.gun); m.fired = .22; if (f.gun) m.gun = f.gun; }
+    // Out of bullets: the gun falls from the hand
+    if (m.gun && !f.gun && m.fired <= dt && f.mode !== 'ko') { fallen.push({ kind: m.gun, x: x + f.face * 8, y: y - 14, vx: f.face * 25, vy: -70, t: 0 }); m.gun = 0; }
     if (f.burn && Math.random() < dt * 26) bits.push({ x: x + (Math.random() - .5) * 9, y: y - Math.random() * 20, vx: 0, vy: -40, life: .3 + Math.random() * .3, color: ['#ffe27a', '#ff9d3b', '#ff5a2f'][Math.floor(Math.random() * 3)], size: 2, g: -60 });
     if (!m.grounded && f.grounded && m.vy > 200) spray(8, x, y, ['#d8cdb4', '#8d9a94'], 90, 120, 12);
     if (m.mode !== f.mode && f.mode === 'roll') spray(6, x, y, ['#d8cdb4'], 80, 80);
     if (m.mode !== f.mode && f.mode === 'carried') spray(10, x, y - 10, ['#fff', '#ffd48a'], 170, 300);
     if (f.sprint && f.grounded && f.mode === 'move' && Math.random() < dt * 9) spray(2, x - f.face * 5, y, ['#d8cdb4', '#8d9a94'], 50, 60, 3);
     if (f.mode === 'slide' && Math.random() < dt * 20) spray(1, x, y, ['#d8cdb4'], 60, 60);
-    memory.set(slot, { mode: f.mode, health: f.health, grounded: f.grounded, vy: f.vy, splashes: f.splashes, guarded: f.guarded, shotN: f.shotN, fired: Math.max(0, m.fired - dt), x, hurt: Math.max(0, m.hurt - dt) });
+    memory.set(slot, { mode: f.mode, health: f.health, grounded: f.grounded, vy: f.vy, splashes: f.splashes, guarded: f.guarded, shotN: f.shotN, fired: Math.max(0, m.fired - dt), gun: f.gun || (m.fired > dt ? m.gun : 0), x, hurt: Math.max(0, m.hurt - dt) });
   }
   GLASS.forEach((g, i) => { if (world.broken[i] && !broken[i]) for (let k = 0; k < 5; k++) spray(6, g.x + g.w * k / 5 + 2, g.y + g.h * k / 5, ['#bdf4ef', '#fff', '#5fc4c2'], 190, 560, 6); });
   broken = [...world.broken];

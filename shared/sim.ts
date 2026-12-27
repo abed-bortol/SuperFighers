@@ -104,7 +104,7 @@ const DOUBLE_TAP = 16; // ticks allowed between two taps
 
 export const newFighter = (x = SPAWN.x, y = SPAWN.y): Fighter => ({
   active: true, x, y, vx: 0, vy: 0, face: 1, mode: 'move', modeT: 0, grounded: false, onCargo: false, crouch: false,
-  energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, holding: -1, strike: 0, struck: 0, combo: 0, comboT: 0, attackBuf: 0, stun: 0, safeT: 0, guarded: 0, gun: 1, ammo: 20, can: 0, cans: 0, tool: 0, aim: 0, aimLock: 0, burst: 0, coolT: 0, shotN: 0, burn: 0, home: { x, y },
+  energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, holding: -1, strike: 0, struck: 0, combo: 0, comboT: 0, attackBuf: 0, stun: 0, safeT: 0, guarded: 0, gun: 1, ammo: 15, can: 0, cans: 0, tool: 0, aim: 0, aimLock: 0, burst: 0, coolT: 0, shotN: 0, burn: 0, home: { x, y },
 });
 export const newWorld = (): World => ({ tick: 0, fighters: [newFighter(), { ...newFighter(PARTNER.x, PARTNER.y), face: -1 }], ...freshRoom() });
 
@@ -338,7 +338,7 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
       else {
         // Nothing fires until the button is let go
         if (!f.burst && !held(Btn.shoot)) f.burst = f.coolT > 10 ? -1 : g?.burst ?? 1;
-        if (f.burst > 0 && !f.coolT) { shoot(w, f, i, full); if (!--f.burst) f.burst = -1; }
+        if (f.burst > 0 && !f.coolT) { shoot(w, f, i, full); if (!--f.burst) f.burst = -1; if (!f.ammo) f.gun = 0; } // an empty gun is dropped
         if (f.burst < 0 || !g || !f.ammo) setMode(f, 'move');
       }
       break;
