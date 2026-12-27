@@ -29,6 +29,7 @@ const TIDE_SECONDS = 70, BOLT_AT = 900, BOLT_WARN = 80;
 export const TEAMS = ['No team', 'Red team', 'Blue team', 'Green team', 'Yellow team'];
 
 export const sideOf = (m: Match, i: number) => m.teams[i] > 0 ? m.teams[i] : 10 + i;
+/** Team mates cannot hit each other with F, and a dive does not hurt them. Guns, bombs, boxes, carrying and throwing work on everyone. */
 export const mates = (w: World, i: number, j: number) => !!w.match && i !== j && w.match.teams[i] > 0 && w.match.teams[i] === w.match.teams[j];
 export const seaOf = (w: World) => mapOf(w).sea - (w.match?.tide ?? 0);
 export const standing = (f: Fighter) => f.active && f.mode !== 'ko' && f.health > 0;

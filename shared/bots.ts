@@ -1,6 +1,6 @@
 // Computer fighters. They only press the keys a person has, so the same rules hold for them.
 import { chance, lifted, liftable, loads, mapOf, muzzleY, throwSpeed, walls, type Item } from './arms.ts';
-import { seaOf, mates, FIGHT, TIDE_AT } from './match.ts';
+import { seaOf, mates, standing, FIGHT, TIDE_AT } from './match.ts';
 import { navOf, routes, type Edge, type Spot } from './nav.ts';
 import { ESCAPE, STRIKES } from './melee.ts';
 import { Btn, HALF, heightOf, type Fighter, type World } from './sim.ts';
@@ -66,6 +66,7 @@ function decide(w: World, i: number, b: Brain): number {
 
   // In somebody's hands: press the keys shown, in order, one after another
   if (f.mode === 'held') {
+    if (w.fighters.some((o, j) => o.holding === i && mates(w, i, j))) return 0; // a team mate may carry us
     const key = f.code >> 3 * f.codeN & 7; if (!key || f.codeT < ESCAPE.wait + 8) { b.key = s.keys; return 0; }
     if (--b.key > 0) return 0; b.key = s.keys; return 1 << key - 1;
   }
@@ -107,22 +108,31 @@ function decide(w: World, i: number, b: Brain): number {
   if (!foe && b.think > 6) b.think = 6;
   const dx = foe ? foe.x - f.x : 0, dy = foe ? foe.y - f.y : 0, far = Math.abs(dx), to = dx < 0 ? L : R, away = dx < 0 ? R : L;
 
+  // Team mates can be shot too, so look where they are
+  const friends = w.fighters.filter((o, j) => standing(o) && mates(w, i, j)), close = friends.some(o => Math.abs(o.x - f.x) < 34 && Math.abs(o.y - f.y) < 12);
+  const inWay = (blast: number) => !!foe && friends.some(o => {
+    const y0 = muzzleY(f), ex = foe.x - f.x, ey = middle(foe) - y0, t = Math.max(0, Math.min(1.25, ((o.x - f.x) * ex + (middle(o) - y0) * ey) / (ex * ex + ey * ey || 1)));
+    return Math.hypot(o.x - f.x - ex * t, middle(o) - y0 - ey * t) < 17 || (blast > 0 && Math.hypot(o.x - foe.x, o.y - foe.y) < blast);
+  });
+  const boom = f.gun === W.RPG ? 62 : 0;
+
   // ---- Aiming and throwing: keep the button down until it points right ----
   if (f.mode === 'aim') {
     if (f.burst) return 0;
     if (!foe || (b.begun >= 0 && w.tick - b.begun > 130)) return G; // lost them: put the gun down
     let want = Math.atan2(muzzleY(f) - middle(foe), Math.max(4, far)) * 180 / Math.PI + b.aim; want = Math.max(-88, Math.min(88, want));
     const turn = dx * f.face < -4 ? to : 0, off = want - f.aim;
-    if (Math.abs(off) <= 2.1 && !turn && f.modeT * 60 >= s.react) { b.fire = s.shots + W.GUNS[f.gun]!.cool + Math.floor(luck(2) * s.shots * 0.6); return 0; }
+    if (Math.abs(off) <= 2.1 && !turn && f.modeT * 60 >= s.react && !inWay(boom)) { b.fire = s.shots + W.GUNS[f.gun]!.cool + Math.floor(luck(2) * s.shots * 0.6); return 0; }
     return H | turn | (Math.abs(off) <= 1.5 ? 0 : off > 0 ? (f.aimLock & U ? 0 : U) : f.aimLock & D ? 0 : D);
   }
   if (f.mode === 'toss') {
-    if (!foe) return G; const v = Math.sqrt(800 * Math.max(30, far + dy * 0.5) / 0.97), enough = v <= throwSpeed(f.modeT);
+    if (!foe || inWay(62)) return G; const v = Math.sqrt(800 * Math.max(30, far + dy * 0.5) / 0.97), enough = v <= throwSpeed(f.modeT);
     if (enough || f.modeT > 0.6) { b.fire = s.shots; return 0; } return J | (dx * f.face < 0 ? to : 0);
   }
   if (f.mode === 'hold') {
     const box = lifted(w, i); if (f.modeT < 0.35) return 0;
-    if (box >= 0) { const target = foe && Math.abs(dy) < 20 && far < 150 && far > (mapOf(w).props[box].drum ? 85 : 24); if (target) return dx * f.face > 0 ? fresh(F) : to; return f.modeT > 2.5 ? fresh(G) : foe && far > 100 ? to : foe ? away : 0; }
+    if (f.holding >= 0 && mates(w, i, f.holding)) return fresh(G); // oops, one of ours
+    if (box >= 0) { const target = foe && Math.abs(dy) < 20 && !inWay(30) && far < 150 && far > (mapOf(w).props[box].drum ? 85 : 24); if (target) return dx * f.face > 0 ? fresh(F) : to; return f.modeT > 2.5 ? fresh(G) : foe && far > 100 ? to : foe ? away : 0; }
     return f.modeT > 0.5 + luck(3) ? fresh(F) : f.face > 0 ? R : L;
   }
   if (!['move', 'climb', 'block', 'roll'].includes(f.mode)) return 0;
@@ -151,7 +161,7 @@ function decide(w: World, i: number, b: Brain): number {
       if (dx * f.face < -2) return to;
       if (b.hit <= 0) {
         b.hit = s.punch + Math.floor(luck(7) * s.punch); const pick = luck(8);
-        if (foe.mode === 'block' || pick < 0.06 + s.clever * 0.12) return fresh(F) | G;
+        if (!close && (foe.mode === 'block' || pick < 0.06 + s.clever * 0.12)) return fresh(F) | G;
         if (pick > 0.86) return D | fresh(F); return fresh(F);
       }
       if (f.comboT && b.hit < s.punch) return fresh(F); // the rest of the combo comes quickly
@@ -160,11 +170,11 @@ function decide(w: World, i: number, b: Brain): number {
     const range = f.gun && f.ammo ? RANGE[f.gun] : 0, dist = Math.hypot(dx, dy), gunY = muzzleY(f);
     if (b.fire <= 0 && foe.mode !== 'down' && !foe.safeT) {
       const safe = f.gun !== W.RPG || dist > 90;
-      if (range && dist < range && dist > 26 && safe && sees(w, f.x, gunY, foe.x, middle(foe))) { b.aim = (luck(9) + luck(10) - 1) * s.miss; b.begun = w.tick; return fresh(H); }
-      if (f.cans && far > 75 && far < 165 && Math.abs(dy) < 45 && luck(11) < 0.04 + s.clever * 0.06 && sees(w, f.x, gunY - 10, foe.x, middle(foe) - 12, true)) { b.begun = w.tick; return fresh(J); }
+      if (range && dist < range && dist > 26 && safe && !inWay(boom) && sees(w, f.x, gunY, foe.x, middle(foe))) { b.aim = (luck(9) + luck(10) - 1) * s.miss; b.begun = w.tick; return fresh(H); }
+      if (f.cans && far > 75 && far < 165 && Math.abs(dy) < 45 && luck(11) < 0.04 + s.clever * 0.06 && !inWay(62) && sees(w, f.x, gunY - 10, foe.x, middle(foe) - 12, true)) { b.begun = w.tick; return fresh(J); }
       b.fire = 5;
     }
-    if (!f.gun && b.hit <= 0 && Math.abs(dy) < 20 && far > 50 && far < 170 && luck(12) < s.clever * 0.1 && liftable(w, f, 14) >= 0) { b.hit = 60; return G | fresh(F); }
+    if (!f.gun && !close && b.hit <= 0 && Math.abs(dy) < 20 && far > 50 && far < 170 && luck(12) < s.clever * 0.1 && liftable(w, f, 14) >= 0) { b.hit = 60; return G | fresh(F); }
     // With a gun ready and a clear view there is no need to run into their fists
     if (range && f.gun !== W.FLAMER && b.want < 0 && dist < range * 0.7 && dist > 45 && f.ammo && sees(w, f.x, gunY, foe.x, middle(foe))) {
       const back = far < 80 && b.level > 0, dir = back ? -Math.sign(dx) : luck(13) < 0.5 ? 0 : f.vx > 0 ? 1 : -1; b.stuck = 0;

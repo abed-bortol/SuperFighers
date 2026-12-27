@@ -57,6 +57,8 @@ export interface Fighter {
   splashes: number;
   /** Index of the fighter this one is carrying in a dive, or -1. */
   carrying: number;
+  /** 1 after a team mate's dive took this one along: the next landing does not hurt. */
+  soft: number;
   /** Index of the fighter this one has grabbed, or -1. */
   holding: number;
   /** Which entry of STRIKES is being used. */
@@ -120,7 +122,7 @@ const DOUBLE_TAP = 16; // ticks allowed between two taps
 
 export const newFighter = (x = SPAWN.x, y = SPAWN.y): Fighter => ({
   active: true, x, y, vx: 0, vy: 0, face: 1, mode: 'move', modeT: 0, grounded: false, onCargo: 0, crouch: false,
-  energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, holding: -1, strike: 0, struck: 0, combo: 0, comboT: 0, attackBuf: 0, stun: 0, safeT: 0, guarded: 0, gun: 1, ammo: 15, can: 1, cans: 3, tool: 0, aim: 0, aimLock: 0, burst: 0, coolT: 0, shotN: 0, burn: 0, calm: 0, code: 0, codeN: 0, codeT: 0, aimT: 0, perch: 0, door: 0, home: { x, y },
+  energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, soft: 0, holding: -1, strike: 0, struck: 0, combo: 0, comboT: 0, attackBuf: 0, stun: 0, safeT: 0, guarded: 0, gun: 1, ammo: 15, can: 1, cans: 3, tool: 0, aim: 0, aimLock: 0, burst: 0, coolT: 0, shotN: 0, burn: 0, calm: 0, code: 0, codeN: 0, codeT: 0, aimT: 0, perch: 0, door: 0, home: { x, y },
 });
 export const newWorld = (map = 0): World => {
   const { starts: [a], partner: b } = MAPS[map];
@@ -193,7 +195,7 @@ function fight(w: World, runs: (f: Fighter, i: number) => boolean, full: boolean
         if (inFront(f, o, reach) && f.y - s.top < o.y && f.y - s.bottom > o.y - heightOf(o)) { f.struck |= 1 << j; hitList.push([f, o]); }
       });
     } else if (f.mode === 'grab' && f.modeT >= GRAB.start && f.modeT <= GRAB.active) {
-      const j = w.fighters.findIndex((o, j) => j !== i && o.active && !o.safeT && !mates(w, i, j) && ['move', 'block', 'hurt', 'aim', 'toss'].includes(o.mode)
+      const j = w.fighters.findIndex((o, j) => j !== i && o.active && !o.safeT && ['move', 'block', 'hurt', 'aim', 'toss'].includes(o.mode)
         && o.grounded && heightOf(o) === TALL && Math.abs(o.y - f.y) < 6 && inFront(f, o, GRAB.reach));
       if (j >= 0) grabs.push([f, j]);
       else lifts.push([f, i]);
@@ -273,9 +275,9 @@ function tackle(w: World, f: Fighter, i: number) {
   if (f.carrying >= 0 && w.fighters[f.carrying].mode !== 'carried') f.carrying = -1; // shot or blown out of our arms
   if (f.mode === 'dive' && f.carrying < 0) {
     const safe: Mode[] = ['roll', 'dive', 'carried', 'down', 'ko', 'held', 'hold', 'ride'];
-    f.carrying = w.fighters.findIndex((o, j) => j !== i && o.active && !mates(w, i, j) && !safe.includes(o.mode)
+    f.carrying = w.fighters.findIndex((o, j) => j !== i && o.active && !safe.includes(o.mode)
       && Math.abs(o.x - (f.x + f.face * 4)) < 12 && !o.safeT && f.y > o.y - heightOf(o) - GRAB_REACH && f.y - LOW < o.y);
-    if (f.carrying >= 0) { const o = w.fighters[f.carrying]; setMode(o, 'carried'); o.sprint = 0; o.crouch = false; }
+    if (f.carrying >= 0) { const o = w.fighters[f.carrying]; setMode(o, 'carried'); o.soft = mates(w, i, f.carrying) ? 1 : 0; o.sprint = 0; o.crouch = false; }
   }
   if (f.carrying < 0) return;
   const o = w.fighters[f.carrying];
@@ -567,13 +569,13 @@ function move(w: World, f: Fighter) {
     const fell = f.y - f.fallFrom;
     if (f.mode === 'dive') { setMode(f, 'tuck'); f.struck = 0; smother(f); } // a clean dive is safe from any height
     else if (f.mode !== 'ko') {
-      if (fell > SAFE_FALL) {
+      if (fell > SAFE_FALL && !f.soft) {
         f.calm = 0; f.health = Math.max(0, f.health - Math.round(10 + (fell - SAFE_FALL) * 0.4));
         if (!f.health || f.mode !== 'down') setMode(f, !f.health ? 'ko' : roomToStand(w, f) ? 'stagger' : 'slide');
       } else if (f.mode === 'tumble') { setMode(f, 'move'); f.crouch = true; }
     }
   }
-  f.grounded = landed;
+  f.grounded = landed; if (landed) f.soft = 0;
   f.fallFrom = landed ? f.y : Math.min(f.fallFrom, f.y);
 
   if (f.y > seaOf(w) + 24) {

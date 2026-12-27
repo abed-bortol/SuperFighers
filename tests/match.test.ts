@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chance } from '../shared/arms.ts';
+import { chance, explode } from '../shared/arms.ts';
 import { botInput, newBrain } from '../shared/bots.ts';
 import { MAPS, PRACTICE } from '../shared/map.ts';
 import { DECIDE, FIGHT, MATCH_OVER, OVER_TICKS, READY, READY_TICKS, ROUND_OVER, TIDE_AT, newMatch, seaOf } from '../shared/match.ts';
@@ -28,9 +28,22 @@ describe('a match', () => {
     const w = fighting([0, 0, 0]); Object.assign(w.fighters[0], { health: 0, mode: 'ko' }); Object.assign(w.fighters[1], { x: 440, y: seaOf(w) + 10, vy: 100 }); run(w, 150);
     expect(w.fighters[0].mode).toBe('ko'); expect(w.fighters[1]).toMatchObject({ mode: 'ko', health: 0, splashes: 1 }); expect(w.match!.wins[2]).toBe(1);
   });
-  it('team mates cannot hurt each other and win together', () => {
+  it('team mates cannot hit each other with F, and win together', () => {
     for (const [teams, hurt] of [[[1, 1, 2], false], [[1, 2, 2], true]] as const) { const w = fighting([...teams]); beside(w); for (let i = 0; i < 60; i++) step(w, [i % 12 < 3 ? Btn.attack : 0]); expect(w.fighters[1].health < 100).toBe(hurt); }
     const w = fighting([1, 1, 2]); w.fighters[0].health = w.fighters[2].health = 0; run(w, DECIDE + 2); expect(w.match!.wins).toEqual([1, 1, 0]); expect(w.match!.winner).toBe(1);
+  });
+  it('team mates can shoot, burn, blow up, carry and throw each other', () => {
+    const pair = () => { const w = fighting([1, 1, 2]); beside(w); w.items = []; return w; }, a = (w: World) => w.fighters[0], b = (w: World) => w.fighters[1];
+    for (const gun of [1, 7]) { const w = pair(); Object.assign(a(w), { gun, ammo: 15 }); run(w, 12, [Btn.shoot]); run(w, 40); expect(b(w).health, 'gun ' + gun).toBeLessThan(100); }
+    { const w = pair(); explode(w, 1, 0, 160, 285, 40, 40, true); run(w, 2); expect(b(w).health).toBeLessThan(100); }
+    { const w = pair(); step(w, [Btn.block]); run(w, 30, [Btn.block | Btn.attack]); expect(b(w).mode).toBe('held'); run(w, 25); step(w, [Btn.attack]); run(w, 60); expect(b(w).health).toBeLessThan(100); }
+  });
+  it('a dive takes a team mate along, and the landing never hurts them', () => {
+    for (const [teams, hurt] of [[[1, 1, 2], false], [[1, 2, 2], true]] as const) {
+      const w = fighting([...teams]); w.items = []; const [f, o] = w.fighters;
+      Object.assign(f, { x: 130, y: 290 }); Object.assign(o, { x: 146, y: 290 }); Object.assign(f, { mode: 'dive', modeT: 0, vx: 250, vy: -60, y: 280, grounded: false }); step(w, []);
+      expect(o.mode).toBe('carried'); o.fallFrom = 100; run(w, 90); expect(o.mode).not.toBe('carried'); expect(o.health < 100).toBe(hurt);
+    }
   });
   it('the water rises after a minute, on every map, until nobody is dry', () => {
     MAPS.forEach((m, map) => {
@@ -54,7 +67,7 @@ describe('computer fighters', () => {
     for (const a of at) { const r = routes(nav, a, () => 0); for (const b of at) expect(Number.isFinite(r.cost[b])).toBe(true); }
   });
   it.each(MAPS.map((m, i) => [m.name, i] as const).slice(1))('finish a match by themselves on %s', (_, map) => {
-    const w = newMatch(map, [1, 1, 2, 2, 0], 1), brains = [0, 1, 2, 1, 0].map(newBrain); let hits = 0;
+    const w = newMatch(map, [1, 1, 2, 2, 0], 2), brains = [0, 1, 2, 1, 0].map(newBrain); let hits = 0;
     while (w.match!.phase !== MATCH_OVER && w.tick < 60 * 600) { const h = w.fighters.reduce((s, f) => s + f.health, 0); step(w, brains.map((b, i) => botInput(w, i, b))); if (w.match!.phase === FIGHT && w.fighters.reduce((s, f) => s + f.health, 0) < h) hits++; }
     expect(w.match!.phase).toBe(MATCH_OVER); expect(hits).toBeGreaterThan(3); for (const f of w.fighters) expect(Number.isFinite(f.x + f.y)).toBe(true);
   });
