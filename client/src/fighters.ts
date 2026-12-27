@@ -50,6 +50,8 @@ const tuck: Pose = pose({ hip: [-2, -5], chest: [1, -10], head: [2, -9], hands: 
 
 /** Distance from the shoulder to the hand on the grip while aiming. */
 export const AIM_HAND = 8;
+/** Seen from behind on a ladder, the aiming arm starts this far to the side. */
+export const PERCH = 4;
 export const DIVE_TILTS = Array.from({ length: 11 }, (_, i) => -35 + i * 7.5);
 export const ANIM: Record<string, Pose[]> = {
   idle: [base, base, lift(base, 1), lift(base, 1)],
@@ -102,6 +104,8 @@ export const ANIM: Record<string, Pose[]> = {
     pose({ back: true, head: [0, -18], hands: [[5, -26], [-5, -19]], feet: [[3, 0], [-3, -5]], knees: [[3, -5], [-4, -8]] }),
     pose({ back: true, head: [0, -18], hands: [[5, -19], [-5, -26]], feet: [[3, -5], [-3, 0]], knees: [[4, -8], [-3, -5]] }),
   ],
+  // Shooting from a ladder: one hand holds on, the other aims, in the same 13 angles
+  climbAim: Array.from({ length: 13 }, (_, i) => { const a = (i * 15 - 90) * Math.PI / 180; return pose({ back: true, head: [0, -18], hands: [[Math.round(PERCH + Math.cos(a) * AIM_HAND), Math.round(-15 - Math.sin(a) * AIM_HAND)], [-5, -24]], feet: [[3, 0], [-3, -4]], knees: [[3, -5], [-4, -8]] }); }),
   stagger: [pose({ hip: [-1, -6], chest: [2, -11], head: [4, -9], hands: [[7, -1], [-5, -4]], feet: [[4, 0], [-5, 0]], knees: [[5, -5], [-1, -3]], blink: true })],
   guard: [pose({ chest: [1, -17], head: [2, -18], hands: [[9, -17], [7, -14]], feet: [[5, 0], [-5, 0]], knees: [[5, -5], [-3, -4]] })],
 };

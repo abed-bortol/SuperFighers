@@ -6,7 +6,7 @@ import { FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, i
 import { muzzleY, throwSpeed } from '../../shared/arms.ts';
 import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type Tuning, type World } from '../../shared/sim.ts';
-import { AIM_HAND, ANIM, CREW, DIVE_TILTS, FOOT, SIZE, drawFrame } from './fighters.ts';
+import { AIM_HAND, ANIM, CREW, DIVE_TILTS, FOOT, PERCH, SIZE, drawFrame } from './fighters.ts';
 import * as art from './scene.ts';
 import { frameAll, settle } from './camera.ts';
 import { NetGame, SlowLine, along, type Shown, type Things } from './net.ts';
@@ -131,6 +131,7 @@ function look(f: Fighter, firing: boolean): [string, number] {
     return [name, Math.min(ANIM[name].length - 1, t < s.start && f.strike < 5 ? 0 : t <= s.active + .04 ? 1 : 2)];
   }
   if (f.mode === 'ride') return ['dive', 5]; // lying on the rocket
+  if (f.perch && (f.mode === 'aim' || (firing && f.mode === 'climb'))) return ['climbAim', Math.round((f.aim + 90) / 15)];
   if (f.mode === 'aim' || (firing && f.mode === 'move' && f.grounded && Math.abs(f.vx) < 12)) return [(f.crouch ? 'aimLow' : 'aim') + (GUNS[f.gun]?.long ? 'Long' : ''), Math.round((f.aim + 90) / 15)];
   if (f.mode === 'carried') return ['carried', Math.floor(t * 15) % 8];
   if (f.mode === 'down' && t < TUMBLE) return ['carried', (2 + Math.floor(t / TUMBLE * 8)) % 8];
@@ -222,10 +223,10 @@ function drawThings(t: Things, dt: number, now: number, near: Shown[]) {
 }
 /** The weapon in a fighter's hands. Guns only come out to aim and shoot. */
 function drawGun(s: Shown) {
-  const g = guns[s.slot], f = s.f, swing = f.mode === 'attack' && f.tool && f.strike < 2, aim = f.mode === 'aim', out = f.mode === 'move' && memory.get(s.slot)!.fired > 0, kind = swing ? LAST_GUN + 4 : f.mode === 'toss' ? f.can + LAST_GUN : aim || out ? memory.get(s.slot)!.gun : 0;
+  const g = guns[s.slot], f = s.f, swing = f.mode === 'attack' && f.tool && f.strike < 2, aim = f.mode === 'aim', perch = f.perch && (aim || f.mode === 'climb'), out = (f.mode === 'move' || perch) && memory.get(s.slot)!.fired > 0, kind = swing ? LAST_GUN + 4 : f.mode === 'toss' ? f.can + LAST_GUN : aim || out ? memory.get(s.slot)!.gun : 0;
   if (!kind || !gearTex[kind]) { g.visible = false; return; }
   const a = GEAR[kind]!;
-  const at = f.aim * Math.PI / 180, spot = [1 + Math.cos(at) * AIM_HAND, (f.crouch ? -8 : -15) - Math.sin(at) * AIM_HAND], [hx, hy] = swing ? [f.modeT < .05 ? 2 : 14, -17] : f.mode === 'toss' ? [-8, -20] : spot;
+  const at = f.aim * Math.PI / 180, spot = [(perch ? PERCH : 1) + Math.cos(at) * AIM_HAND, (f.crouch ? -8 : -15) - Math.sin(at) * AIM_HAND], [hx, hy] = swing ? [f.modeT < .05 ? 2 : 14, -17] : f.mode === 'toss' ? [-8, -20] : spot;
   g.visible = true; g.texture = gearTex[kind]!; g.anchor.set(a.ax, a.ay); g.scale.x = f.face; g.alpha = heroes[s.slot].alpha; g.zIndex = heroes[s.slot].zIndex + .5;
   g.position.set(heroes[s.slot].x + hx * f.face, heroes[s.slot].y + hy); g.rotation = f.face * (swing ? (f.modeT < .05 ? -2 : 2.9) : aim || out ? -at : 0);
 }
@@ -297,7 +298,7 @@ function render(now: number, alpha: number, dt: number) {
   for (const s of shown) {
     const h = heroes[s.slot], { hurt, fired } = memory.get(s.slot)!, [anim, n] = look(s.f, fired > 0);
     h.visible = true; h.texture = frames[s.crew][anim][n]; h.position.set(Math.round(s.x * 4) / 4, Math.round(s.y * 4) / 4 + 1);
-    h.scale.x = s.f.mode === 'climb' ? 1 : s.f.face; h.tint = hurt && Math.floor(hurt * 16) % 2 === 0 ? '#ff6b57' : '#ffffff'; h.zIndex = s.me ? 1 : 0;
+    h.scale.x = anim === 'climb' ? 1 : s.f.face; h.tint = hurt && Math.floor(hurt * 16) % 2 === 0 ? '#ff6b57' : '#ffffff'; h.zIndex = s.me ? 1 : 0;
     h.rotation = 0; if (s.f.mode === 'ride') { h.rotation = Math.atan2(s.f.vy, s.f.vx) + (s.f.face < 0 ? Math.PI : 0); h.position.y = s.y - 6; }
     h.alpha = s.f.safeT && s.f.mode === 'move' && s.f.safeT % 8 < 4 ? .45 : 1; // cannot be hit yet
     drawGun(s);

@@ -24,6 +24,21 @@ describe('guns', () => {
     const w = pair(500, PISTOL, 130), f = w.fighters[0]; run(w, 3, H); run(w, 15, H | U); for (let i = 0; i < 6; i++) { run(w, 17); run(w, 3, H); expect(f.aim).toBe(30); } // several in a row
     run(w, 5, H | D); expect(f.aim).toBe(20); step(w, [0, 0]); run(w, 17); run(w, 2, H); expect(f.aim).toBe(20); // moved a little, kept again
   });
+  it('shoots from a ladder with one hand, hanging still, and climbs on afterwards', () => {
+    const on = (gun = PISTOL) => { const w = pair(500, gun, 196), f = w.fighters[0]; run(w, 40, U); expect(f.mode).toBe('climb'); return w; };
+    const w = on(), f = w.fighters[0], y = f.y; run(w, 20, H); expect([f.mode, f.perch, f.y, f.x]).toEqual(['aim', 1, y, 196]); expect(w.shots).toHaveLength(0);
+    run(w, 10, H | U); expect([f.aim, f.y]).toEqual([20, y]); run(w, 3, H | L); expect(f.face).toBe(-1); step(w, [L, 0]); expect([f.mode, f.ammo, f.y, f.x]).toEqual(['climb', 14, y, 196]); expect(w.shots[0].vx).toBeLessThan(0); expect(w.shots[0].vy).toBeLessThan(0);
+    run(w, 15); run(w, 3, H); expect(f.aim).toBe(20); run(w, 2); expect(f.ammo).toBe(13); run(w, 20, U); expect(f.y).toBeLessThan(y - 10); expect(f.mode).toBe('climb');
+    run(w, 5, H); run(w, 2, H | G); run(w, 1); expect([f.mode, f.ammo]).toEqual(['climb', 13]); run(w, 2, R); expect(f.mode).toBe('move'); run(w, 60); run(w, 5, H); expect([f.mode, f.perch]).toEqual(['aim', 0]);
+    const v = on(SMG), g = v.fighters[0], at = g.y; tap(v, H, 45); expect([g.ammo, g.mode, g.y]).toEqual([19, 'climb', at]);
+    const s = on(SHOTGUN), k = s.fighters[0]; k.ammo = 1; tap(s, H, 5); expect([k.gun, k.mode]).toEqual([0, 'climb']); tap(s, H, 5); expect(k.mode).toBe('climb');
+  });
+  it('cancelling lasts until the button is let go, on the floor and in the air', () => {
+    for (const key of [H, J]) for (const air of [false, true]) {
+      const w = pair(500), f = w.fighters[0]; if (air) Object.assign(f, { y: 200, grounded: false }); run(w, 3, key); run(w, 2, key | G); run(w, 20, key); run(w, 15); expect([f.ammo, f.cans, f.mode]).toEqual([15, 3, 'move']);
+      run(w, 3, key); run(w, 5); expect(f.ammo + f.cans).toBe(17);
+    }
+  });
   it('A and D turn around and keep the angle', () => { const w = pair(300, SNIPER, 130), f = w.fighters[0]; run(w, 12, H | U); run(w, 20, H | L); expect([f.face, f.aim]).toEqual([-1, 24]); step(w, [0, 0]); expect(w.shots[0].vx).toBeLessThan(0); expect(w.shots[0].vy).toBeLessThan(0); });
   it('a quick tap goes straight ahead, even while jumping or crouching', () => {
     const w = pair(300, SNIPER, 130); run(w, 5, U); run(w, 4, U | H); step(w, [U, 0]); expect(Math.abs(w.shots[0].vy)).toBe(0);
