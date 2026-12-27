@@ -97,19 +97,20 @@ function ride(w: World, s: Shot, full: boolean): boolean {
   const o = w.fighters[s.stuck]; if (!o.active || o.mode !== 'ride') { s.stuck = -1; s.t = Math.min(s.t, W.SHOTS[s.kind].life); return true; }
   const turn = (o.prevInput & Btn.right ? 1 : 0) - (o.prevInput & Btn.left ? 1 : 0), a = Math.atan2(s.vy, s.vx) + turn * W.RIDE.turn * Math.PI / 180;
   const ux = Math.cos(a), uy = Math.sin(a), load = cargo(w.tick); s.vx = ux * W.RIDE.speed; s.vy = uy * W.RIDE.speed;
-  let crash = --s.t <= 0;
+  let crash = --s.t <= 0, met: Fighter | undefined;
   for (let n = 0; n < 2 && !crash; n++) {
     s.x += s.vx * DT / 2; s.y += s.vy * DT / 2; const x = s.x + ux * 8, y = s.y + uy * 8;
     GLASS.forEach((b, q) => { if (!w.broken[q] && inside(x, y, b, 2)) w.broken[q] = true; });
-    const met = w.fighters.some((q, j) => j !== s.stuck && canHit(q) && (j !== s.owner || s.t < W.RIDE.life - 12) && Math.abs(x - q.x) < HALF + 5 && y < q.y + 3 && y > q.y - heightOf(q) - 4);
-    crash = met || x < 2 || x > ROOM.w - 2 || y < 0 || y > ROOM.sea || inside(x, y, load) || [...SOLIDS, ...PLATFORMS].some(b => inside(x, y, b)) || PROPS.some((_, q) => w.props[q].hp > 0 && inside(x, y, crate(w, q)));
+    met = w.fighters.find((q, j) => j !== s.stuck && canHit(q) && (j !== s.owner || s.t < W.RIDE.life - 12) && Math.abs(x - q.x) < HALF + 5 && y < q.y + 3 && y > q.y - heightOf(q) - 4);
+    // Thin floors and glass let it through; only solid things and fighters stop it
+    crash = !!met || x < 2 || x > ROOM.w - 2 || y < 0 || y > ROOM.sea || inside(x, y, load) || SOLIDS.some(b => inside(x, y, b)) || PROPS.some((_, q) => w.props[q].hp > 0 && inside(x, y, crate(w, q)));
   }
   o.x = Math.max(HALF, Math.min(ROOM.w - HALF, s.x)); o.y = s.y + 6; o.vx = s.vx; o.vy = s.vy; o.face = ux >= 0 ? 1 : -1; o.fallFrom = o.y;
   if (!crash) return true;
   if (full) {
     // Out of the wall or floor before falling down
     for (let d = 0; d < 20 && walls(w).some(b => o.x + HALF > b.x && o.x - HALF < b.x + b.w && o.y > b.y && o.y - heightOf(o) < b.y + b.h); d++) { o.y -= Math.abs(uy) > 0.4 ? Math.sign(uy) : 1; o.x -= Math.abs(ux) > 0.4 ? Math.sign(ux) : 0; }
-    const x = s.x + ux * 8, y = s.y + uy * 8, close = w.fighters.filter(q => q !== o && canHit(q) && Math.hypot(q.x - x, middle(q) - y) < W.RIDE.takes && clear(s.x, s.y, q.x, middle(q)));
+    const x = s.x + ux * 8, y = s.y + uy * 8, close = w.fighters.filter(q => q === met || q !== o && canHit(q) && Math.hypot(q.x - x, middle(q) - y) < W.RIDE.takes && clear(s.x, s.y, q.x, middle(q)));
     hurt(w, o, 999, -o.face, { x: 120, y: -200 }); for (const q of close) hurt(w, q, 999, Math.sign(q.x - x) || o.face, { x: 200, y: -220 });
   }
   s.owner = -1; burst(w, s, full); return false; // nobody gets the discount for their own rocket

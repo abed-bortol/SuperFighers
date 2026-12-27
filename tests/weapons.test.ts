@@ -54,6 +54,23 @@ describe('guns', () => {
     const land = (gap: number) => { const w = pair(60, RPG, 100), [f, o] = w.fighters; tap(w, H, 18); expect(o.mode).toBe('ride'); const s = w.shots[0]; s.t = 200; s.x = f.x + gap; s.y = 270; s.vx = 0; s.vy = 200; run(w, 12); expect(o.mode).toBe('ko'); return f; };
     expect(land(18).mode).toBe('ko'); expect(land(40).health).toBeGreaterThan(40);
   });
+  it('a ridden rocket passes thin floors both ways and breaks through glass, but explodes on solid things', () => {
+    const fly = (x: number, y: number, vx: number, vy: number, n: number) => { const w = pair(60, RPG, 100), o = w.fighters[1]; Object.assign(w.fighters[0], { x: 20, y: 60 }); w.props.forEach(p => { p.hp = 0; }); Object.assign(o, { mode: 'ride', x, y }); w.shots = [{ id: 1, owner: 0, kind: 4, x, y, vx, vy, t: 400, stuck: 1, ox: 0, oy: 0 }]; for (let i = 0; i < n; i++) { w.fighters[0].y = 60; w.fighters[0].vy = 0; step(w, [0, 0]); } return { w, o, s: w.shots[0] }; };
+    let r = fly(130, 270, 0, -210, 50); expect(r.o.mode).toBe('ride'); expect(r.s.y).toBeLessThan(120); // up through the roof
+    r = fly(130, 100, 0, 210, 40); expect(r.o.mode).toBe('ride'); expect(r.s.y).toBeGreaterThan(200); // and down again
+    r = fly(570, 150, 0, 210, 25); expect(r.o.mode).toBe('ride'); expect(r.w.broken[0]).toBe(true); expect(r.s.y).toBeGreaterThan(215);
+    r = fly(480, 275, 210, 0, 20); expect(r.o.mode).toBe('ride'); expect(r.w.broken[2]).toBe(true);
+    r = fly(130, 100, 0, 210, 70); expect(r.o.mode).toBe('ko'); expect(r.w.shots).toHaveLength(0); // the deck is solid
+    r = fly(530, 150, 0, 210, 25); expect(r.o.mode).toBe('ko'); // so is the cabin roof
+  });
+  it('a direct hit on any fighter explodes and takes them too, wherever it touches them', () => {
+    for (const target of [0, 2]) for (const from of ['left', 'right', 'above'] as const) for (const up of [3, 12, 24]) {
+      const w = pair(60, RPG, 100), o = w.fighters[1]; w.fighters.push(newFighter(170, 290)); const q = w.fighters[target], far = w.fighters[2 - target]; q.x = 130; far.x = 230; run(w, 2);
+      const [x, y, vx, vy] = from === 'above' ? [130 + up / 4, 230, 0, 210] : [from === 'left' ? 90 : 170, 290 - up, from === 'left' ? 210 : -210, 0];
+      Object.assign(o, { mode: 'ride' }); w.shots = [{ id: 1, owner: 0, kind: 4, x, y, vx, vy, t: 400, stuck: 1, ox: 0, oy: 0 }]; for (let i = 0; i < 25; i++) step(w, [0, 0, 0]);
+      expect([target, from, up, o.mode, q.mode, far.health]).toEqual([target, from, up, 'ko', 'ko', 100]);
+    }
+  });
   it('the flamethrower burns in short range, rolling puts it out', () => {
     const w = pair(40, FLAMER), [f, o] = w.fighters; tap(w, H, 60); expect(o.burn).toBeGreaterThan(0); expect(o.health).toBeLessThanOrEqual(90); expect(f.ammo).toBe(50); expect(w.fires.length).toBeGreaterThan(0);
     const v = pair(100, FLAMER); tap(v, H, 60); expect(v.fighters[1].health).toBe(100);
