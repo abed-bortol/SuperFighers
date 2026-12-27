@@ -1,6 +1,6 @@
 # STORMDOCK: build plan
 
-*(working title; the final theme is being chosen from the images in `concepts/`)*
+*(working title)*
 
 A fast 2D arena brawler for the browser: run, roll, climb, punch, grab a gun, blow
 something up. Play solo against bots, two on one keyboard, over local Wi-Fi, or online.
@@ -12,8 +12,11 @@ original's files or recreated from its levels.
 ## 1. The game
 
 **Setting.** Rival salvage crews fight over storm-battered sea platforms at night.
-**Look.** Chunky flat-coloured fighters in bright raincoats and diving gear, dark teal
-sea, orange work lights, rain and lightning. Drawn for this project.
+**Look.** Retro pixel art: small, chunky fighters with dark outlines and a different
+silhouette each, dark teal sea, orange work lights, rain and lightning. Drawn for this
+project.
+**Crew.** Marlow the skipper, Brine the deep diver, Sparks the welder, Old Gull the bosun,
+Kelp the net runner, Rivet the crane boss.
 **Twist.** The storm is part of the fight: the tide rises late in a round, lightning
 strikes metal, and waves wash loose objects across the deck.
 
@@ -146,10 +149,14 @@ Networking comes second because it is the biggest risk.
 | Players | 8 fighters at most; online needs at least 2 people |
 | Bots | Offline solo play, and bots can join any team |
 | Devices | Computers only for now |
-| Theme | **Open:** Stormdock, Dustline, Skybloom or Midway Mayhem (see `concepts/`) |
+| Theme | Stormdock |
+| Fighter style | Retro pixel art with original characters; replaces the smooth fighters in `concepts/` |
 
-The setting, maps and weapon looks above describe Stormdock and will be rewritten if
-another theme is chosen. Rules, modes, networking and steps stay the same.
+## 7. Progress
+
+- **Step 1, movement room:** ready to try. Run `npm install`, then `npm run dev`.
+  Run, jump, crouch, roll, dive, ladders, drop-through platforms, breakable glass and
+  swinging cargo work. Ledge grabbing and ropes come after the basic feel is approved.
 
 A gameplay recording was used to understand pace, camera and match flow only. Exact
 speeds and jump heights will be tuned by playing step 1.

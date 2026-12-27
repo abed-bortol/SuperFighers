@@ -1,0 +1,196 @@
+// Game rules with no drawing, so the browser and a server can run the same code.
+import { GLASS, LADDERS, PLATFORMS, ROOM, SOLIDS, SPAWN, cargo, type Box } from './map.ts';
+
+export const DT = 1 / 60;
+export const Btn = { left: 1, right: 2, up: 4, down: 8, roll: 16 } as const;
+
+export const DEFAULT_TUNING = {
+  runSpeed: 135,
+  acceleration: 1300,
+  airControl: 650,
+  jumpPower: 330,
+  gravity: 900,
+  rollSpeed: 205,
+  rollTime: 0.36,
+  diveSpeed: 225,
+  diveLift: 150,
+  climbSpeed: 85,
+};
+export type Tuning = typeof DEFAULT_TUNING;
+
+export type Mode = 'move' | 'roll' | 'dive' | 'slide' | 'climb' | 'stagger';
+
+export interface Fighter {
+  x: number; y: number; vx: number; vy: number;
+  face: 1 | -1;
+  mode: Mode;
+  modeT: number;
+  grounded: boolean;
+  onCargo: boolean;
+  crouch: boolean;
+  energy: number;
+  coyote: number;
+  jumpBuf: number;
+  dropT: number;
+  climbLock: number;
+  prevInput: number;
+  splashes: number;
+}
+export interface World { tick: number; fighters: Fighter[]; glass: number[] }
+
+export const HALF = 5;
+export const TALL = 25;
+export const LOW = 14;
+const ROLL_COST = 22;
+const DIVE_COST = 26;
+const HARD_LANDING = 470;
+const GLASS_RESET = 60 * 8;
+
+export const newFighter = (x = SPAWN.x, y = SPAWN.y): Fighter => ({
+  x, y, vx: 0, vy: 0, face: 1, mode: 'move', modeT: 0, grounded: false, onCargo: false, crouch: false,
+  energy: 100, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, splashes: 0,
+});
+export const newWorld = (): World => ({ tick: 0, fighters: [newFighter()], glass: GLASS.map(() => 0) });
+
+export const heightOf = (f: Fighter) =>
+  f.mode === 'roll' || f.mode === 'dive' || f.mode === 'slide' || f.crouch ? LOW : TALL;
+
+const hits = (x: number, y: number, h: number, b: Box) =>
+  x + HALF > b.x && x - HALF < b.x + b.w && y > b.y && y - h < b.y + b.h;
+const approach = (v: number, to: number, by: number) => v < to ? Math.min(to, v + by) : Math.max(to, v - by);
+
+function smashGlass(w: World, x: number, y: number, h: number) {
+  GLASS.forEach((g, i) => { if (!w.glass[i] && hits(x, y, h, g)) w.glass[i] = w.tick + GLASS_RESET; });
+}
+const walls = (w: World) => [...SOLIDS, ...GLASS.filter((_, i) => !w.glass[i])];
+const roomToStand = (w: World, f: Fighter) => !walls(w).some(b => hits(f.x, f.y, TALL, b));
+
+export function step(w: World, inputs: number[], t: Tuning = DEFAULT_TUNING) {
+  w.tick++;
+  w.glass = w.glass.map(until => until && until <= w.tick ? 0 : until);
+  w.fighters.forEach((f, i) => stepFighter(w, f, inputs[i] ?? 0, t));
+}
+
+function setMode(f: Fighter, m: Mode) { f.mode = m; f.modeT = 0; }
+
+function stepFighter(w: World, f: Fighter, input: number, t: Tuning) {
+  const held = (b: number) => (input & b) !== 0;
+  const pressed = (b: number) => held(b) && !(f.prevInput & b);
+  const dir = (held(Btn.right) ? 1 : 0) - (held(Btn.left) ? 1 : 0);
+  f.modeT += DT;
+  f.coyote = f.grounded ? 6 : Math.max(0, f.coyote - 1);
+  f.jumpBuf = pressed(Btn.up) ? 7 : Math.max(0, f.jumpBuf - 1);
+  f.dropT = Math.max(0, f.dropT - 1);
+  f.climbLock = Math.max(0, f.climbLock - 1);
+  const busy = f.mode === 'roll' || f.mode === 'dive' || f.mode === 'slide';
+  f.energy = Math.min(100, f.energy + (busy ? 0 : 24 * DT));
+
+  const now = cargo(w.tick), before = cargo(w.tick - 1);
+  if (f.onCargo) { f.x += now.x - before.x; f.y = now.y; }
+
+  // Ladders
+  if (f.mode === 'move' && !f.climbLock) {
+    const l = LADDERS.find(b => Math.abs(f.x - (b.x + b.w / 2)) < 9 && f.y > b.y && f.y - 10 < b.y + b.h);
+    const top = LADDERS.find(b => Math.abs(f.x - (b.x + b.w / 2)) < 9 && Math.abs(f.y - b.y) < 1);
+    if (l && held(Btn.up) && !held(Btn.down)) { setMode(f, 'climb'); f.x = l.x + l.w / 2; }
+    else if (top && f.grounded && pressed(Btn.down) && !dir) { setMode(f, 'climb'); f.x = top.x + top.w / 2; f.y += 2; }
+  }
+  if (f.mode === 'climb') { climb(f, held, pressed, dir, t); f.prevInput = input; return; }
+
+  // Roll on the ground, dive in the air
+  if (pressed(Btn.roll) && f.mode === 'move') {
+    if (dir) f.face = dir as 1 | -1;
+    if (f.grounded && f.energy >= ROLL_COST) { f.energy -= ROLL_COST; setMode(f, 'roll'); }
+    else if (!f.grounded && f.energy >= DIVE_COST) {
+      f.energy -= DIVE_COST; setMode(f, 'dive');
+      f.vx = f.face * t.diveSpeed; f.vy = Math.min(f.vy, -t.diveLift);
+    }
+  }
+
+  switch (f.mode) {
+    case 'roll':
+      f.vx = f.face * t.rollSpeed;
+      if (f.modeT >= t.rollTime) { setMode(f, 'move'); f.crouch = true; }
+      break;
+    case 'slide':
+      f.vx = approach(f.vx, 0, 520 * DT);
+      if (f.modeT > 0.34) { setMode(f, 'move'); f.crouch = true; }
+      break;
+    case 'stagger':
+      f.vx = approach(f.vx, 0, 900 * DT);
+      if (f.modeT > 0.32) setMode(f, 'move');
+      break;
+    case 'move': {
+      if (dir) f.face = dir as 1 | -1;
+      const wantsLow = f.grounded && held(Btn.down);
+      f.crouch = wantsLow || (f.crouch && !roomToStand(w, f));
+      const speed = f.crouch && f.grounded ? 48 : t.runSpeed;
+      f.vx = approach(f.vx, dir * speed, (f.grounded ? t.acceleration : t.airControl) * DT);
+      if (f.jumpBuf && f.coyote) {
+        const onThin = f.onCargo || PLATFORMS.some(p => Math.abs(p.y - f.y) < 1 && f.x + HALF > p.x && f.x - HALF < p.x + p.w);
+        if (held(Btn.down) && onThin) { f.dropT = 12; f.y += 1; }
+        else if (roomToStand(w, f)) { f.vy = -t.jumpPower; f.crouch = false; }
+        f.jumpBuf = 0; f.coyote = 0; f.grounded = false; f.onCargo = false;
+      }
+      if (!held(Btn.up) && f.vy < -120 && !f.grounded) f.vy = approach(f.vy, -120, 2600 * DT);
+    }
+  }
+
+  f.vy = Math.min(620, f.vy + t.gravity * DT);
+  move(w, f, now, before, held(Btn.roll));
+  f.prevInput = input;
+}
+
+function climb(f: Fighter, held: (b: number) => boolean, pressed: (b: number) => boolean, dir: number, t: Tuning) {
+  const l = LADDERS.find(b => Math.abs(f.x - (b.x + b.w / 2)) < 1);
+  f.vx = 0; f.vy = 0; f.grounded = false; f.onCargo = false; f.crouch = false;
+  const dy = (held(Btn.down) ? 1 : 0) - (held(Btn.up) ? 1 : 0);
+  f.y += dy * t.climbSpeed * DT;
+  const leave = () => { setMode(f, 'move'); f.climbLock = 14; };
+  if (!l) leave();
+  else if (f.y <= l.y) { f.y = l.y; f.grounded = true; leave(); }
+  else if (f.y >= l.y + l.h) { f.y = l.y + l.h; f.grounded = true; leave(); }
+  else if (dir && (pressed(Btn.left) || pressed(Btn.right))) {
+    f.face = dir as 1 | -1; f.vx = dir * t.runSpeed; f.vy = -t.jumpPower * 0.45; leave();
+  }
+}
+
+function move(w: World, f: Fighter, now: Box, before: Box, rollHeld: boolean) {
+  const h = heightOf(f), smashing = f.mode === 'dive' || f.mode === 'roll';
+
+  let nx = f.x + f.vx * DT;
+  if (smashing) smashGlass(w, nx, f.y - 0.01, h);
+  for (const b of walls(w)) if (hits(nx, f.y - 0.01, h, b)) {
+    nx = f.vx > 0 ? b.x - HALF : b.x + b.w + HALF;
+    f.vx = 0;
+  }
+  f.x = Math.max(HALF, Math.min(ROOM.w - HALF, nx));
+
+  const oldY = f.y, fallSpeed = f.vy;
+  let ny = f.y + f.vy * DT, landed = false;
+  f.onCargo = false;
+  if (f.mode === 'dive') smashGlass(w, f.x, ny, h);
+  for (const b of walls(w)) if (hits(f.x, ny, h, b)) {
+    if (f.vy >= 0) { ny = b.y; landed = true; } else { ny = b.y + b.h + h; }
+    f.vy = 0;
+  }
+  if (f.vy >= 0 && !f.dropT) {
+    const over = (b: Box) => f.x + HALF > b.x && f.x - HALF < b.x + b.w;
+    for (const p of PLATFORMS) if (over(p) && oldY <= p.y + 0.01 && ny >= p.y) { ny = p.y; f.vy = 0; landed = true; }
+    if (over(now) && oldY <= Math.max(now.y, before.y) + 1 && ny >= now.y - 0.5) {
+      ny = now.y; f.vy = 0; landed = true; f.onCargo = true;
+    }
+  }
+  f.y = ny;
+
+  if (landed && !f.grounded) {
+    if (f.mode === 'dive') setMode(f, 'slide');
+    else if (f.mode === 'move' && fallSpeed > HARD_LANDING) setMode(f, rollHeld ? 'roll' : 'stagger');
+  }
+  f.grounded = landed;
+
+  if (f.y > ROOM.sea + 24) {
+    const splashes = f.splashes + 1;
+    Object.assign(f, newFighter(), { splashes });
+  }
+}
