@@ -15,7 +15,7 @@ try { Object.assign(tuning, JSON.parse(store.get('stormdock-tuning') ?? '{}')); 
 let crew = Math.min(CREW.length - 1, Math.max(0, Number(store.get('stormdock-crew')) || 0));
 
 const LABELS: [keyof Tuning, string, number, number, number][] = [
-  ['runSpeed', 'Run speed', 70, 230, 5], ['acceleration', 'Start and stop', 300, 2600, 50], ['airControl', 'Air control', 100, 1500, 25],
+  ['runSpeed', 'Run speed', 70, 230, 5], ['sprintSpeed', 'Sprint speed', 100, 320, 5], ['acceleration', 'Start and stop', 300, 2600, 50], ['airControl', 'Air control', 100, 1500, 25],
   ['jumpPower', 'Jump power', 220, 460, 5], ['gravity', 'Gravity', 500, 1500, 25], ['rollSpeed', 'Roll speed', 120, 340, 5],
   ['diveSpeed', 'Dive speed', 130, 380, 5], ['diveLift', 'Dive height', 0, 300, 10], ['climbSpeed', 'Climb speed', 40, 180, 5],
 ];
@@ -50,19 +50,20 @@ pickCrew(crew);
 // ---------- input ----------
 const KEYS: Record<string, number> = {
   KeyA: Btn.left, ArrowLeft: Btn.left, KeyD: Btn.right, ArrowRight: Btn.right, KeyW: Btn.up, ArrowUp: Btn.up, Space: Btn.up,
-  KeyS: Btn.down, ArrowDown: Btn.down, KeyR: Btn.roll, ShiftLeft: Btn.roll, ShiftRight: Btn.roll,
+  KeyS: Btn.down, ArrowDown: Btn.down,
 };
 const down = new Set<string>();
+let tapped = 0; // keeps very quick taps that start and end between two game steps
 const typing = (e: Event) => e.target instanceof HTMLInputElement;
 addEventListener('keydown', e => {
   if (typing(e) || e.ctrlKey || e.metaKey) return;
   if (/^Digit[1-6]$/.test(e.code)) pickCrew(Number(e.code[5]) - 1);
-  if (e.code in KEYS) { if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return; down.add(e.code); e.preventDefault(); $('hint').hidden = true; }
+  if (e.code in KEYS) { if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return; down.add(e.code); if (!e.repeat) tapped |= KEYS[e.code]; e.preventDefault(); $('hint').hidden = true; }
 });
 addEventListener('keyup', e => down.delete(e.code));
 addEventListener('blur', () => down.clear());
 document.addEventListener('visibilitychange', () => down.clear());
-const readInput = () => { let b = 0; for (const c of down) b |= KEYS[c]; return b; };
+const readInput = () => { let b = tapped; tapped = 0; for (const c of down) b |= KEYS[c]; return b; };
 
 // ---------- drawing ----------
 const world = newWorld();
@@ -99,7 +100,7 @@ function look(f: Fighter): [string, number] {
   if (f.mode !== 'move') return [f.mode, 0];
   if (!f.grounded) return [f.vy < 0 ? 'jump' : 'fall', 0];
   if (f.crouch) return Math.abs(f.vx) > 5 ? ['sneak', Math.floor(world.tick / 9) & 1] : ['crouch', 0];
-  if (Math.abs(f.vx) > 12) return ['run', Math.floor(world.tick * Math.abs(f.vx) / 135 / 4.2) % 8];
+  if (Math.abs(f.vx) > 12) return [f.sprint ? 'sprint' : 'run', Math.floor(world.tick * Math.abs(f.vx) / 135 / 4.2) % 8];
   return ['idle', Math.floor(world.tick / 20) % 4];
 }
 
@@ -108,13 +109,14 @@ let prev = { x: f.x, y: f.y }, cam = { x: f.x + 60, y: f.y - 50, wide: 400 }, ac
 
 function tick() {
   prev = { x: f.x, y: f.y };
-  const was = { grounded: f.grounded, vy: f.vy, mode: f.mode, splashes: f.splashes, x: f.x, glass: [...world.glass] };
+  const was = { grounded: f.grounded, vy: f.vy, mode: f.mode, splashes: f.splashes, x: f.x, broken: [...world.broken] };
   step(world, [readInput()], tuning);
   if (f.splashes > was.splashes) { spray(34, was.x, ROOM.sea, ['#8fd6cf', '#e9fbf5', '#2a8188'], 260, 520, 16); prev = { x: f.x, y: f.y }; }
   if (!was.grounded && f.grounded && was.vy > 200) spray(8, f.x, f.y, ['#d8cdb4', '#8d9a94'], 90, 120, 12);
   if (was.mode !== f.mode && f.mode === 'roll') spray(6, f.x, f.y, ['#d8cdb4'], 80, 80);
+  if (f.sprint && f.grounded && f.mode === 'move' && world.tick % 7 === 0) spray(2, f.x - f.face * 5, f.y, ['#d8cdb4', '#8d9a94'], 50, 60, 3);
   if (f.mode === 'slide' && world.tick % 3 === 0) spray(1, f.x, f.y, ['#d8cdb4'], 60, 60);
-  GLASS.forEach((g, i) => { if (world.glass[i] && !was.glass[i]) for (let k = 0; k < 5; k++) spray(6, g.x + g.w * k / 5 + 2, g.y + g.h * k / 5, ['#bdf4ef', '#fff', '#5fc4c2'], 190, 560, 6); });
+  GLASS.forEach((g, i) => { if (world.broken[i] && !was.broken[i]) for (let k = 0; k < 5; k++) spray(6, g.x + g.w * k / 5 + 2, g.y + g.h * k / 5, ['#bdf4ef', '#fff', '#5fc4c2'], 190, 560, 6); });
   for (const b of bits) { b.life -= DT; b.vy += b.g * DT; b.x += b.vx * DT; b.y += b.vy * DT; }
   bits = bits.filter(b => b.life > 0).slice(-300);
 }
@@ -139,7 +141,7 @@ function render(alpha: number, dt: number) {
   box.position.set(c.x, c.y);
   cable.clear().moveTo(380, 60).lineTo(c.x + 30, c.y - 12).lineTo(c.x + 3, c.y).moveTo(c.x + 30, c.y - 12).lineTo(c.x + 57, c.y).stroke({ width: 1.5, color: '#0a1519' });
   panes.clear();
-  GLASS.forEach((g, n) => { if (world.glass[n]) return; panes.rect(g.x, g.y, g.w, g.h).fill({ color: '#7fe3e0', alpha: .55 }).rect(g.x, g.y, g.w > g.h ? g.w : 1, g.w > g.h ? 1 : g.h).fill('#e9fffb'); if (g.w > g.h) panes.rect(g.x + g.w - 1, g.y - 1, 2, g.h + 2).fill('#e9e6da'); });
+  GLASS.forEach((g, n) => { if (world.broken[n]) return; panes.rect(g.x, g.y, g.w, g.h).fill({ color: '#7fe3e0', alpha: .55 }).rect(g.x, g.y, g.w > g.h ? g.w : 1, g.w > g.h ? 1 : g.h).fill('#e9fffb'); if (g.w > g.h) panes.rect(g.x + g.w - 1, g.y - 1, 2, g.h + 2).fill('#e9e6da'); });
   fx.clear(); for (const b of bits) fx.rect(Math.round(b.x), Math.round(b.y), b.size, b.size).fill(b.color);
   const t = still ? 0 : world.tick;
   backSea.tilePosition.x = -t * .22; frontSea.tilePosition.x = t * .4; frontSea.y = ROOM.sea + Math.sin(t / 50) * 2;

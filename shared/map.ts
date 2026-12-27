@@ -30,7 +30,7 @@ export const LADDERS: Box[] = [
   { x: 514, y: 120, w: 12, h: 80 },
 ];
 
-/** Solid until someone dives or rolls through. */
+/** Solid until someone dives or rolls through, then gone for the round. */
 export const GLASS: Box[] = [
   { x: 550, y: 201, w: 40, h: 6 },
   { x: 590, y: 201, w: 40, h: 6 },

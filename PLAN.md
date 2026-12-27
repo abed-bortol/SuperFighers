@@ -23,11 +23,12 @@ strikes metal, and waves wash loose objects across the deck.
 ### Movement
 | Action | Behaviour |
 |---|---|
+| Sprint | Tap left or right twice and keep holding |
 | Run / jump | Quick start and stop, variable jump height, some air control |
-| Crouch / roll | Low profile; roll dodges shots briefly, then a short recovery |
+| Crouch / roll | Low profile; crouch while sprinting rolls. A roll dodges shots briefly, then a short recovery |
 | Climb | Ladders, ropes and ledges |
 | Drop | Fall through thin platforms |
-| Dive | Long airborne lunge: knocks fighters down, breaks glass, softens landings |
+| Dive | Jump while sprinting, from the floor or in the air. Long airborne lunge: knocks fighters down, breaks glass, softens landings |
 | Knockdown | Heavy hits and blasts throw fighters; they land, slide and get up |
 
 ### Combat
@@ -71,7 +72,7 @@ strikes metal, and waves wash loose objects across the deck.
 |---|---|---|
 | Move / jump / crouch | W A S D | Arrow keys |
 | Melee / shoot / throw | F / G / H | K / L / ; |
-| Roll / use | R / E | I / O |
+| Use | E | O |
 
 All keys can be changed; gamepads are supported.
 

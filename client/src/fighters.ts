@@ -33,11 +33,11 @@ const base: Pose = { hip: [0, -9], chest: [0, -17], head: [1, -18], hands: [[5, 
 const pose = (p: Partial<Pose>): Pose => ({ ...base, ...p });
 const lift = (p: Pose, dy: number): Pose => ({ ...p, hip: [p.hip[0], p.hip[1] + dy], chest: [p.chest[0], p.chest[1] + dy], head: [p.head[0], p.head[1] + dy], hands: p.hands.map(h => [h[0], h[1] + dy]) as [V, V] });
 
-const runFrame = (i: number): Pose => {
+const runFrame = (i: number, lean = 0): Pose => {
   const a = i / 8 * Math.PI * 2, s = Math.sin(a), c = Math.cos(a), R = Math.round;
   const foot = (q: number): V => [R(Math.sin(q) * 7), -R(Math.max(0, Math.cos(q)) * 5)];
   const knee = (q: number): V => [R(Math.sin(q) * 4 + 2), -5 - R(Math.max(0, Math.cos(q)) * 2)];
-  return lift(pose({ chest: [2, -17], head: [4, -18], feet: [foot(a), foot(a + Math.PI)], knees: [knee(a), knee(a + Math.PI)],
+  return lift(pose({ chest: [2 + lean, -17 + (lean >> 1)], head: [4 + lean + (lean >> 1), -18 + lean], feet: [foot(a), foot(a + Math.PI)], knees: [knee(a), knee(a + Math.PI)],
     hands: [[R(3 - s * 6), -13 + R(c)], [R(1 + s * 6), -12 - R(c)]] }), -R(Math.abs(c)));
 };
 const tuck: Pose = pose({ hip: [-2, -5], chest: [1, -10], head: [2, -9], hands: [[5, -4], [3, -3]], feet: [[4, -1], [1, 0]], knees: [[4, -6], [3, -5]], pivot: -7 });
@@ -45,6 +45,7 @@ const tuck: Pose = pose({ hip: [-2, -5], chest: [1, -10], head: [2, -9], hands: 
 export const ANIM: Record<string, Pose[]> = {
   idle: [base, base, lift(base, 1), lift(base, 1)],
   run: Array.from({ length: 8 }, (_, i) => runFrame(i)),
+  sprint: Array.from({ length: 8 }, (_, i) => runFrame(i, 2)),
   crouch: [pose({ hip: [-2, -5], chest: [1, -10], head: [3, -8], hands: [[7, -6], [4, -5]], feet: [[4, 0], [-4, 0]], knees: [[4, -5], [0, -3]] })],
   sneak: [pose({ hip: [-2, -5], chest: [1, -10], head: [3, -8], hands: [[7, -6], [4, -5]], feet: [[6, 0], [-5, 0]], knees: [[4, -5], [0, -3]] }),
     pose({ hip: [-2, -5], chest: [1, -10], head: [3, -8], hands: [[6, -6], [5, -5]], feet: [[0, 0], [1, -1]], knees: [[3, -5], [3, -4]] })],

@@ -2,10 +2,11 @@
 import { GLASS, LADDERS, PLATFORMS, ROOM, SOLIDS, SPAWN, cargo, type Box } from './map.ts';
 
 export const DT = 1 / 60;
-export const Btn = { left: 1, right: 2, up: 4, down: 8, roll: 16 } as const;
+export const Btn = { left: 1, right: 2, up: 4, down: 8 } as const;
 
 export const DEFAULT_TUNING = {
   runSpeed: 135,
+  sprintSpeed: 190,
   acceleration: 1300,
   airControl: 650,
   jumpPower: 330,
@@ -34,9 +35,14 @@ export interface Fighter {
   dropT: number;
   climbLock: number;
   prevInput: number;
+  /** Direction of the current sprint, 0 when not sprinting. */
+  sprint: number;
+  tapDir: number;
+  tapT: number;
   splashes: number;
 }
-export interface World { tick: number; fighters: Fighter[]; glass: number[] }
+/** `broken` marks smashed panes. They stay broken for the whole round. */
+export interface World { tick: number; fighters: Fighter[]; broken: boolean[] }
 
 export const HALF = 5;
 export const TALL = 25;
@@ -44,13 +50,13 @@ export const LOW = 14;
 const ROLL_COST = 22;
 const DIVE_COST = 26;
 const HARD_LANDING = 470;
-const GLASS_RESET = 60 * 8;
+const DOUBLE_TAP = 16; // ticks allowed between two taps
 
 export const newFighter = (x = SPAWN.x, y = SPAWN.y): Fighter => ({
   x, y, vx: 0, vy: 0, face: 1, mode: 'move', modeT: 0, grounded: false, onCargo: false, crouch: false,
-  energy: 100, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, splashes: 0,
+  energy: 100, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, splashes: 0,
 });
-export const newWorld = (): World => ({ tick: 0, fighters: [newFighter()], glass: GLASS.map(() => 0) });
+export const newWorld = (): World => ({ tick: 0, fighters: [newFighter()], broken: GLASS.map(() => false) });
 
 export const heightOf = (f: Fighter) =>
   f.mode === 'roll' || f.mode === 'dive' || f.mode === 'slide' || f.crouch ? LOW : TALL;
@@ -60,14 +66,13 @@ const hits = (x: number, y: number, h: number, b: Box) =>
 const approach = (v: number, to: number, by: number) => v < to ? Math.min(to, v + by) : Math.max(to, v - by);
 
 function smashGlass(w: World, x: number, y: number, h: number) {
-  GLASS.forEach((g, i) => { if (!w.glass[i] && hits(x, y, h, g)) w.glass[i] = w.tick + GLASS_RESET; });
+  GLASS.forEach((g, i) => { if (hits(x, y, h, g)) w.broken[i] = true; });
 }
-const walls = (w: World) => [...SOLIDS, ...GLASS.filter((_, i) => !w.glass[i])];
+const walls = (w: World) => [...SOLIDS, ...GLASS.filter((_, i) => !w.broken[i])];
 const roomToStand = (w: World, f: Fighter) => !walls(w).some(b => hits(f.x, f.y, TALL, b));
 
 export function step(w: World, inputs: number[], t: Tuning = DEFAULT_TUNING) {
   w.tick++;
-  w.glass = w.glass.map(until => until && until <= w.tick ? 0 : until);
   w.fighters.forEach((f, i) => stepFighter(w, f, inputs[i] ?? 0, t));
 }
 
@@ -85,11 +90,18 @@ function stepFighter(w: World, f: Fighter, input: number, t: Tuning) {
   const busy = f.mode === 'roll' || f.mode === 'dive' || f.mode === 'slide';
   f.energy = Math.min(100, f.energy + (busy ? 0 : 24 * DT));
 
+  // Tap a direction twice and keep holding it to sprint
+  f.tapT = Math.max(0, f.tapT - 1);
+  for (const [b, d] of [[Btn.left, -1], [Btn.right, 1]]) if (pressed(b)) {
+    if (f.tapDir === d && f.tapT) { f.sprint = d; f.tapT = 0; } else { f.tapDir = d; f.tapT = DOUBLE_TAP; }
+  }
+  if (dir !== f.sprint) f.sprint = 0;
+
   const now = cargo(w.tick), before = cargo(w.tick - 1);
   if (f.onCargo) { f.x += now.x - before.x; f.y = now.y; }
 
   // Ladders
-  if (f.mode === 'move' && !f.climbLock) {
+  if (f.mode === 'move' && !f.climbLock && !f.sprint) {
     const l = LADDERS.find(b => Math.abs(f.x - (b.x + b.w / 2)) < 9 && f.y > b.y && f.y - 10 < b.y + b.h);
     const top = LADDERS.find(b => Math.abs(f.x - (b.x + b.w / 2)) < 9 && Math.abs(f.y - b.y) < 1);
     if (l && held(Btn.up) && !held(Btn.down)) { setMode(f, 'climb'); f.x = l.x + l.w / 2; }
@@ -97,13 +109,14 @@ function stepFighter(w: World, f: Fighter, input: number, t: Tuning) {
   }
   if (f.mode === 'climb') { climb(f, held, pressed, dir, t); f.prevInput = input; return; }
 
-  // Roll on the ground, dive in the air
-  if (pressed(Btn.roll) && f.mode === 'move') {
-    if (dir) f.face = dir as 1 | -1;
-    if (f.grounded && f.energy >= ROLL_COST) { f.energy -= ROLL_COST; setMode(f, 'roll'); }
-    else if (!f.grounded && f.energy >= DIVE_COST) {
-      f.energy -= DIVE_COST; setMode(f, 'dive');
+  // While sprinting: jump dives (from the floor or in the air), crouch rolls
+  if (f.mode === 'move' && f.sprint) {
+    if (f.jumpBuf && !held(Btn.down) && f.energy >= DIVE_COST) {
+      f.energy -= DIVE_COST; setMode(f, 'dive'); f.face = f.sprint as 1 | -1;
       f.vx = f.face * t.diveSpeed; f.vy = Math.min(f.vy, -t.diveLift);
+      f.jumpBuf = 0; f.coyote = 0; f.grounded = false; f.onCargo = false; f.crouch = false;
+    } else if (pressed(Btn.down) && f.grounded && f.energy >= ROLL_COST) {
+      f.energy -= ROLL_COST; setMode(f, 'roll'); f.face = f.sprint as 1 | -1;
     }
   }
 
@@ -124,7 +137,7 @@ function stepFighter(w: World, f: Fighter, input: number, t: Tuning) {
       if (dir) f.face = dir as 1 | -1;
       const wantsLow = f.grounded && held(Btn.down);
       f.crouch = wantsLow || (f.crouch && !roomToStand(w, f));
-      const speed = f.crouch && f.grounded ? 48 : t.runSpeed;
+      const speed = f.crouch && f.grounded ? 48 : f.sprint ? t.sprintSpeed : t.runSpeed;
       f.vx = approach(f.vx, dir * speed, (f.grounded ? t.acceleration : t.airControl) * DT);
       if (f.jumpBuf && f.coyote) {
         const onThin = f.onCargo || PLATFORMS.some(p => Math.abs(p.y - f.y) < 1 && f.x + HALF > p.x && f.x - HALF < p.x + p.w);
@@ -137,7 +150,7 @@ function stepFighter(w: World, f: Fighter, input: number, t: Tuning) {
   }
 
   f.vy = Math.min(620, f.vy + t.gravity * DT);
-  move(w, f, now, before, held(Btn.roll));
+  move(w, f, now, before, held(Btn.down));
   f.prevInput = input;
 }
 
