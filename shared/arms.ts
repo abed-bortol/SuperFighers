@@ -37,7 +37,7 @@ function clear(x0: number, y0: number, x1: number, y1: number) {
   return true;
 }
 /** The same "random" number in the browser and on the server. */
-function chance(a: number, b: number) { let h = Math.imul(a + 1, 374761393) ^ Math.imul(b + 7, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; }
+export function chance(a: number, b: number) { let h = Math.imul(a + 1, 374761393) ^ Math.imul(b + 7, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; }
 
 export const muzzleY = (f: Fighter) => f.y - (f.crouch ? 8 : 16);
 

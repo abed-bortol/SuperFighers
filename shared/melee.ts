@@ -17,8 +17,11 @@ export const STRIKES: Strike[] = [
 ];
 export const COMBO_TICKS = 21; // time to continue a combo
 export const GRAB = { start: 0.06, active: 0.15, end: 0.34, reach: 16 };
-export const HOLD_SECONDS = 1.2;
-export const THROWN = { damage: 8, x: 240, y: -190, upX: 80, upY: -300 };
+/** A grabbed fighter is lifted this high and can be walked around with, for a limited time. */
+export const HOLD_SECONDS = 5, HOLD_UP = 26, HOLD_SPEED = 85;
+/** To break free, press 3 to 5 keys in the right order. They show for `show` ticks; presses in the first `wait` ticks do not count. */
+export const ESCAPE = { min: 3, max: 5, show: 60, wait: 12, damage: 8, stun: 0.5 };
+export const THROWN = { damage: 8, x: 240, y: -130, upX: 80, upY: -300 };
 export const BLOCK_COST = 2.5; // sprint bar used per point of damage stopped
 export const GUARD_BREAK = 0.6;
 export const SAFE_TICKS = 32; // cannot be hit just after getting up

@@ -74,8 +74,10 @@ export const ANIM: Record<string, Pose[]> = {
   strike5: [pose({ chest: [5, -15], head: [7, -15], hands: [[14, -14], [12, -18]], feet: [[8, 0], [-6, 0]], knees: [[7, -5], [-2, -4]] })],
   block: [pose({ chest: [-1, -16], head: [-2, -17], hands: [[7, -21], [6, -15]], feet: [[5, 0], [-6, 0]], knees: [[5, -5], [-4, -4]] })],
   grab: [pose({ chest: [4, -16], head: [5, -17], hands: [[13, -18], [12, -13]], feet: [[7, 0], [-5, 0]], knees: [[6, -5], [-2, -4]] })],
-  hold: [pose({ chest: [1, -17], head: [1, -18], hands: [[9, -18], [8, -13]], feet: [[5, 0], [-5, 0]], knees: [[4, -5], [-3, -4]] })],
-  held: [pose({ chest: [-2, -17], head: [-3, -18], hands: [[7, -20], [-6, -20]], feet: [[4, -2], [-2, 0]], knees: [[4, -6], [-1, -4]], blink: true })],
+  // Someone lifted overhead: standing, walking, and the one up there kicking
+  hold: [pose({ hands: [[6, -27], [-5, -27]], feet: [[5, 0], [-5, 0]], knees: [[4, -5], [-3, -4]] })],
+  holdWalk: Array.from({ length: 8 }, (_, i) => ({ ...runFrame(i), hands: [[6, -27], [-5, -27]] as [V, V] })),
+  held: [pose({ hands: [[8, -20], [-2, -23]], feet: [[6, -2], [-3, 0]], knees: [[6, -6], [-2, -4]], spin: 3, pivot: -13, blink: true }), pose({ hands: [[5, -24], [6, -14]], feet: [[2, 0], [4, -4]], knees: [[1, -5], [6, -7]], spin: 3, pivot: -13 })],
   hurt: [pose({ chest: [-3, -16], head: [-6, -16], hands: [[5, -11], [-10, -17]], feet: [[4, 0], [-4, 0]], knees: [[4, -5], [-2, -4]], blink: true })],
   // Aiming: one pose for every 15 degrees from straight down to straight up. Hands close, hands apart, then both crouched
   ...Object.fromEntries((['aim', 'aimLong', 'aimLow', 'aimLowLong'] as const).map((name, n) => [name, Array.from({ length: 13 }, (_, i) => {

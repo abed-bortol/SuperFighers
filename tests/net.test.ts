@@ -3,7 +3,7 @@ import WebSocket from 'ws';
 import { NetGame, SlowLine } from '../client/src/net.ts';
 import { startGame } from '../server/game.ts';
 import { VERSION, packWorld, unpackWorld } from '../shared/protocol.ts';
-import { Btn, newWorld, step } from '../shared/sim.ts';
+import { Btn, escapeKeys, newWorld, step } from '../shared/sim.ts';
 
 let closers: (() => unknown)[] = [];
 afterEach(async () => { for (const c of closers.reverse()) await c(); closers = []; });
@@ -85,6 +85,18 @@ describe('online', () => {
     });
     expect([...seen]).toEqual(expect.arrayContaining(['hurt', 'held', 'down'])); expect(b.net.world!.fighters[1].health).toBe(87);
     expect(a.net.world!.fighters[1].health).toBe(87);
+  }, 9000);
+  it('someone carried sees the keys, and pressing them frees them online', async () => {
+    const g = await serve(), a = await join(g.port, 80), b = await join(g.port, 80); await wait(300); g.world.fighters[1].x = 87;
+    const G = Btn.block, F = Btn.attack; let keys: number[] = [], start = 0, gap = 0, held = false;
+    await play(3000, (n, now) => {
+      a.net.tick(n > 10 && n < 15 ? G : n >= 15 && n < 18 ? G | F : n > 40 && n < 80 ? Btn.right : 0);
+      const s = b.net.frame(now, 1).find(q => q.me), v = a.net.frame(now, 1), me = v.find(q => q.me), him = v.find(q => !q.me);
+      if (me && him && me.f.mode === 'hold' && me.f.modeT > .5) gap = Math.max(gap, Math.abs(me.x - him.x));
+      if (s?.f.mode === 'held' && s.f.code && !start) { held = true; keys = escapeKeys(s.f.code); start = n + 50; }
+      const k = start && n >= start ? n - start : -1; b.net.tick(k >= 0 && k % 6 < 3 ? keys[Math.floor(k / 6)] ?? 0 : 0);
+    });
+    expect(held).toBe(true); expect(gap).toBeLessThan(8); expect(g.world.fighters.slice(0, 2).map(f => f.health)).toEqual([92, 100]); expect(a.net.world!.fighters[0].health).toBe(92); expect(b.net.world!.fighters[1].mode).toBe('move');
   }, 9000);
   it('shooting, throwing and explosions work online with delay', async () => {
     const g = await serve(), a = await join(g.port, 80, 0.01), b = await join(g.port, 80, 0.01); await wait(300);

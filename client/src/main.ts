@@ -1,11 +1,11 @@
 import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import { GLASS, PROPS, ROOM, SPOTS, cargo } from '../../shared/map.ts';
-import { STRIKES } from '../../shared/melee.ts';
+import { ESCAPE, STRIKES } from '../../shared/melee.ts';
 import { FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, itemName } from '../../shared/weapons.ts';
 import { muzzleY, throwSpeed } from '../../shared/arms.ts';
 import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
-import { Btn, DEFAULT_TUNING, DT, TUCK, isFalling, newWorld, step, type Fighter, type Tuning, type World } from '../../shared/sim.ts';
+import { Btn, DEFAULT_TUNING, DT, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type Tuning, type World } from '../../shared/sim.ts';
 import { AIM_HAND, ANIM, CREW, DIVE_TILTS, FOOT, SIZE, drawFrame } from './fighters.ts';
 import * as art from './scene.ts';
 import { frameAll, settle } from './camera.ts';
@@ -140,6 +140,8 @@ function look(f: Fighter, firing: boolean): [string, number] {
     const deg = Math.atan2(f.vy, Math.abs(f.vx)) * 180 / Math.PI;
     return ['dive', Math.max(0, Math.min(DIVE_TILTS.length - 1, Math.round((deg - DIVE_TILTS[0]) / 7.5)))];
   }
+  if (f.mode === 'hold' && Math.abs(f.vx) > 8) return ['holdWalk', Math.floor(world.tick * Math.abs(f.vx) / 135 / 4.2) % 8];
+  if (f.mode === 'held') return ['held', Math.floor(t * 7) % 2];
   if (f.mode === 'climb') return ['climb', Math.floor(f.y / 9) & 1];
   if (f.mode !== 'move') return [f.mode, 0];
   if (isFalling(world, f)) return ['falling', Math.floor(world.tick / 5) % 4];
@@ -274,6 +276,19 @@ const cards = heroes.map((_, slot) => {
   };
 });
 
+// The keys that free someone who is being carried. They show for a second; online only to that player
+const caps = [0, 1].map(() => { const el = document.createElement('div'); el.className = 'keys'; el.hidden = true; $('stage').append(el); return el; }), capKey = ['', ''];
+const NAMES = [['A', 'D', 'W', 'S', 'F', 'G'], ['4', '6', '8', '5', '7', '9']];
+function showKeys(shown: Shown[], z: number) {
+  const who = shown.filter(s => s.f.mode === 'held' && s.f.code && s.f.codeT <= ESCAPE.show && (link ? s.me : s.slot < 2));
+  caps.forEach((el, i) => {
+    const s = who[i]; el.hidden = !s; if (!s) return;
+    const live = world.fighters[s.slot], done = live?.code === s.f.code ? live.codeN : live?.mode === 'held' && !live.code ? 0 : s.f.codeN, key = `${s.slot} ${s.f.code} ${done}`;
+    if (capKey[i] !== key) { capKey[i] = key; el.replaceChildren(...escapeKeys(s.f.code).map((b, n) => { const c = document.createElement('kbd'); c.textContent = NAMES[link ? 0 : s.slot][Math.log2(b)]; c.className = n < done ? 'done' : ''; return c; })); }
+    const half = el.offsetWidth / 2 + 6; el.style.left = Math.max(half, Math.min(app.screen.width - half, view.x + s.x * z)) + 'px'; el.style.top = Math.max(46, view.y + (s.y - 38) * z) + 'px';
+  });
+}
+
 function render(now: number, alpha: number, dt: number) {
   const W = app.screen.width, H = app.screen.height;
   const shown = everyone(now, alpha), self = shown.find(s => s.me);
@@ -318,7 +333,7 @@ function render(now: number, alpha: number, dt: number) {
     if (g.mode === 'toss') { const v = throwSpeed(g.modeT), fall = SHOTS[S_FUSE].gravity; for (let i = 1; i < 13; i++) { const q = i * .05; fx.rect(Math.round(s.x + (ux * v + g.vx * .5) * q) - 1, Math.round(my - 3 + uy * v * q + fall * q * q / 2) - 1, 2, 2).fill({ color: '#ffe27a', alpha: .95 - i * .06 }); } }
   }
   for (const s of shown) {
-    const up = ['move', 'climb', 'aim', 'toss', 'attack', 'block', 'grab', 'hold', 'held', 'hurt'].includes(s.f.mode) ? 36 : 24, mx = Math.round(s.x) - 9, my = Math.round(s.y) - up;
+    const up = ['move', 'climb', 'aim', 'toss', 'attack', 'block', 'grab', 'hurt'].includes(s.f.mode) ? 36 : s.f.mode === 'hold' ? 60 : 24, mx = Math.round(s.x) - 9, my = Math.round(s.y) - up;
     if (!s.me) {
       fx.rect(mx - 1, my - 1, 20, 4).fill('#0a1519').rect(mx, my, 18 * s.f.health / 100, 2).fill(s.f.health > 35 ? '#5fd38a' : '#ff6b57');
       if (two && !link) fx.rect(mx - 1, my + 2, 20, 3).fill('#0a1519').rect(mx, my + 3, 18 * s.f.energy / 100, 1).fill('#ffa24a');
@@ -332,6 +347,7 @@ function render(now: number, alpha: number, dt: number) {
   if (!still && (storm -= dt) < 0) { storm = 6 + Math.random() * 8; flashA = .28; }
   flashA = Math.max(0, flashA - dt * .7);
   flash.clear(); if (flashA) flash.rect(0, 0, W, H).fill({ color: '#d9fff4', alpha: flashA });
+  showKeys(shown, z);
   cards.forEach((show, i) => show(shown.find(s => s.slot === i)));
 }
 

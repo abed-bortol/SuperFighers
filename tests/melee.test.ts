@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { packWorld, unpackWorld } from '../shared/protocol.ts';
-import { Btn, newFighter, newWorld, step, type World } from '../shared/sim.ts';
+import { Btn, escapeKeys, newFighter, newWorld, step, type World } from '../shared/sim.ts';
 
 const { attack: F, block: G, left: L, right: R, up: U, down: D } = Btn;
 const pair = (gap = 16, x = 150) => { const w = newWorld(); w.fighters = [newFighter(x, 290), { ...newFighter(x + gap, 290), face: -1 }]; run(w, 2); return w; };
@@ -50,7 +50,30 @@ describe('melee', () => {
   it('a grab lets go by itself, and when the holder is hit', () => {
     const w = pair(); w.fighters.push(newFighter(134, 290)); const [f, o] = w.fighters; run(w, 2, G); run(w, 12, G | F); expect(o.mode).toBe('held');
     step(w, [0, 0, F]); for (let i = 0; i < 8; i++) step(w, [0, 0, 0]); expect(f.mode).toBe('hurt'); expect(f.holding).toBe(-1); expect(o.mode).not.toBe('held');
-    const v = pair(); run(v, 2, G); run(v, 12, G | F); run(v, 90); expect(v.fighters.map(q => q.mode)).toEqual(['move', 'move']);
+    const v = pair(); run(v, 2, G); run(v, 12, G | F); run(v, 280); expect(v.fighters[1].mode).toBe('held'); run(v, 120); expect(v.fighters.map(q => q.mode)).toEqual(['move', 'move']); expect(v.fighters[1].health).toBe(100);
+  });
+  const lift = (x = 150) => { const w = pair(16, x); run(w, 2, G); run(w, 12, G | F); expect(w.fighters.map(q => q.mode)).toEqual(['hold', 'held']); run(w, 13); return w; };
+  it('the holder walks around with the other one overhead, then puts them down unhurt', () => {
+    const w = lift(), [f, o] = w.fighters; const x = f.x; run(w, 60, R); expect(f.x).toBeGreaterThan(x + 60); expect([o.x, o.y, o.mode]).toEqual([f.x, f.y - 26, 'held']); run(w, 30, L); expect(f.face).toBe(-1);
+    run(w, 1, G); expect(o.mode).toBe('down'); run(w, 80); expect([o.mode, o.health, o.y]).toEqual(['move', 100, 290]); expect(o.x).toBeLessThan(f.x);
+  });
+  it('carrying someone works under a ceiling and off a ledge', () => {
+    const w = lift(560), [f, o] = w.fighters; run(w, 110, R); expect(o.mode).toBe('held'); expect(o.y).toBeGreaterThan(210);
+    const v = lift(150), [g, p] = v.fighters; Object.assign(g, { x: 205, y: 180, fallFrom: 180 }); run(v, 60, R); run(v, 40); expect(g.y).toBe(290); expect(p.mode).toBe('held');
+  });
+  it('the shown keys in order hit the holder and set the other one free', () => {
+    const lengths = new Set<number>();
+    for (let k = 0; k < 40; k++) {
+      const w = lift(), [f, o] = w.fighters; if (k) { o.code = 0; w.tick += k * 31; run(w, 14); } const keys = escapeKeys(o.code); lengths.add(keys.length); expect(keys.every((q, i) => q !== keys[i + 1])).toBe(true);
+      run(w, 70); // long after they disappeared
+      for (const q of keys) { expect(o.mode).toBe('held'); run(w, 2, 0, q); run(w, 2); }
+      expect([f.mode, f.health, f.holding, o.health]).toEqual(['hurt', 92, -1, 100]); expect(o.mode).toBe('move'); run(w, 60); expect(o.y).toBe(290);
+    }
+    expect([...lengths].sort()).toEqual([3, 4, 5]);
+  });
+  it('a wrong key brings up new ones, and keys already down do not count', () => {
+    const w = lift(), o = w.fighters[1], old = o.code, wrong = [L, R, U, D, F, G].find(q => q !== escapeKeys(old)[0])!; run(w, 2, 0, wrong); expect(o.codeN).toBe(0); expect(o.code).not.toBe(old); expect(o.codeT).toBeLessThan(5); expect(o.mode).toBe('held');
+    const v = pair(); run(v, 2, G, L); run(v, 60, G | F, L); expect([v.fighters[1].mode, v.fighters[1].codeN]).toEqual(['held', 0]); expect(v.fighters[1].codeT).toBeGreaterThan(30);
   });
   it('rolling dodges, and nobody can be hit just after getting up', () => {
     const w = pair(), o = w.fighters[1]; o.mode = 'roll'; o.modeT = 0; o.face = 1; run(w, 6, F); expect(o.health).toBe(100);
@@ -63,7 +86,7 @@ describe('melee', () => {
     const stuck = [0, 0, 0, 0]; let keys = [0, 0, 0, 0], hits = 0, holds = 0, back = w;
     for (let i = 0; i < 40000; i++) {
       if (i % 7 === 0) keys = keys.map(() => rnd() & 63); const hp = w.fighters.map(f => f.health); step(w, keys);
-      w.fighters.forEach((f, j) => { if (f.health < hp[j]) hits++; if (f.mode === 'hold') holds++; stuck[j] = ['held', 'carried', 'hold', 'hurt', 'attack', 'grab'].includes(f.mode) ? stuck[j] + 1 : 0; expect(stuck[j]).toBeLessThan(200); expect(Number.isFinite(f.x + f.y + f.health + f.energy)).toBe(true); });
+      w.fighters.forEach((f, j) => { if (f.health < hp[j]) hits++; if (f.mode === 'hold') holds++; stuck[j] = ['held', 'carried', 'hold', 'hurt', 'attack', 'grab'].includes(f.mode) ? stuck[j] + 1 : 0; expect(stuck[j]).toBeLessThan(420); expect(Number.isFinite(f.x + f.y + f.health + f.energy)).toBe(true); });
       if (i % 500 === 0) { back = unpackWorld(JSON.parse(JSON.stringify(packWorld(w)))); w.fighters.forEach((f, j) => { expect(back.fighters[j].mode).toBe(f.mode); expect(back.fighters[j].holding).toBe(f.holding); expect(back.fighters[j].strike).toBe(f.strike); }); }
     }
     expect(hits).toBeGreaterThan(50); expect(holds).toBeGreaterThan(20);
