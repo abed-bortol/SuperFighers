@@ -47,6 +47,7 @@ export const throwSpeed = (seconds: number) => W.TOSS.min + (W.TOSS.max - W.TOSS
 export function shoot(w: World, f: Fighter, i: number, full: boolean) {
   const g = W.GUNS[f.gun], paid = !!g?.use && f.burst < g.burst!; if (!g || (f.ammo <= 0 && !paid) || f.coolT) return;
   if (!paid) f.ammo = Math.max(0, f.ammo - (g.use ?? 1)); f.shotN++; f.coolT = g.cool;
+  f.aimT = W.AIM_KEEP + (g.cool < W.AIM_KEEP ? 0 : g.cool); // slow guns: counted from when they can fire again
   const y = muzzleY(f), way = (deg: number) => { const a = deg * Math.PI / 180; return [Math.cos(a) * f.face, -Math.sin(a)]; };
   const [ux, uy] = way(f.aim + (chance(f.shotN, i) - 0.5) * 2 * (g.spread ?? 0));
   f.vx -= ux * g.kick; if (!f.grounded) f.vy -= uy * g.kick;
@@ -296,7 +297,7 @@ function take(f: Fighter, q: Item) {
   const add = (have: number) => Math.min(fullCount(q.kind), have + q.n);
   if (q.kind <= W.LAST_GUN) {
     if (q.kind === f.gun) { f.ammo = add(f.ammo); return; }
-    f.gun = q.kind; f.ammo = q.n; f.coolT = 12;
+    f.gun = q.kind; f.ammo = q.n; f.coolT = 12; f.aimT = 0;
   } else if (q.kind <= W.LAST_CAN) {
     const can = q.kind - W.LAST_GUN; if (can === f.can) { f.cans = add(f.cans); return; }
     f.can = can; f.cans = q.n;

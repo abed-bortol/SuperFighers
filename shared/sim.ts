@@ -77,6 +77,8 @@ export interface Fighter {
   aim: number;
   /** Direction keys that were already down when aiming began. */
   aimLock: number;
+  /** Ticks left in which the next shot keeps this aim. */
+  aimT: number;
   /** Shots still to come after letting go; -1 when done. */
   burst: number;
   coolT: number;
@@ -110,7 +112,7 @@ const DOUBLE_TAP = 16; // ticks allowed between two taps
 
 export const newFighter = (x = SPAWN.x, y = SPAWN.y): Fighter => ({
   active: true, x, y, vx: 0, vy: 0, face: 1, mode: 'move', modeT: 0, grounded: false, onCargo: false, crouch: false,
-  energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, holding: -1, strike: 0, struck: 0, combo: 0, comboT: 0, attackBuf: 0, stun: 0, safeT: 0, guarded: 0, gun: 1, ammo: 15, can: 1, cans: 3, tool: 0, aim: 0, aimLock: 0, burst: 0, coolT: 0, shotN: 0, burn: 0, calm: 0, code: 0, codeN: 0, codeT: 0, home: { x, y },
+  energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, holding: -1, strike: 0, struck: 0, combo: 0, comboT: 0, attackBuf: 0, stun: 0, safeT: 0, guarded: 0, gun: 1, ammo: 15, can: 1, cans: 3, tool: 0, aim: 0, aimLock: 0, burst: 0, coolT: 0, shotN: 0, burn: 0, calm: 0, code: 0, codeN: 0, codeT: 0, aimT: 0, home: { x, y },
 });
 export const newWorld = (): World => ({ tick: 0, fighters: [newFighter(), { ...newFighter(PARTNER.x, PARTNER.y), face: -1 }], ...freshRoom() });
 
@@ -291,6 +293,7 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
   f.safeT = Math.max(0, f.safeT - 1);
   f.comboT = Math.max(0, f.comboT - 1);
   f.coolT = Math.max(0, f.coolT - 1);
+  f.aimT = Math.max(0, f.aimT - 1);
   f.attackBuf = pressed(Btn.attack) ? 9 : Math.max(0, f.attackBuf - 1);
   if (f.mode === 'held') escape(w, f, i, input, full);
   if (f.mode === 'carried' || f.mode === 'held' || f.mode === 'ride') { f.prevInput = input; return; }
@@ -357,8 +360,8 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
 
   // Shoot and throw: hold to aim, move the aim up and down with W and S, let go to fire
   const takeAim = (m: Mode, a: number) => { setMode(f, m); f.aim = a; f.aimLock = input & f.prevInput & (Btn.up | Btn.down); f.burst = 0; };
-  if (f.mode === 'move' && held(Btn.shoot) && GUNS[f.gun] && f.ammo) takeAim('aim', 0);
-  else if (f.mode === 'move' && held(Btn.toss) && f.cans) takeAim('toss', TOSS_ANGLE);
+  if (f.mode === 'move' && held(Btn.shoot) && GUNS[f.gun] && f.ammo) takeAim('aim', f.aimT ? f.aim : 0);
+  else if (f.mode === 'move' && held(Btn.toss) && f.cans) { takeAim('toss', TOSS_ANGLE); f.aimT = 0; }
 
   // Rolling over something with attack pressed or held takes it, once per roll
   if ((f.mode === 'roll' || f.mode === 'tuck') && f.grounded && !f.struck && (f.attackBuf || held(Btn.attack)) && pickUp(w, f, full)) { f.struck = 1; f.attackBuf = 0; }
@@ -374,7 +377,7 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
       f.crouch = f.grounded && (f.crouch || !roomToStand(w, f));
       f.vx = approach(f.vx, f.grounded && f.modeT > 0.14 ? 0 : dir * t.runSpeed, (f.grounded ? 900 : t.airControl) * DT);
       f.jumpBuf = 0;
-      if (pressed(Btn.block)) setMode(f, 'move'); // change your mind
+      if (pressed(Btn.block)) { setMode(f, 'move'); f.aimT = 0; } // change your mind
       else if (f.mode === 'toss') { if (!held(Btn.toss)) { toss(w, f, i, f.modeT); setMode(f, 'attack'); f.strike = THROW; } }
       else {
         // Nothing fires until the button is let go

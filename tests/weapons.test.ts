@@ -17,6 +17,13 @@ describe('guns', () => {
     const w = pair(300, SNIPER, 130), f = w.fighters[0]; run(w, 5, H); run(w, 10, H | U); expect(f.aim).toBe(20); run(w, 5, H); expect(f.aim).toBe(20); run(w, 25, H | D); expect(f.aim).toBe(-30); run(w, 200, H | U); expect(f.aim).toBe(90);
     run(w, 25, H | D); expect(f.aim).toBe(40); step(w, [0, 0]); const s = w.shots[0]; expect(Math.atan2(-s.vy, s.vx) * 180 / Math.PI).toBeCloseTo(40, 3); expect(f.y).toBe(290);
   });
+  it('clicking again within half a second keeps the aim; later it is straight ahead again', () => {
+    const second = (gun: number, wait: number, between = 0) => { const w = pair(500, gun, 130), f = w.fighters[0]; w.fighters[1].safeT = 1e6; run(w, 3, H); run(w, 15, H | U); step(w, [0, 0]); expect(f.aim).toBe(30); const n = f.ammo; run(w, wait - 1, between); run(w, 2, H); const aim = f.aim; run(w, 2); expect(f.ammo).toBe(n - 1); return aim; };
+    expect([18, 25, 29].map(n => second(PISTOL, n))).toEqual([30, 30, 30]); expect([32, 60].map(n => second(PISTOL, n))).toEqual([0, 0]);
+    expect([80, 100].map(n => second(SNIPER, n))).toEqual([30, 30]); expect(second(SNIPER, 105)).toBe(0); // from when it can fire again
+    const w = pair(500, PISTOL, 130), f = w.fighters[0]; run(w, 3, H); run(w, 15, H | U); for (let i = 0; i < 6; i++) { run(w, 17); run(w, 3, H); expect(f.aim).toBe(30); } // several in a row
+    run(w, 5, H | D); expect(f.aim).toBe(20); step(w, [0, 0]); run(w, 17); run(w, 2, H); expect(f.aim).toBe(20); // moved a little, kept again
+  });
   it('A and D turn around and keep the angle', () => { const w = pair(300, SNIPER, 130), f = w.fighters[0]; run(w, 12, H | U); run(w, 20, H | L); expect([f.face, f.aim]).toEqual([-1, 24]); step(w, [0, 0]); expect(w.shots[0].vx).toBeLessThan(0); expect(w.shots[0].vy).toBeLessThan(0); });
   it('a quick tap goes straight ahead, even while jumping or crouching', () => {
     const w = pair(300, SNIPER, 130); run(w, 5, U); run(w, 4, U | H); step(w, [U, 0]); expect(Math.abs(w.shots[0].vy)).toBe(0);
