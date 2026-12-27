@@ -19,6 +19,12 @@ describe('keys', () => {
       for (const domain of [[...b.keys.one, ...b.keys.two]]) { expect(domain.every(c => c.length > 0)).toBe(true); expect(new Set(domain.flat()).size).toBe(domain.flat().length); }
     }
   });
+  it('Enter chosen long ago makes place for a free standard key', () => {
+    const load = (change: (k: ReturnType<typeof standardKeys>) => void) => { const keys = standardKeys(); change(keys); return new KeyBook(JSON.stringify({ keys }), () => {}).keys; };
+    expect(load(k => { k.one[6] = ['Enter']; k.two[0] = ['NumpadEnter', 'Numpad4']; })).toEqual({ ...standardKeys(), two: [['Numpad4'], ...standardKeys().two.slice(1)] });
+    expect(load(k => { k.one[6] = ['Enter']; k.one[7] = ['KeyH']; })).toEqual(standardKeys()); // its standard key is busy: start again
+    expect(['Enter', 'NumpadEnter'].map(forbidden)).toEqual([true, true]);
+  });
   it('is kept for next time, and bad data gives the standard keys', () => {
     const { b, kept } = book(); b.change('one', 4, 'Semicolon', 'm'); const again = book(kept.at(-1)!).b; expect([again.bits('one', 'Semicolon'), again.short('one', 4)]).toEqual([Btn.attack, 'M']);
     for (const bad of ['x', '{}', '{"keys":{"solo":[]}}', '{"keys":{"solo":[[1]],"one":3}}']) expect(book(bad).b.keys).toEqual(standardKeys()); again.reset(); expect(again.keys).toEqual(standardKeys());

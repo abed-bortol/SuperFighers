@@ -74,7 +74,7 @@ const typing = (e: Event) => e.target instanceof HTMLInputElement || e.target in
 addEventListener('keydown', e => { // choosing a new key comes before everything else
   if (!waiting) return; e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return;
   if (e.code === 'Escape') { keyNote = ''; waiting = undefined; }
-  else if (forbidden(e.code)) { keyNote = ''; return; }
+  else if (forbidden(e.code)) keyNote = 'That key cannot be used. ';
   else { keyNote = book.change(waiting.set, waiting.action, e.code, e.key); waiting = undefined; tellKeys(); }
   keyTurn++;
 }, true);

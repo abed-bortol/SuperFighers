@@ -15,7 +15,7 @@ export function drawKeys(box: HTMLElement, book: KeyBook, wait: Waiting | undefi
     }
     body.append(row);
   });
-  table.append(top, body); const line = make('p', 'why', wait ? `Press the new key for "${ACTIONS[wait.action]}". Esc keeps the old one.` : said || (effects.slow ? 'The effects were turned off because this computer was too slow for them. You can turn them on again. ' : '') + 'Click a key to change it. Numbers: "top" is above the letters, "right" is the number pad.'); line.setAttribute('role', 'status');
+  table.append(top, body); const line = make('p', 'why', wait ? `${said}Press the new key for "${ACTIONS[wait.action]}". Esc keeps the old one.` : said || (effects.slow ? 'The effects were turned off because this computer was too slow for them. You can turn them on again. ' : '') + 'Click a key to change it. Numbers: "top" is above the letters, "right" is the number pad.'); line.setAttribute('role', 'status');
   const noise = make('div', 'noise'), box1 = make('input'), slide = make('input'), a = make('label'), b = make('label'); Object.assign(box1, { type: 'checkbox', checked: sound.on }); Object.assign(slide, { type: 'range', min: '0', max: '100', step: '5' }); slide.value = String(Math.round(sound.volume * 100)); slide.disabled = !sound.on;
   box1.onchange = () => { sound.set(box1.checked); slide.disabled = !box1.checked; sound.play('take'); }; slide.oninput = () => sound.set(true, Number(slide.value) / 100); slide.onchange = () => sound.play('gun1'); box1.dataset.key = 'on'; slide.dataset.key = 'vol';
   a.append(box1, 'Sound'); b.append('Volume', slide); noise.append(a, b);

@@ -15,6 +15,11 @@ function restore(k: any): Keys | undefined {
     const others = [...keys.one.filter((_, n) => n !== i), ...keys.two].flat();
     if (keys.one[i].join() === usual[i].join() && c.join() !== usual[i].join() && !c.some(x => others.includes(x))) keys.one[i] = c;
   });
+  // A key that may no longer be used makes place for a standard one that is free
+  for (const s of ['one', 'two'] as const) for (let i = 0; i < ACTIONS.length; i++) {
+    const good = keys[s][i].filter(c => !forbidden(c)); if (good.length === keys[s][i].length) continue;
+    const busy = [...keys.one, ...keys.two].flat(); keys[s][i] = good.length ? good : standardKeys()[s][i].filter(c => !busy.includes(c)); if (!keys[s][i].length) return;
+  }
   return keys;
 }
 export class KeyBook {
