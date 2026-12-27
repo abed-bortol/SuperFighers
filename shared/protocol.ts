@@ -5,7 +5,7 @@ import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
 /** How many fighters there are to pick from. */
 export const CREWS = 9;
-export const VERSION = 21;
+export const VERSION = 22;
 export const MAX_PLAYERS = 8;
 export const SNAPSHOT_EVERY = 1; // ticks, so 60 per second
 
@@ -42,7 +42,7 @@ export const packWorld = (w: World) => ({
     w.shots.map(s => [s.id, s.owner, s.kind, round(s.x), round(s.y), round(s.vx), round(s.vy), s.t, s.stuck, round(s.ox), round(s.oy)]),
     w.fires.map(f => [Math.round(f.x), Math.round(f.y), f.t]),
     w.items.filter((q, i) => i >= mapOf(w).spots.length || !q.t).map(q => [q.kind, Math.round(q.x), Math.round(q.y), q.n]),
-    w.props.map(p => [round(p.y), round(p.vy), p.hp, p.fuse]),
+    w.props.map(p => [round(p.x), round(p.y), round(p.vx), round(p.vy), p.hp, p.fuse, p.by, p.go]),
     w.booms.map(b => [b.id, b.owner, Math.round(b.x), Math.round(b.y), b.r, b.t]),
     w.loads.map(s => [s.hp, round(s.x), round(s.y), round(s.was), round(s.vy)]),
   ],
@@ -52,7 +52,7 @@ const unpackRoom = ([shots, fires, items, props, booms, loads]: number[][][]): O
   shots: shots.map(([id, owner, kind, x, y, vx, vy, t, stuck, ox, oy]) => ({ id, owner, kind, x, y, vx, vy, t, stuck, ox, oy })),
   fires: fires.map(([x, y, t]) => ({ x, y, t })),
   items: items.map(([kind, x, y, n]) => ({ kind, x, y, n, t: 0, turn: 0 })),
-  props: props.map(([y, vy, hp, fuse]) => ({ y, vy, hp, fuse })),
+  props: props.map(([x, y, vx, vy, hp, fuse, by, go]) => ({ x, y, vx, vy, hp, fuse, by, go })),
   loads: loads.map(([hp, x, y, was, vy]) => ({ hp, x, y, was, vy })),
   booms: booms.map(([id, owner, x, y, r, t]) => ({ id, owner, x, y, r, t })),
 });

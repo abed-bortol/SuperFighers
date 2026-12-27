@@ -1,6 +1,6 @@
 // Online play. Your own fighter moves at once (prediction) and is corrected by the
 // server; everyone else is drawn slightly in the past so their movement stays smooth.
-import { loadAt, ridden, type Boom, type Fire, type Item, type Prop, type Shot } from '../../shared/arms.ts';
+import { HELD, loadAt, ridden, type Boom, type Fire, type Item, type Prop, type Shot } from '../../shared/arms.ts';
 import { DEFAULT_TUNING, step, type Fighter, type World } from '../../shared/sim.ts';
 import { unpackWorld, type ToClient, type ToServer } from '../../shared/protocol.ts';
 
@@ -9,6 +9,8 @@ export interface Shown { slot: number; f: Fighter; x: number; y: number; crew: n
 export interface Things { shots: Shot[]; fires: Fire[]; items: Item[]; props: Prop[]; booms: Boom[] }
 /** A shot moved a little along its path, for frames between two ticks. */
 export const along = (s: Shot, ticks: number): Shot => s.stuck >= 0 && !ridden(s) ? s : { ...s, x: s.x + s.vx * ticks / 60, y: s.y + s.vy * ticks / 60 };
+/** The same for a crate or drum that flies or falls. */
+export const glide = (p: Prop, ticks: number): Prop => p.go === HELD || (!p.vx && !p.vy) ? p : { ...p, x: p.x + p.vx * ticks / 60, y: p.y + p.vy * ticks / 60 };
 interface Snap { world: World; at: number }
 interface Trace { x: number; y: number; ox: number; oy: number; live: boolean }
 const TICK_MS = 1000 / 60;
@@ -102,7 +104,8 @@ export class NetGame {
     const live = w.shots.filter(moved), known = new Set(live.map(s => s.id)); // a rocket that just hit us is still flying in the past view
     return {
       shots: [...live.map(s => along(s, alpha - 1)), ...p.shots.filter(s => !moved(s) && !known.has(s.id)).map(s => along(s, ahead))],
-      booms: [...w.booms.filter(mine), ...p.booms.filter(b => !mine(b))], fires: p.fires, items: p.items, props: p.props,
+      booms: [...w.booms.filter(mine), ...p.booms.filter(b => !mine(b))], fires: p.fires, items: p.items,
+      props: p.props.map((q, i) => w.props[i].by === this.me + 1 ? glide(w.props[i], alpha - 1) : glide(q, ahead)), // what we hold or threw last is ours too
     };
   }
 

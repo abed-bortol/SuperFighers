@@ -1,6 +1,6 @@
 // Game rules with no drawing, so the browser and a server can run the same code.
 import { MAPS, SPAWN, type Box } from './map.ts';
-import { chance, damageProp, freshRoom, loadAt, loads, mapOf, pickUp, ridden, shoot, stepArms, stepLoads, toss, walls, type Room } from './arms.ts';
+import { chance, damageProp, freshRoom, loadAt, loads, mapOf, pickUp, ridden, shoot, stepArms, stepLoads, toss, walls, type Room, HELD, liftable, lifted, putDown, stepHeld, throwProp } from './arms.ts';
 import { AIM_MAX, AIM_STEP, GUNS, TOSS_ANGLE, WRENCH } from './weapons.ts';
 import { AIR, BLOCK_COST, COMBO_TICKS, ESCAPE, GRAB, GUARD_BREAK, HOLD_SECONDS, HOLD_SPEED, HOLD_UP, KICK, SAFE_TICKS, STRIKES, SWEEP, THROW, THROWN } from './melee.ts';
 
@@ -156,6 +156,7 @@ export function step(w: World, inputs: number[], t: Tuning = DEFAULT_TUNING, onl
   w.fighters.forEach((f, i) => { if (runs(f, i)) tackle(w, f, i); });
   fight(w, runs, !only);
   w.fighters.forEach((f, i) => { if (runs(f, i)) keepHold(w, f); });
+  stepHeld(w, only);
   // Whoever was carrying or holding is gone (fell in the sea, knocked out): let go
   w.fighters.forEach((f, i) => {
     if (!runs(f, i)) return;
@@ -169,7 +170,7 @@ function flinch(w: World, f: Fighter, time: number) { f.crouch ||= !roomToStand(
 
 /** Find every hit of this tick first, then apply them, so nobody wins by being first in the list. */
 function fight(w: World, runs: (f: Fighter, i: number) => boolean, full: boolean) {
-  const hitList: [Fighter, Fighter][] = [], grabs: [Fighter, number][] = [];
+  const hitList: [Fighter, Fighter][] = [], grabs: [Fighter, number][] = [], lifts: [Fighter, number][] = [];
   const inFront = (f: Fighter, o: Fighter, reach: number) => { const d = (o.x - f.x) * f.face; return d > -6 && d < reach + HALF; };
   w.fighters.forEach((f, i) => {
     if (!runs(f, i)) return;
@@ -183,7 +184,7 @@ function fight(w: World, runs: (f: Fighter, i: number) => boolean, full: boolean
         const under = f.strike === SWEEP && Math.abs(f.y - g.y) < 1 && f.x + HALF > g.x && f.x - HALF < g.x + g.w;
         if (ahead || under) w.broken[k] = true;
       });
-      if (full) mapOf(w).props.forEach((p, k) => { if (!(f.struck & 256 << k) && inFront(f, { x: p.x + p.w / 2 } as Fighter, reach + 5) && f.y - s.top < w.props[k].y + p.h && f.y - s.bottom > w.props[k].y) { f.struck |= 256 << k; damageProp(w, k, s.damage); } });
+      if (full) mapOf(w).props.forEach((p, k) => { if (!(f.struck & 256 << k) && inFront(f, { x: w.props[k].x + p.w / 2 } as Fighter, reach + 5) && f.y - s.top < w.props[k].y + p.h && f.y - s.bottom > w.props[k].y) { f.struck |= 256 << k; damageProp(w, k, s.damage); } });
       w.fighters.forEach((o, j) => {
         if (j === i || !o.active || f.struck & 1 << j || o.safeT || ['roll', 'tuck', 'carried', 'down', 'held', 'ko'].includes(o.mode)) return;
         if (inFront(f, o, reach) && f.y - s.top < o.y && f.y - s.bottom > o.y - heightOf(o)) { f.struck |= 1 << j; hitList.push([f, o]); }
@@ -192,12 +193,17 @@ function fight(w: World, runs: (f: Fighter, i: number) => boolean, full: boolean
       const j = w.fighters.findIndex((o, j) => j !== i && o.active && !o.safeT && ['move', 'block', 'hurt', 'aim', 'toss'].includes(o.mode)
         && o.grounded && heightOf(o) === TALL && Math.abs(o.y - f.y) < 6 && inFront(f, o, GRAB.reach));
       if (j >= 0) grabs.push([f, j]);
+      else lifts.push([f, i]);
     }
   });
   for (const [f, o] of hitList) strike(w, f, o);
   for (const [f, j] of grabs) {
     const o = w.fighters[j]; if (f.mode !== 'grab' || o.mode === 'held' || o.mode === 'hold') continue;
     setMode(f, 'hold'); f.holding = j; f.vx = 0; setMode(o, 'held'); o.sprint = 0; o.crouch = false; o.code = o.codeN = o.codeT = 0;
+  }
+  for (const [f, i] of lifts) { // nobody there, but perhaps a crate or a drum
+    const k = f.mode === 'grab' ? liftable(w, f, GRAB.reach) : -1; if (k < 0) continue;
+    setMode(f, 'hold'); f.vx = 0; Object.assign(w.props[k], { by: i + 1, go: HELD, vx: 0, vy: 0 });
   }
 }
 
@@ -420,8 +426,11 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
       break;
     case 'hold': {
       f.vx = approach(f.vx, dir * HOLD_SPEED, (f.grounded ? t.acceleration : t.airControl) * DT); if (dir) f.face = dir as 1 | -1;
-      const o = w.fighters[f.holding];
-      if (f.attackBuf && o) {
+      const o = w.fighters[f.holding], box = lifted(w, i);
+      if (box >= 0) { // no time limit: a box does not struggle
+        if (f.attackBuf) { throwProp(w, box, f, held(Btn.up)); f.attackBuf = 0; setMode(f, 'attack'); f.strike = THROW; f.struck = 0; }
+        else if (pressed(Btn.block) && !f.onCargo && putDown(w, box, f)) { setMode(f, 'move'); f.vx = 0; }
+      } else if (f.attackBuf && o) {
         const up = held(Btn.up);
         f.attackBuf = 0; setMode(f, 'attack'); f.strike = THROW; f.struck = 0;
         o.y -= 1; hurt(w, o, THROWN.damage, f.face, { x: up ? THROWN.upX : THROWN.x, y: up ? THROWN.upY : THROWN.y });

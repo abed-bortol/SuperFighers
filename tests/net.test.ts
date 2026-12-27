@@ -157,4 +157,17 @@ describe('online', () => {
     expect(apart.length).toBeGreaterThan(5); expect(Math.max(...apart)).toBeLessThan(25); expect([...modes].at(-1)).toBe('move');
     for (const w of [g.world, a.net.world!, b.net.world!]) expect(w.fighters.slice(0, 2).map(f => [f.y, f.health, f.mode])).toEqual([[350, 100, 'move'], [350, 100, 'move']]);
   }, 9000);
+  it('lifting and throwing a drum works online with delay, and the box never blinks', async () => {
+    const id = MAPS.findIndex(m => m.name === 'Wind Yard'), g = await serve(id), a = await join(g.port, 80), b = await join(g.port, 80); await wait(300);
+    const k = MAPS[id].props.findIndex(p => p.drum); Object.assign(g.world.props[k], { x: 80, y: 540 }); g.world.props.forEach((p, i) => { if (i !== k) p.hp = 0; });
+    Object.assign(g.world.fighters[0], { x: 70, y: 560, face: 1 }); Object.assign(g.world.fighters[1], { x: 235, y: 560 }); await wait(300);
+    let jump = 0, last: { x: number; y: number } | undefined, held = 0, seenB = 0, boomA = 0, boomB = 0, ghost = 0;
+    await play(2200, (n, now) => {
+      a.net.tick(n > 5 && n < 9 ? Btn.block | Btn.attack : n > 60 && n < 64 ? Btn.attack : 0); b.net.tick(0); a.net.frame(now, 1); b.net.frame(now, 1);
+      const A = a.net.things(1), B = b.net.things(1), p = A.props[k]; boomA ||= A.booms.length; boomB ||= B.booms.length; if (p.go === 3) held++; if (B.props[k].go === 3) seenB++;
+      if (n > 40 && p.hp) { if (boomA) ghost++; if (last) jump = Math.max(jump, Math.hypot(p.x - last.x, p.y - last.y)); last = { x: p.x, y: p.y }; }
+    });
+    expect(held).toBeGreaterThan(30); expect(seenB).toBeGreaterThan(30); expect([boomA, boomB, ghost]).toEqual([1, 1, 0]); expect(jump).toBeLessThan(16);
+    expect(g.world.fighters[1].health).toBeLessThan(80); expect(a.net.world!.props[k].hp).toBe(0);
+  }, 9000);
 });

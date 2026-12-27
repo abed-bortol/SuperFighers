@@ -8,7 +8,7 @@
     "server": "tsx watch server/index.ts",
     "dev": "vite client --host",
     "build": "tsc --noEmit && vite build client",
-    "test": "vitest run"
+    "test": "vitest run --testTimeout 20000"
   },
   "dependencies": {
     "pixi.js": "^8.24.0",

@@ -61,5 +61,7 @@ export const TOSS = { min: 150, max: 380, charge: 0.55 };
 export const FIRE_LIFE = 300, BURN_ROLLS = 2, BURN_EVERY = 12, MAX_FIRES = 100;
 export const DRUM = { hp: 7, lit: 24, chain: 8, r: 64, damage: 48 };
 export const CRATE_HP = 20;
+/** Throwing a crate or a drum: speed ahead and with W held, and what a crate does to whoever it hits. */
+export const BOX = { x: 270, y: -160, upX: 110, upY: -430, damage: 20, push: 190, lift: -150 };
 export const SELF_DAMAGE = 0.6; // your own explosions hurt you less
 export const ITEM_BACK = 600, DROPPED = 900;

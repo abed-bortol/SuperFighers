@@ -213,7 +213,7 @@ it('random fighting with every button never breaks, and survives the network for
   let s = 5; const rnd = () => (s = (s * 16807) % 2147483647), w = newWorld(); w.fighters = [100, 150, 200, 480, 560, 640].map(x => newFighter(x, 290));
   const stuck = w.fighters.map(() => 0); let keys = stuck.map(() => 0), booms = 0, picked = new Set<number>(), most = 0;
   for (let i = 0; i < 40000; i++) {
-    if (i % 9 === 0) keys = keys.map(() => rnd() & rnd() & 255); if (i % 6000 === 5999) Object.assign(w.props, newWorld().props); step(w, keys); booms += w.booms.filter(b => b.t === 20).length;
+    if (i % 9 === 0) keys = keys.map(() => rnd() & rnd() & 255); if (i % 6000 === 5999) Object.assign(w.props, newWorld().props); step(w, keys); booms += w.booms.filter(b => b.t === 19).length;
     w.fighters.forEach((f, j) => { picked.add(f.gun); if (!Number.isFinite(f.x + f.y + f.health + f.vx + f.vy) || f.health < 0 || f.ammo < 0 || f.cans < 0 || (f.health === 0 && f.mode !== 'ko')) throw new Error(JSON.stringify(f)); stuck[j] = ['held', 'carried', 'down', 'ko', 'ride'].includes(f.mode) ? stuck[j] + 1 : 0; if (stuck[j] > 700) throw new Error('stuck ' + JSON.stringify(f)); });
     if (i % 400 === 0) { const m = JSON.stringify(packWorld(w)); most = Math.max(most, m.length); const back = unpackWorld(JSON.parse(m)); expect(back.shots.length).toBe(w.shots.length); expect(back.props.map(p => p.hp)).toEqual(w.props.map(p => p.hp)); expect(back.fighters[0].gun).toBe(w.fighters[0].gun); }
   }

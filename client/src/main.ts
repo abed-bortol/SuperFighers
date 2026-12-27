@@ -3,14 +3,14 @@ import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite }
 import { CRANE_DECK, MAPS } from '../../shared/map.ts';
 import { ESCAPE, STRIKES } from '../../shared/melee.ts';
 import { FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, itemName } from '../../shared/weapons.ts';
-import { loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
+import { HELD, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
 import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type Tuning, type World } from '../../shared/sim.ts';
 import { AIM_HAND, ANIM, CREW, DIVE_TILTS, FOOT, PERCH, SIZE, drawFrame } from './fighters.ts';
 import * as art from './scene.ts';
 import { WHEELS, wheel } from './themes.ts';
 import { frameAll, settle } from './camera.ts';
-import { NetGame, SlowLine, along, type Shown, type Things } from './net.ts';
+import { NetGame, SlowLine, along, glide, type Shown, type Things } from './net.ts';
 import { MAX_PLAYERS, VERSION, type ToServer } from '../../shared/protocol.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -214,7 +214,7 @@ function muzzle(f: Fighter, x: number, y: number, gun: number) {
 
 /** Bombs, flames, pickups, crates and drums. */
 const seenBooms = new Set<number>(), rings: { x: number; y: number; r: number; t: number }[] = [];
-function drawThings(t: Things, dt: number, now: number, near: Shown[]) {
+function drawThings(t: Things, dt: number, now: number, shown: Shown[], near: Shown[]) {
   used = 0;
   for (const b of t.booms) if (!seenBooms.has(b.id)) {
     seenBooms.add(b.id); shake = .38; rings.push({ x: b.x, y: b.y, r: b.r, t: 0 });
@@ -222,8 +222,9 @@ function drawThings(t: Things, dt: number, now: number, near: Shown[]) {
   }
   for (const id of seenBooms) if (!t.booms.some(b => b.id === id)) seenBooms.delete(id);
   scene.props.forEach((s, i) => {
-    const p = t.props[i], d = MAPS[here].props[i]; if (!p) return; const lit = p.fuse > 0; s.visible = p.hp > 0 || lit; s.position.set(d.x + (lit ? Math.round(Math.sin(now / 18)) : 0), p.y); s.tint = lit && Math.floor(now / 60) % 2 ? '#ffd48a' : '#ffffff';
-    if (hadCrate[i] && !s.visible && !d.drum) spray(22, d.x + 9, p.y + 9, ['#c08b4c', '#96683a', '#e8c088'], 210, 600, 16);
+    const p = t.props[i], d = MAPS[here].props[i]; if (!p) return; const lit = p.fuse > 0; s.visible = p.hp > 0 || lit; const o = p.go === HELD ? shown.find(q => q.slot === p.by - 1) : undefined; // held: exactly above whoever we see holding it
+    s.position.set((o ? o.x - d.w / 2 : p.x) + (lit ? Math.round(Math.sin(now / 18)) : 0), o ? p.y + o.y - o.f.y : p.y); s.tint = lit && Math.floor(now / 60) % 2 ? '#ffd48a' : '#ffffff';
+    if (hadCrate[i] && !s.visible && !d.drum) spray(22, p.x + 9, p.y + 9, ['#c08b4c', '#96683a', '#e8c088'], 210, 600, 16);
     hadCrate[i] = s.visible;
   });
   for (const q of t.items) { const a = GEAR[q.kind]!; place(gearTex[q.kind]!, q.x, q.y - 5 + (still ? 0 : Math.sin(now / 260 + q.x) * 1.5), .5, .5); if (Math.floor(now / 90 + q.x) % 14 === 0) fx.rect(q.x + a.cv.width / 2 - 2, q.y - 12, 2, 2).fill('#fff'); }
@@ -367,8 +368,8 @@ function render(now: number, alpha: number, dt: number) {
   panes.clear();
   map.glass.forEach((g, n) => { if (world.broken[n]) return; panes.rect(g.x, g.y, g.w, g.h).fill({ color: '#7fe3e0', alpha: .55 }).rect(g.x, g.y, g.w > g.h ? g.w : 1, g.w > g.h ? 1 : g.h).fill('#e9fffb'); if (g.w > g.h) panes.rect(g.x + g.w - 1, g.y - 1, 2, g.h + 2).fill('#e9e6da'); });
   fx.clear(); for (const b of bits) fx.rect(Math.round(b.x), Math.round(b.y), b.size, b.size).fill(b.color);
-  const alphaNow = alpha - 1, seen: Things | undefined = link ? (shown.length ? link.game.things(alpha) : undefined) : { ...world, shots: world.shots.map(s => along(s, alphaNow)), items: world.items.filter((q, i) => i >= map.spots.length || !q.t) };
-  if (seen) drawThings(seen, dt, now, link ? shown.filter(s => s.me) : two ? shown : shown.slice(0, 1));
+  const alphaNow = alpha - 1, seen: Things | undefined = link ? (shown.length ? link.game.things(alpha) : undefined) : { ...world, shots: world.shots.map(s => along(s, alphaNow)), props: world.props.map(p => glide(p, alphaNow)), items: world.items.filter((q, i) => i >= map.spots.length || !q.t) };
+  if (seen) drawThings(seen, dt, now, shown, link ? shown.filter(s => s.me) : two ? shown : shown.slice(0, 1));
   // Where the shot or throw will go. Online you only see your own
   for (const s of shown) if (s.me || !link) {
     const g = s.f, a = g.aim * Math.PI / 180, ux = Math.cos(a) * g.face, uy = -Math.sin(a), my = s.y + muzzleY(g) - g.y;
