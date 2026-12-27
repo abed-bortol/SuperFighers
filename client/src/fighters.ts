@@ -48,6 +48,8 @@ const runFrame = (i: number, lean = 0): Pose => {
 };
 const tuck: Pose = pose({ hip: [-2, -5], chest: [1, -10], head: [2, -9], hands: [[5, -4], [3, -3]], feet: [[4, -1], [1, 0]], knees: [[4, -6], [3, -5]], pivot: -7 });
 
+/** Distance from the shoulder to the hand on the grip while aiming. */
+export const AIM_HAND = 8;
 export const DIVE_TILTS = Array.from({ length: 11 }, (_, i) => -35 + i * 7.5);
 export const ANIM: Record<string, Pose[]> = {
   idle: [base, base, lift(base, 1), lift(base, 1)],
@@ -75,13 +77,14 @@ export const ANIM: Record<string, Pose[]> = {
   hold: [pose({ chest: [1, -17], head: [1, -18], hands: [[9, -18], [8, -13]], feet: [[5, 0], [-5, 0]], knees: [[4, -5], [-3, -4]] })],
   held: [pose({ chest: [-2, -17], head: [-3, -18], hands: [[7, -20], [-6, -20]], feet: [[4, -2], [-2, 0]], knees: [[4, -6], [-1, -4]], blink: true })],
   hurt: [pose({ chest: [-3, -16], head: [-6, -16], hands: [[5, -11], [-10, -17]], feet: [[4, 0], [-4, 0]], knees: [[4, -5], [-2, -4]], blink: true })],
-  // One pose per aim: straight down, down ahead, ahead, up ahead, straight up; then ahead from a crouch
-  aim: ([[[6, -7], [3, -9]], [[9, -10], [6, -12]], [[10, -16], [7, -14]], [[8, -22], [5, -19]], [[4, -27], [2, -23]]] as [V, V][]).map((hands, i) =>
-    pose({ hands, feet: [[5, 0], [-5, 0]], knees: [[5, -5], [-3, -4]], head: [i > 2 ? 0 : 1, i < 2 ? -17 : -18] }))
-    .concat(pose({ hip: [-2, -5], chest: [0, -10], head: [1, -9], hands: [[9, -8], [6, -7]], feet: [[4, 0], [-4, 0]], knees: [[4, -5], [0, -3]] })),
+  // Aiming: one pose for every 15 degrees from straight down to straight up. Hands close, hands apart, then both crouched
+  ...Object.fromEntries((['aim', 'aimLong', 'aimLow', 'aimLowLong'] as const).map((name, n) => [name, Array.from({ length: 13 }, (_, i) => {
+    const low = n > 1, a = (i * 15 - 90) * Math.PI / 180, y = low ? -8 : -15, hand = (r: number): V => [Math.round(1 + Math.cos(a) * r), Math.round(y - Math.sin(a) * r)];
+    const hands: [V, V] = [hand(AIM_HAND), hand(n % 2 ? AIM_HAND + 5 : AIM_HAND - 1)], look = i > 8 ? -1 : 0;
+    return low ? pose({ hip: [-2, -5], chest: [0, -10], head: [1 + look, -9], hands, feet: [[4, 0], [-4, 0]], knees: [[4, -5], [0, -3]] })
+      : pose({ hands, feet: [[5, 0], [-5, 0]], knees: [[5, -5], [-3, -4]], head: [1 + look, i < 4 ? -17 : -18] });
+  })])),
   toss: [pose({ chest: [-1, -17], head: [0, -18], hands: [[-8, -20], [6, -16]], feet: [[6, 0], [-5, 0]], knees: [[5, -5], [-3, -4]] })],
-  skewer: [pose({ chest: [2, -16], head: [3, -16], hands: [[8, -15], [7, -11]], feet: [[6, -3], [3, -1]], knees: [[5, -7], [3, -5]], blink: true })],
-  pinned: [pose({ hands: [[7, -21], [-7, -21]], feet: [[3, 0], [-3, -1]], blink: true })],
   roll: [0, 1, 2, 3].map(s => ({ ...tuck, spin: s as 0 | 1 | 2 | 3 })),
   // One frame per body angle, from nose up to nose down
   dive: DIVE_TILTS.map(tilt => pose({ hands: [[3, -30], [-1, -29]], feet: [[1, 0], [-2, -1]], spin: 1, pivot: -13, tilt })),

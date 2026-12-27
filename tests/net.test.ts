@@ -97,6 +97,6 @@ describe('online', () => {
       if (B.shots.some(s => s.owner === 0)) seenShot = true; boomA ||= +A.booms.length; boomB ||= +B.booms.length; if (new Set(A.shots.map(s => s.id)).size !== A.shots.length) doubled++;
     });
     expect({ instant, seenShot, boomA, boomB, doubled }).toEqual({ instant: true, seenShot: true, boomA: 1, boomB: 1, doubled: 0 });
-    expect(g.world.fighters[1].health).toBeLessThan(85); expect(b.net.world!.fighters[1].health).toBe(g.world.fighters[1].health); expect(g.world.fighters[0].cans).toBe(2);
+    expect(g.world.fighters[1].health).toBeLessThanOrEqual(91); expect(b.net.world!.fighters[1].health).toBe(g.world.fighters[1].health); expect(g.world.fighters[0].cans).toBe(2);
   }, 9000);
 });

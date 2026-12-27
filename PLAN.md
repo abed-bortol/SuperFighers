@@ -36,19 +36,21 @@ strikes metal, and waves wash loose objects across the deck.
 - **Melee:** two buttons. Attack: punch, punch, kick; flying kick; sweep. Block: stops hits
   from the front. Both together: grab, then throw. Punches miss crouchers, sweeps miss
   jumpers, grabs beat blocks, rolls dodge everything. Found tools come with the weapons
-- **Guns:** eight-direction aiming, limited ammo, recoil and reload per weapon
+- **Guns:** hold fire to aim, W and S move the aim smoothly, let go to shoot. Limited ammo,
+  recoil and a wait between shots per weapon
 - **Throwables:** fuse can (timed), tar charge (sticky), oil bottle (fire)
 - **Found tool:** pipe wrench, hits harder and wears out
 - **World:** breakable crates, fuel drums, swinging crane loads, fire that spreads
 
 | Weapon | Role |
 |---|---|
-| Flare pistol | Starter; sets fire to fuel |
-| Rivet gun | Rapid, low damage |
-| Scatter horn | Close range, big knockback |
-| Harpoon rifle | Slow, precise, pins target to walls |
-| Steam cutter | Short-range continuous stream |
-| Depth charger | Lobbed explosive |
+| Pistol | Starter, quick single shots |
+| SMG | Burst of six, low damage |
+| Magnum | Slow, hits hard |
+| Shotgun | Strong and knocks down when close |
+| Sniper rifle | Fast and very strong, few shots |
+| RPG | Rocket that explodes on contact |
+| Flamethrower | Short burst of fire that sets things alight |
 
 ### Modes
 1. **Brawl:** last fighter standing, 2-8 fighters
@@ -129,7 +131,7 @@ Each step ends with something to play. We move on only after you approve it.
 | 1 | **Movement room:** one fighter, grey boxes | Running, rolling and climbing feel right to you |
 | 2 | **Network proof:** two browsers in that room | Two devices on one Wi-Fi move smoothly at simulated 100 ms |
 | 3 | **Melee:** combo, block, grab, knockdown | A fists-only match is fun |
-| 4 | **Weapons and explosions** | All six weapons work locally and online |
+| 4 | **Weapons and explosions** | All weapons work locally and online |
 | 5 | **Crane Deck and final art style** | One map looks finished |
 | 6 | **Bots and Brawl mode** | Complete matches from menu to results |
 | 7 | **Rooms:** LAN address, QR, codes, reconnect | Friends can join without help |
@@ -171,6 +173,6 @@ speeds and jump heights will be tuned by playing step 1.
   Tested with simulated 100 ms delay and 2% loss. Rooms, codes, QR and bots are later steps.
 - **Step 3, melee:** works on one computer and online. Hits are judged where the
   server sees the fighters; allowing for long-distance delay comes with step 8.
-- **Step 4, weapons and explosions:** ready to try, on one computer and online. Six guns, three
+- **Step 4, weapons and explosions:** ready to try, on one computer and online. Seven guns, three
   throwables, a wrench, fire, breakable crates and exploding drums. Shooting crane loads
   down comes with the Crane Deck map. Messages must get smaller before internet play (step 8).

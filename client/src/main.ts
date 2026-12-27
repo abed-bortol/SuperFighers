@@ -2,11 +2,11 @@ import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import { GLASS, PROPS, ROOM, SPOTS, cargo } from '../../shared/map.ts';
 import { STRIKES } from '../../shared/melee.ts';
-import { CANS, GUNS, HORN, STEAM, TOSS, itemName } from '../../shared/weapons.ts';
-import { muzzleY } from '../../shared/arms.ts';
-import { FLYING, GEAR, crate, drum } from './gear.ts';
+import { CANS, FLAMER, GUNS, LAST_GUN, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, itemName } from '../../shared/weapons.ts';
+import { muzzleY, throwSpeed } from '../../shared/arms.ts';
+import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, TUCK, isFalling, newWorld, step, type Fighter, type Tuning, type World } from '../../shared/sim.ts';
-import { ANIM, CREW, DIVE_TILTS, FOOT, drawFrame } from './fighters.ts';
+import { AIM_HAND, ANIM, CREW, DIVE_TILTS, FOOT, drawFrame } from './fighters.ts';
 import * as art from './scene.ts';
 import { frameAll, settle } from './camera.ts';
 import { NetGame, SlowLine, along, type Shown, type Things } from './net.ts';
@@ -130,7 +130,7 @@ function look(f: Fighter): [string, number] {
     const s = STRIKES[f.strike], name = 'strike' + f.strike;
     return [name, Math.min(ANIM[name].length - 1, t < s.start && f.strike < 5 ? 0 : t <= s.active + .04 ? 1 : 2)];
   }
-  if (f.mode === 'aim') return ['aim', f.crouch ? 5 : f.aim + 2];
+  if (f.mode === 'aim') return [(f.crouch ? 'aimLow' : 'aim') + (GUNS[f.gun]?.long ? 'Long' : ''), Math.round((f.aim + 90) / 15)];
   if (f.mode === 'carried') return ['carried', Math.floor(t * 15) % 8];
   if (f.mode === 'down' && t < TUMBLE) return ['carried', (2 + Math.floor(t / TUMBLE * 8)) % 8];
   if (f.mode === 'tuck') return ['roll', (1 + Math.floor(t / TUCK.time * 4)) % 4];
@@ -175,11 +175,13 @@ function everyone(now: number, alpha: number): Shown[] {
 
 /** Flash, smoke and spent parts when a gun fires. */
 function muzzle(f: Fighter, x: number, y: number) {
-  const a = f.aim * Math.PI / 4, ux = Math.cos(a) * f.face, uy = -Math.sin(a), my = y + muzzleY(f) - f.y, far = f.gun === HORN ? 20 : 17;
+  if (!f.gun) return;
+  const a = f.aim * Math.PI / 180, ux = Math.cos(a) * f.face, uy = -Math.sin(a), my = y + muzzleY(f) - f.y, far = AIM_HAND + barrel(f.gun);
   const puff = (n: number, spread: number, speed: number, colors: string[], life: number, size: number) => { for (let i = 0; i < n; i++) { const t = (Math.random() - .5) * spread, c = Math.cos(t), s = Math.sin(t), v = speed * (.4 + Math.random() * .6); bits.push({ x: x + ux * far, y: my + uy * far, vx: (ux * c - uy * s) * v, vy: (ux * s + uy * c) * v, life: life * (.5 + Math.random() * .5), color: colors[i % colors.length], size: size + i % 2, g: 0 }); } };
-  if (f.gun === HORN) { puff(34, .85, 430, ['#fff', '#ffe27a', '#d8cdb4'], .2, 2); shake = Math.max(shake, .14); }
-  else if (f.gun === STEAM) puff(7, .5, 260, ['#ffffff', '#cfe9ea', '#9fc6c8'], .2, 2);
-  else puff(6, .7, 150, ['#fff', '#ffe27a', '#ff9d3b'], .12, 2);
+  if (f.gun === FLAMER) { puff(9, .4, 270, ['#fff4c8', '#ffe27a', '#ff9d3b', '#ff5a2f'], .28, 3); return; }
+  if (f.gun === SHOTGUN) { puff(16, .32, 900, ['#fff', '#ffe27a'], .13, 1); shake = Math.max(shake, .14); }
+  puff(7, .7, 150, ['#fff', '#ffe27a', '#ff9d3b'], .12, 2); puff(3, 1, 45, ['#9aa7ab', '#6d7b80'], .4, 2);
+  if (f.gun !== S_ROCKET + 2) bits.push({ x: x + f.face * 6, y: my, vx: -f.face * (30 + Math.random() * 40), vy: -90, life: .5, color: '#ffc62e', size: 1, g: 500 }); // empty case
 }
 
 /** Bombs, flames, pickups, crates and drums. */
@@ -199,9 +201,9 @@ function drawThings(t: Things, dt: number, now: number, near: Shown[]) {
   });
   for (const q of t.items) { const a = GEAR[q.kind]!; place(gearTex[q.kind]!, q.x, q.y - 5 + (still ? 0 : Math.sin(now / 260 + q.x) * 1.5), .5, .5); if (Math.floor(now / 90 + q.x) % 14 === 0) fx.rect(q.x + a.cv.width / 2 - 2, q.y - 12, 2, 2).fill('#fff'); }
   for (const s of t.shots) {
-    const spin = s.stuck >= 0 ? 0 : s.kind >= 4 ? now / 70 * Math.sign(s.vx || 1) * Math.min(1, Math.abs(s.vx) / 60) : Math.atan2(s.vy, s.vx), a = FLYING[s.kind]; place(flyTex[s.kind], s.x, s.y, a.ax, a.ay, spin);
-    if (s.kind === 0 && Math.random() < dt * 50) bits.push({ x: s.x, y: s.y, vx: 0, vy: -14, life: .3, color: ['#ff9d3b', '#ffe27a'][Math.floor(Math.random() * 2)], size: 2, g: 0 });
-    const blinks = s.kind === 4 || (s.kind === 5 && s.stuck >= 0); if (blinks && Math.floor(s.t / (s.t < 30 ? 3 : 8)) % 2) fx.rect(Math.round(s.x) - 1, Math.round(s.y) - 6, 3, 3).fill('#ffe27a');
+    const spin = s.stuck >= 0 ? 0 : s.kind >= S_FUSE ? now / 70 * Math.sign(s.vx || 1) * Math.min(1, Math.abs(s.vx) / 60) : Math.atan2(s.vy, s.vx), a = FLYING[s.kind]; place(flyTex[s.kind], s.x, s.y, a.ax, a.ay, spin);
+    if (s.kind === S_ROCKET && Math.random() < dt * 90) bits.push({ x: s.x - s.vx * .016, y: s.y - s.vy * .016, vx: (Math.random() - .5) * 20, vy: -10, life: .25 + Math.random() * .4, color: ['#ffe27a', '#ff9d3b', '#b7c2c5', '#7f8d92'][Math.floor(Math.random() * 4)], size: 2, g: 0 });
+    const blinks = s.kind === S_FUSE || (s.kind === S_TAR && s.stuck >= 0); if (blinks && Math.floor(s.t / (s.t < 30 ? 3 : 8)) % 2) fx.rect(Math.round(s.x) - 1, Math.round(s.y) - 6, 3, 3).fill('#ffe27a');
   }
   for (let i = used; i < pool.length; i++) pool[i].visible = false;
   flames.clear();
@@ -214,12 +216,12 @@ function drawThings(t: Things, dt: number, now: number, near: Shown[]) {
 }
 /** The weapon in a fighter's hands. */
 function drawGun(s: Shown) {
-  const g = guns[s.slot], f = s.f, swing = f.mode === 'attack' && f.tool && f.strike < 2, busy = f.mode === 'aim' || f.mode === 'move', kind = swing ? 10 : f.mode === 'toss' ? f.can + 6 : busy ? f.gun : 0;
+  const g = guns[s.slot], f = s.f, swing = f.mode === 'attack' && f.tool && f.strike < 2, busy = f.mode === 'aim' || f.mode === 'move', kind = swing ? LAST_GUN + 4 : f.mode === 'toss' ? f.can + LAST_GUN : busy ? f.gun : 0;
   if (!kind || !gearTex[kind]) { g.visible = false; return; }
   const a = GEAR[kind]!, aim = f.mode === 'aim', out = f.shotN && f.coolT > (GUNS[f.gun]?.cool ?? 0) - 6 && !aim && busy; // just fired: still raised
-  const spots: [number, number][] = [[6, -7], [9, -10], [10, -16], [8, -22], [4, -27]], [hx, hy] = swing ? [f.modeT < .05 ? 2 : 14, -17] : f.mode === 'toss' ? [-8, -20] : aim || out ? (f.crouch ? [9, -8] : spots[f.aim + 2]) : f.crouch ? [7, -6] : [5, -10];
+  const at = f.aim * Math.PI / 180, spot = [1 + Math.cos(at) * AIM_HAND, (f.crouch ? -8 : -15) - Math.sin(at) * AIM_HAND], [hx, hy] = swing ? [f.modeT < .05 ? 2 : 14, -17] : f.mode === 'toss' ? [-8, -20] : aim || out ? spot : f.crouch ? [7, -6] : [5, -10];
   g.visible = true; g.texture = gearTex[kind]!; g.anchor.set(a.ax, a.ay); g.scale.x = f.face; g.alpha = heroes[s.slot].alpha; g.zIndex = heroes[s.slot].zIndex + .5;
-  g.position.set(heroes[s.slot].x + hx * f.face, heroes[s.slot].y + hy); g.rotation = f.face * (swing ? (f.modeT < .05 ? -2 : 2.9) : aim || out ? -f.aim * Math.PI / 4 : kind <= 6 ? .5 : 0);
+  g.position.set(heroes[s.slot].x + hx * f.face, heroes[s.slot].y + hy); g.rotation = f.face * (swing ? (f.modeT < .05 ? -2 : 2.9) : aim || out ? -at : kind <= LAST_GUN ? .5 : 0);
 }
 
 /** Dust, splashes and hit flashes, found by comparing each fighter with the frame before. */
@@ -279,10 +281,14 @@ function render(now: number, alpha: number, dt: number) {
   fx.clear(); for (const b of bits) fx.rect(Math.round(b.x), Math.round(b.y), b.size, b.size).fill(b.color);
   const alphaNow = alpha - 1, seen: Things | undefined = link ? (shown.length ? link.game.things(alpha) : undefined) : { ...world, shots: world.shots.map(s => along(s, alphaNow)), items: world.items.filter((q, i) => i >= SPOTS.length || !q.t) };
   if (seen) drawThings(seen, dt, now, link ? shown.filter(s => s.me) : two ? shown : shown.slice(0, 1));
-  // How hard a throw will be, while winding up
-  for (const s of shown) if (s.f.mode === 'toss' && (s.me || !link)) fx.rect(Math.round(s.x) - 9, Math.round(s.y) + 4, 18 * Math.min(1, s.f.modeT / TOSS.charge), 2).fill('#ffe27a');
+  // Where the shot or throw will go. Online you only see your own
+  for (const s of shown) if (s.me || !link) {
+    const g = s.f, a = g.aim * Math.PI / 180, ux = Math.cos(a) * g.face, uy = -Math.sin(a), my = s.y + muzzleY(g) - g.y;
+    if (g.mode === 'aim' && g.burst <= 0) for (let i = 0, d = AIM_HAND + barrel(g.gun) + 5; i < 12; i++, d += 8) fx.rect(Math.round(s.x + ux * d) - 1, Math.round(my + uy * d) - 1, 2, 2).fill({ color: '#ffe27a', alpha: .95 - i * .07 });
+    if (g.mode === 'toss') { const v = throwSpeed(g.modeT), fall = SHOTS[S_FUSE].gravity; for (let i = 1; i < 13; i++) { const q = i * .05; fx.rect(Math.round(s.x + (ux * v + g.vx * .5) * q) - 1, Math.round(my - 3 + uy * v * q + fall * q * q / 2) - 1, 2, 2).fill({ color: '#ffe27a', alpha: .95 - i * .06 }); } }
+  }
   for (const s of shown) {
-    const up = ['move', 'climb', 'aim', 'toss', 'pinned', 'attack', 'block', 'grab', 'hold', 'held', 'hurt'].includes(s.f.mode) ? 36 : 24, mx = Math.round(s.x) - 9, my = Math.round(s.y) - up;
+    const up = ['move', 'climb', 'aim', 'toss', 'attack', 'block', 'grab', 'hold', 'held', 'hurt'].includes(s.f.mode) ? 36 : 24, mx = Math.round(s.x) - 9, my = Math.round(s.y) - up;
     if (!s.me) {
       fx.rect(mx - 1, my - 1, 20, 4).fill('#0a1519').rect(mx, my, 18 * s.f.health / 100, 2).fill(s.f.health > 35 ? '#5fd38a' : '#ff6b57');
       if (two && !link) fx.rect(mx - 1, my + 2, 20, 3).fill('#0a1519').rect(mx, my + 3, 18 * s.f.energy / 100, 1).fill('#ffa24a');

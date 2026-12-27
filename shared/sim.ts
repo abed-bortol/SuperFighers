@@ -1,7 +1,7 @@
 // Game rules with no drawing, so the browser and a server can run the same code.
 import { GLASS, LADDERS, PARTNER, PLATFORMS, PROPS, ROOM, SPAWN, cargo, type Box } from './map.ts';
 import { damageProp, freshRoom, shoot, stepArms, toss, walls, type Room } from './arms.ts';
-import { GUNS, PIN, WRENCH } from './weapons.ts';
+import { AIM_MAX, AIM_STEP, GUNS, TOSS_ANGLE, WRENCH } from './weapons.ts';
 import { AIR, BLOCK_COST, COMBO_TICKS, GRAB, GUARD_BREAK, HOLD_SECONDS, KICK, SAFE_TICKS, STRIKES, SWEEP, THROW, THROWN } from './melee.ts';
 
 export const DT = 1 / 60;
@@ -24,7 +24,7 @@ export type Tuning = typeof DEFAULT_TUNING;
 
 export type Mode = 'move' | 'roll' | 'dive' | 'slide' | 'climb' | 'stagger' | 'tumble' | 'tuck' | 'carried' | 'down' | 'ko'
   | 'attack' | 'block' | 'grab' | 'hold' | 'held' | 'hurt'
-  | 'aim' | 'toss' | 'skewer' | 'pinned';
+  | 'aim' | 'toss';
 
 export interface Fighter {
   /** False for an empty online place. */
@@ -73,8 +73,12 @@ export interface Fighter {
   can: number; cans: number;
   /** Hits left on the wrench. */
   tool: number;
-  /** Aim in steps of 45 degrees: 0 ahead, 2 straight up, -2 straight down. */
+  /** Aim in degrees: 0 ahead, 90 straight up, -90 straight down. */
   aim: number;
+  /** Direction keys that were already down when aiming began. */
+  aimLock: number;
+  /** Shots still to come after letting go; -1 when done. */
+  burst: number;
   coolT: number;
   /** Counts everything fired or thrown. */
   shotN: number;
@@ -100,7 +104,7 @@ const DOUBLE_TAP = 16; // ticks allowed between two taps
 
 export const newFighter = (x = SPAWN.x, y = SPAWN.y): Fighter => ({
   active: true, x, y, vx: 0, vy: 0, face: 1, mode: 'move', modeT: 0, grounded: false, onCargo: false, crouch: false,
-  energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, holding: -1, strike: 0, struck: 0, combo: 0, comboT: 0, attackBuf: 0, stun: 0, safeT: 0, guarded: 0, gun: 1, ammo: 8, can: 0, cans: 0, tool: 0, aim: 0, coolT: 0, shotN: 0, burn: 0, home: { x, y },
+  energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, holding: -1, strike: 0, struck: 0, combo: 0, comboT: 0, attackBuf: 0, stun: 0, safeT: 0, guarded: 0, gun: 1, ammo: 12, can: 0, cans: 0, tool: 0, aim: 0, aimLock: 0, burst: 0, coolT: 0, shotN: 0, burn: 0, home: { x, y },
 });
 export const newWorld = (): World => ({ tick: 0, fighters: [newFighter(), { ...newFighter(PARTNER.x, PARTNER.y), face: -1 }], ...freshRoom() });
 
@@ -212,7 +216,7 @@ function keepHold(w: World, f: Fighter) {
 function tackle(w: World, f: Fighter, i: number) {
   if (f.carrying >= 0 && w.fighters[f.carrying].mode !== 'carried') f.carrying = -1; // shot or blown out of our arms
   if (f.mode === 'dive' && f.carrying < 0) {
-    const safe: Mode[] = ['roll', 'dive', 'carried', 'down', 'ko', 'held', 'hold', 'skewer', 'pinned'];
+    const safe: Mode[] = ['roll', 'dive', 'carried', 'down', 'ko', 'held', 'hold'];
     f.carrying = w.fighters.findIndex((o, j) => j !== i && o.active && !safe.includes(o.mode)
       && Math.abs(o.x - (f.x + f.face * 4)) < 12 && !o.safeT && f.y > o.y - heightOf(o) - GRAB_REACH && f.y - LOW < o.y);
     if (f.carrying >= 0) { const o = w.fighters[f.carrying]; setMode(o, 'carried'); o.sprint = 0; o.crouch = false; }
@@ -253,7 +257,6 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
   f.coolT = Math.max(0, f.coolT - 1);
   f.attackBuf = pressed(Btn.attack) ? 9 : Math.max(0, f.attackBuf - 1);
   if (f.mode === 'carried' || f.mode === 'held') { f.prevInput = input; return; }
-  if (f.mode === 'pinned') { f.vx = f.vy = 0; f.fallFrom = f.y; if (f.modeT > PIN.stuck) setMode(f, 'down'); f.prevInput = input; return; }
   f.coyote = f.grounded ? 6 : Math.max(0, f.coyote - 1);
   f.jumpBuf = pressed(Btn.up) ? 7 : Math.max(0, f.jumpBuf - 1);
   f.dropT = Math.max(0, f.dropT - 1);
@@ -265,7 +268,7 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
   for (const [b, d] of [[Btn.left, -1], [Btn.right, 1]]) if (pressed(b)) {
     if (f.tapDir === d && f.tapT) { f.sprint = d; f.tapT = 0; } else { f.tapDir = d; f.tapT = DOUBLE_TAP; }
   }
-  if (dir !== f.sprint || ['ko', 'down', 'hurt', 'block', 'hold', 'aim', 'toss', 'skewer'].includes(f.mode)) f.sprint = 0;
+  if (dir !== f.sprint || ['ko', 'down', 'hurt', 'block', 'hold', 'aim', 'toss'].includes(f.mode)) f.sprint = 0;
   // Sprinting drains the bar; it refills at any other time and works even when part full
   if (f.mode !== 'block') f.energy = f.sprint ? Math.max(0, f.energy - 100 / SPRINT_SECONDS * DT) : Math.min(100, f.energy + 100 / REFILL_SECONDS * DT);
   if (!f.energy) f.sprint = 0;
@@ -310,30 +313,32 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
     }
   }
 
-  // Shoot and throw: hold to aim with the direction keys, let go to fire
-  if (f.mode === 'move' && held(Btn.shoot) && GUNS[f.gun] && f.ammo) { setMode(f, 'aim'); f.aim = 0; }
-  else if (f.mode === 'move' && held(Btn.toss) && f.cans) { setMode(f, 'toss'); f.aim = 0; }
+  // Shoot and throw: hold to aim, move the aim up and down with W and S, let go to fire
+  const takeAim = (m: Mode, a: number) => { setMode(f, m); f.aim = a; f.aimLock = input & f.prevInput & (Btn.up | Btn.down); f.burst = 0; };
+  if (f.mode === 'move' && held(Btn.shoot) && GUNS[f.gun] && f.ammo) takeAim('aim', 0);
+  else if (f.mode === 'move' && held(Btn.toss) && f.cans) takeAim('toss', TOSS_ANGLE);
 
   switch (f.mode) {
     case 'aim': case 'toss': {
-      const g = GUNS[f.gun], low = held(Btn.down), settled = f.modeT > 0.14;
-      // A quick tap always goes straight ahead, even with the jump key still down
-      const up = held(Btn.up) && (settled || pressed(Btn.up));
+      const g = GUNS[f.gun];
+      // W and S move the aim. A key already down from jumping or crouching only counts once pressed again
+      f.aimLock &= input;
+      const turn = (held(Btn.up) && !(f.aimLock & Btn.up) ? 1 : 0) - (held(Btn.down) && !(f.aimLock & Btn.down) ? 1 : 0);
+      f.aim = Math.max(-AIM_MAX, Math.min(AIM_MAX, f.aim + turn * AIM_STEP));
       if (dir) f.face = dir as 1 | -1;
-      f.crouch = f.grounded && ((low && !dir && !up) || !roomToStand(w, f));
-      f.aim = up ? (dir ? 1 : 2) : low && !f.crouch && settled ? (dir ? -1 : f.grounded ? 0 : -2) : 0;
-      f.vx = approach(f.vx, f.grounded && settled ? 0 : dir * t.runSpeed, (f.grounded ? 900 : t.airControl) * DT);
+      f.crouch = f.grounded && (f.crouch || !roomToStand(w, f));
+      f.vx = approach(f.vx, f.grounded && f.modeT > 0.14 ? 0 : dir * t.runSpeed, (f.grounded ? 900 : t.airControl) * DT);
       f.jumpBuf = 0;
       if (pressed(Btn.block)) setMode(f, 'move'); // change your mind
-      else if (f.mode === 'toss') { if (!held(Btn.toss)) { toss(w, f, i, f.modeT, up, low); setMode(f, 'attack'); f.strike = THROW; } }
-      else if (!g || !f.ammo) setMode(f, 'move');
-      else if (g.auto) { if (held(Btn.shoot)) shoot(w, f, i, full); else setMode(f, 'move'); }
-      else if (!held(Btn.shoot)) { shoot(w, f, i, full); setMode(f, 'move'); }
+      else if (f.mode === 'toss') { if (!held(Btn.toss)) { toss(w, f, i, f.modeT); setMode(f, 'attack'); f.strike = THROW; } }
+      else {
+        // Nothing fires until the button is let go
+        if (!f.burst && !held(Btn.shoot)) f.burst = f.coolT > 10 ? -1 : g?.burst ?? 1;
+        if (f.burst > 0 && !f.coolT) { shoot(w, f, i, full); if (!--f.burst) f.burst = -1; }
+        if (f.burst < 0 || !g || !f.ammo) setMode(f, 'move');
+      }
       break;
     }
-    case 'skewer': // dragged along by a harpoon
-      if (f.modeT > PIN.fly) { setMode(f, 'down'); f.vx *= 0.5; }
-      break;
     case 'attack': {
       const s = STRIKES[f.strike];
       if (f.strike !== AIR) f.vx = approach(f.vx, 0, 500 * DT);
@@ -408,10 +413,8 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
     }
   }
 
-  const dragged = f.mode === 'skewer' && Math.abs(f.vx) > 1;
-  if (f.mode !== 'skewer') f.vy = Math.min(620, f.vy + t.gravity * DT);
+  f.vy = Math.min(620, f.vy + t.gravity * DT);
   move(w, f, now, before);
-  if (dragged && f.mode === 'skewer' && !f.vx) { setMode(f, 'pinned'); f.vy = 0; }
   f.prevInput = input;
 }
 

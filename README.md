@@ -23,8 +23,8 @@ each other.
 | S | Crouch; while sprinting, roll. Tap twice to drop through a thin floor |
 | F | Punch, punch, kick; flying kick in the air; S + F sweeps |
 | G | Block; G + F grabs, then F throws |
-| H | Shoot: tap to fire ahead, hold to aim with W A S D |
-| J | Throw: hold longer to throw further |
+| H | Shoot: hold and move the aim with W and S, let go to fire. A quick tap fires ahead |
+| J | Throw: aim the same way, hold longer to throw further |
 | S on an item | Swap what you hold for it |
 | 4 6 8 5, 7 9, 1 3 | Second player, in "This computer only" |
 

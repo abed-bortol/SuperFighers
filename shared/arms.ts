@@ -1,6 +1,6 @@
 // Bullets, bombs, fire, pickups and breakable things.
 import { GLASS, PLATFORMS, PROPS, ROOM, SOLIDS, SPOTS, cargo, type Box } from './map.ts';
-import { Btn, DT, HALF, heightOf, hurt, roomToStand, setMode, wound, type Fighter, type Mode, type World } from './sim.ts';
+import { Btn, DT, HALF, heightOf, hurt, wound, type Fighter, type Mode, type World } from './sim.ts';
 import * as W from './weapons.ts';
 
 export interface Shot { id: number; owner: number; kind: number; x: number; y: number; vx: number; vy: number; t: number;
@@ -15,7 +15,7 @@ export interface Prop { y: number; vy: number; hp: number; /** Above 0: a drum a
 export interface Boom { id: number; owner: number; x: number; y: number; r: number; t: number }
 export interface Room { broken: boolean[]; shots: Shot[]; fires: Fire[]; items: Item[]; props: Prop[]; booms: Boom[] }
 
-export const fullCount = (kind: number) => kind <= 6 ? W.GUNS[kind]!.ammo : kind <= 9 ? W.CANS[kind - 6]!.count : W.WRENCH.hits;
+export const fullCount = (kind: number) => kind <= W.LAST_GUN ? W.GUNS[kind]!.ammo : kind <= W.LAST_CAN ? W.CANS[kind - W.LAST_GUN]!.count : W.WRENCH.hits;
 export const freshRoom = (): Room => ({
   broken: GLASS.map(() => false), shots: [], fires: [], booms: [],
   items: SPOTS.map(s => ({ kind: s.kinds[0], x: s.x, y: s.y, n: fullCount(s.kinds[0]), t: 0, turn: 0 })),
@@ -39,33 +39,35 @@ function chance(a: number, b: number) { let h = Math.imul(a + 1, 374761393) ^ Ma
 
 export const muzzleY = (f: Fighter) => f.y - (f.crouch ? 8 : 16);
 
+export const throwSpeed = (seconds: number) => W.TOSS.min + (W.TOSS.max - W.TOSS.min) * Math.min(1, seconds / W.TOSS.charge);
+
 /** Fire the gun in hand. `full` is false while a browser only predicts. */
 export function shoot(w: World, f: Fighter, i: number, full: boolean) {
   const g = W.GUNS[f.gun]; if (!g || f.ammo <= 0 || f.coolT) return;
   f.ammo--; f.shotN++; f.coolT = g.cool;
-  const a = (f.aim * 45 + (chance(f.shotN, i) - 0.5) * 2 * (g.spread ?? 0)) * Math.PI / 180;
+  const a = (f.aim + (chance(f.shotN, i) - 0.5) * 2 * (g.spread ?? 0)) * Math.PI / 180;
   const ux = Math.cos(a) * f.face, uy = -Math.sin(a), y = muzzleY(f);
   f.vx -= ux * g.kick; if (!f.grounded) f.vy -= uy * g.kick;
-  if (g.shot !== undefined) { const s = W.SHOTS[g.shot]; add(w, f, i, g.shot, f.x, y, ux * s.speed, uy * s.speed - (s.blast && !f.aim ? 90 : 0)); return; }
+  if (g.shot !== undefined) { const s = W.SHOTS[g.shot]; add(w, f, i, g.shot, f.x, y, ux * s.speed, uy * s.speed); return; }
   if (!full) return;
-  const cone = f.gun === W.HORN ? W.HORN_CONE : W.STEAM_CONE, wide = Math.cos(cone.angle * Math.PI / 180);
+  const flame = f.gun === W.FLAMER, cone = flame ? W.FLAME : W.PELLETS, wide = Math.cos(cone.angle * Math.PI / 180);
   const reach = (x: number, yy: number, size: number) => { const dx = x - f.x, dy = yy - y, d = Math.hypot(dx, dy); return d < cone.range + size && (d < 14 ? dx * ux + dy * uy > -4 : (dx * ux + dy * uy) / d > wide - size / Math.max(d, 1) * 0.5) && clear(f.x, y, x, yy) ? d : -1; };
   w.fighters.forEach((o, j) => {
     if (j === i || !canHit(o)) return; const d = reach(o.x, middle(o), 8); if (d < 0) return;
-    if (f.gun === W.STEAM) { wound(w, o, W.STEAM_CONE.damage, ux * 14); return; }
-    const dmg = Math.round(W.HORN_CONE.near + (W.HORN_CONE.far - W.HORN_CONE.near) * Math.min(1, d / cone.range));
-    if (d < W.HORN_CONE.knockWithin) hurt(w, o, dmg, Math.sign(o.x - f.x) || f.face, { x: 120 + 180 * Math.abs(ux), y: -130 + 150 * uy }); else wound(w, o, dmg, ux * 160);
+    if (flame) { wound(w, o, W.FLAME.damage, ux * 10); o.burn = W.BURN; return; }
+    const dmg = Math.round(W.PELLETS.near + (W.PELLETS.far - W.PELLETS.near) * Math.min(1, d / cone.range));
+    if (d < W.PELLETS.knockWithin) hurt(w, o, dmg, Math.sign(o.x - f.x) || f.face, { x: 110 + 130 * Math.abs(ux), y: -120 + 120 * uy }); else wound(w, o, dmg, ux * 110);
   });
-  PROPS.forEach((p, k) => { if (reach(p.x + p.w / 2, w.props[k].y + p.h / 2, 8) >= 0) damageProp(w, k, f.gun === W.HORN ? 20 : 1); });
-  if (f.gun === W.HORN) GLASS.forEach((b, k) => { if (reach(b.x + b.w / 2, b.y + b.h / 2, 14) >= 0) w.broken[k] = true; });
-  else w.fires = w.fires.filter(q => reach(q.x, q.y - 4, 6) < 0); // steam puts out fires
+  PROPS.forEach((p, k) => { if (reach(p.x + p.w / 2, w.props[k].y + p.h / 2, 8) >= 0) damageProp(w, k, flame ? 2 : 20); });
+  if (!flame) GLASS.forEach((b, k) => { if (reach(b.x + b.w / 2, b.y + b.h / 2, 14) >= 0) w.broken[k] = true; });
+  else if (f.shotN % 4 === 0) { const x = f.x + ux * 48, yy = y + uy * 48; if (clear(f.x, y, x, yy)) addFire(w, x, yy, 100); } // the floor catches fire too
 }
 
-/** Throw what is in the other hand. Holding the button longer throws further. */
-export function toss(w: World, f: Fighter, i: number, seconds: number, up: boolean, low: boolean) {
+/** Throw what is in the other hand, at the angle aimed. Holding the button longer throws further. */
+export function toss(w: World, f: Fighter, i: number, seconds: number) {
   if (!f.cans) return;
-  const v = W.TOSS.min + (W.TOSS.max - W.TOSS.min) * Math.min(1, seconds / W.TOSS.charge), a = (up ? 72 : low ? 5 : 38) * Math.PI / 180;
-  f.shotN++; add(w, f, i, W.S_FUSE + f.can - 1, f.x, muzzleY(f) - (low ? 0 : 6), Math.cos(a) * v * f.face + f.vx * 0.5, -Math.sin(a) * v);
+  const v = throwSpeed(seconds), a = f.aim * Math.PI / 180;
+  f.shotN++; add(w, f, i, W.S_FUSE + f.can - 1, f.x, muzzleY(f) - 3, Math.cos(a) * v * f.face + f.vx * 0.5, -Math.sin(a) * v);
   if (!--f.cans) f.can = 0;
 }
 function add(w: World, f: Fighter, owner: number, kind: number, x: number, y: number, vx: number, vy: number) {
@@ -87,7 +89,7 @@ export function stepArms(w: World, pressed: number[], only?: Set<number>) {
 /** Returns false when the shot is finished. */
 function stepShot(w: World, s: Shot, full: boolean): boolean {
   const k = W.SHOTS[s.kind];
-  if (--s.t <= 0) { if (k.blast) explode(w, s.id, s.owner, s.x, s.y, k.blast.r, k.blast.damage, full); return false; }
+  if (--s.t <= 0) { if (k.blast) burst(w, s, full); return false; }
   if (s.stuck === 8) return true;
   if (s.stuck >= 0) {
     const o = w.fighters[s.stuck]; if (o.active && o.mode !== 'ko') { s.x = o.x + s.ox; s.y = o.y + s.oy; return true; }
@@ -105,7 +107,8 @@ function stepShot(w: World, s: Shot, full: boolean): boolean {
     const p = PROPS.findIndex((_, q) => w.props[q].hp > 0 && q !== s.ox - 1 && inside(s.x, s.y, crate(w, q)));
     if (p >= 0 && !k.bounce) {
       if (s.kind === W.S_TAR) { s.stuck = 8; s.t = W.TAR_FUSE; return true; }
-      if (full) { damageProp(w, p, s.kind === W.S_FLARE ? 15 : k.damage); if (s.kind === W.S_FLARE) addFire(w, s.x, s.y, 90); if (s.kind === W.S_OIL) splash(w, s); }
+      if (s.kind === W.S_ROCKET) burst(w, s, full);
+      else if (full) { damageProp(w, p, k.damage); if (s.kind === W.S_OIL) splash(w, s); }
       return false;
     }
     // Glass breaks and lets the shot through
@@ -119,7 +122,7 @@ function stepShot(w: World, s: Shot, full: boolean): boolean {
       if (!k.bounce) {
         if (s.kind === W.S_TAR) { if (inside(s.x + dx, s.y + dy, load)) { s.vx = 0; s.vy = 0; return true; } s.stuck = 8; s.t = W.TAR_FUSE; return true; }
         if (full && s.kind === W.S_OIL) splash(w, s);
-        if (full && s.kind === W.S_FLARE) addFire(w, s.x, s.y, 90);
+        if (s.kind === W.S_ROCKET) burst(w, s, full);
         return false;
       }
       if (hitX) s.vx *= -k.bounce;
@@ -130,17 +133,15 @@ function stepShot(w: World, s: Shot, full: boolean): boolean {
   return s.x > -40 && s.x < ROOM.w + 40 && s.y < ROOM.sea + 12 && s.y > -400;
 }
 
+const burst = (w: World, s: Shot, full: boolean) => { const b = W.SHOTS[s.kind].blast!; explode(w, s.id, s.owner, s.x, s.y, b.r, b.damage, full); };
+
 /** A shot touches a fighter. */
 function meet(w: World, s: Shot, j: number, full: boolean) {
   const o = w.fighters[j], k = W.SHOTS[s.kind], dir = Math.sign(s.vx) || 1;
   if (s.kind === W.S_TAR) { s.stuck = j; s.t = W.TAR_FUSE; s.ox = s.x - o.x; s.oy = s.y - o.y; return true; }
-  if (s.kind === W.S_DEPTH) { explode(w, s.id, s.owner, s.x, s.y, k.blast!.r, k.blast!.damage, full); return false; }
+  if (s.kind === W.S_ROCKET) { burst(w, s, full); return false; }
   if (!full) return false;
-  if (s.kind === W.S_OIL) { splash(w, s); o.burn = W.BURN; }
-  else if (s.kind === W.S_HARPOON) {
-    wound(w, o, k.damage, 0);
-    if (o.health) { const v = Math.hypot(s.vx, s.vy); o.crouch ||= !roomToStand(w, o); setMode(o, 'skewer'); o.face = -dir as 1 | -1; o.vx = s.vx / v * W.PIN.speed; o.vy = s.vy / v * W.PIN.speed; o.grounded = false; o.onCargo = false; o.sprint = 0; }
-  } else { wound(w, o, k.damage, dir * 40); if (s.kind === W.S_FLARE) o.burn = W.BURN; }
+  if (s.kind === W.S_OIL) { splash(w, s); o.burn = W.BURN; } else wound(w, o, k.damage, dir * 3 * k.damage);
   return false;
 }
 
@@ -217,17 +218,17 @@ function pickUp(w: World, f: Fighter, pressed: number) {
 }
 function take(w: World, f: Fighter, q: Item, swap: boolean) {
   const most = fullCount(q.kind);
-  if (q.kind <= 6) {
+  if (q.kind <= W.LAST_GUN) {
     if (q.kind === f.gun) { if (f.ammo >= most) return false; f.ammo = Math.min(most, f.ammo + q.n); return true; }
     if (f.gun > 1 && f.ammo && !swap) return false;
     if (f.gun > 1) drop(w, f.gun, f.ammo, f.x, f.y - 1);
     f.gun = q.kind; f.ammo = q.n; f.coolT = 12; return true;
   }
-  if (q.kind <= 9) {
-    const can = q.kind - 6;
+  if (q.kind <= W.LAST_CAN) {
+    const can = q.kind - W.LAST_GUN;
     if (can === f.can) { if (f.cans >= most) return false; f.cans = Math.min(most, f.cans + q.n); return true; }
     if (f.cans && !swap) return false;
-    if (f.cans) drop(w, f.can + 6, f.cans, f.x, f.y - 1);
+    if (f.cans) drop(w, f.can + W.LAST_GUN, f.cans, f.x, f.y - 1);
     f.can = can; f.cans = q.n; return true;
   }
   if (f.tool >= most) return false; f.tool = Math.min(most, f.tool + q.n); return true;
