@@ -1,7 +1,7 @@
 import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Sprite, Texture, TilingSprite } from 'pixi.js';
 import { GLASS, ROOM, cargo } from '../../shared/map.ts';
-import { Btn, DEFAULT_TUNING, DT, newWorld, step, type Fighter, type Tuning } from '../../shared/sim.ts';
+import { Btn, DEFAULT_TUNING, DT, TUCK, isFalling, newWorld, step, type Fighter, type Tuning } from '../../shared/sim.ts';
 import { ANIM, CREW, DIVE_TILTS, FOOT, drawFrame } from './fighters.ts';
 import * as art from './scene.ts';
 
@@ -13,7 +13,8 @@ const store = { get: (k: string) => { try { return localStorage.getItem(k); } ca
 const tuning: Tuning = { ...DEFAULT_TUNING };
 try {
   const saved = JSON.parse(store.get('stormdock-tuning') ?? '{}');
-  if (store.get('stormdock-dive') !== '2') { delete saved.diveLift; store.set('stormdock-dive', '2'); } // the dive arc changed, use its new default once
+  const seen = store.get('stormdock-dive'); // moves that changed use their new default once
+  if (seen !== '3') { delete saved.rollTime; if (seen !== '2') delete saved.diveLift; store.set('stormdock-dive', '3'); }
   Object.assign(tuning, saved);
 } catch { /* ignore bad data */ }
 let crew = Math.min(CREW.length - 1, Math.max(0, Number(store.get('stormdock-crew')) || 0));
@@ -100,6 +101,7 @@ const drops = Array.from({ length: 150 }, () => ({ x: Math.random(), y: Math.ran
 function look(f: Fighter): [string, number] {
   const t = f.modeT;
   if (f.mode === 'roll') return ['roll', Math.floor(t / tuning.rollTime * 6) % 4];
+  if (f.mode === 'tuck') return ['roll', (1 + Math.floor(t / TUCK.time * 4)) % 4];
   if (f.mode === 'tumble') return ['tumble', Math.floor(t * 12) % 4];
   if (f.mode === 'dive') {
     const deg = Math.atan2(f.vy, Math.abs(f.vx)) * 180 / Math.PI;
@@ -107,6 +109,7 @@ function look(f: Fighter): [string, number] {
   }
   if (f.mode === 'climb') return ['climb', Math.floor(f.y / 9) & 1];
   if (f.mode !== 'move') return [f.mode, 0];
+  if (isFalling(world, f)) return ['falling', Math.floor(world.tick / 5) % 4];
   if (!f.grounded) return [f.vy < 0 ? 'jump' : 'fall', 0];
   if (f.crouch) return Math.abs(f.vx) > 5 ? ['sneak', Math.floor(world.tick / 9) & 1] : ['crouch', 0];
   if (Math.abs(f.vx) > 12) return [f.sprint ? 'sprint' : 'run', Math.floor(world.tick * Math.abs(f.vx) / 135 / 4.2) % 8];

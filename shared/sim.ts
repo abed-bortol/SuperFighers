@@ -12,14 +12,14 @@ export const DEFAULT_TUNING = {
   jumpPower: 330,
   gravity: 900,
   rollSpeed: 205,
-  rollTime: 0.36,
+  rollTime: 0.27,
   diveSpeed: 225,
   diveLift: 235,
   climbSpeed: 85,
 };
 export type Tuning = typeof DEFAULT_TUNING;
 
-export type Mode = 'move' | 'roll' | 'dive' | 'slide' | 'climb' | 'stagger' | 'tumble' | 'ko';
+export type Mode = 'move' | 'roll' | 'dive' | 'slide' | 'climb' | 'stagger' | 'tumble' | 'tuck' | 'ko';
 
 export interface Fighter {
   x: number; y: number; vx: number; vy: number;
@@ -53,7 +53,9 @@ export const TALL = 25;
 export const LOW = 14;
 const SPRINT_SECONDS = 5;
 const REFILL_SECONDS = 10;
-const SAFE_FALL = 85; // a full jump is about 60
+const SAFE_FALL = 115; // stepping off a roof (110) is safe, jumping off it is not
+/** The small roll that ends a dive. */
+export const TUCK = { time: 0.22, speed: 130 };
 const KO_SECONDS = 1.4;
 const DOUBLE_TAP = 16; // ticks allowed between two taps
 
@@ -64,7 +66,7 @@ export const newFighter = (x = SPAWN.x, y = SPAWN.y): Fighter => ({
 export const newWorld = (): World => ({ tick: 0, fighters: [newFighter()], broken: GLASS.map(() => false) });
 
 export const heightOf = (f: Fighter) =>
-  f.mode === 'roll' || f.mode === 'dive' || f.mode === 'slide' || f.mode === 'tumble' || f.mode === 'ko' || f.crouch ? LOW : TALL;
+  f.mode === 'roll' || f.mode === 'dive' || f.mode === 'slide' || f.mode === 'tumble' || f.mode === 'tuck' || f.mode === 'ko' || f.crouch ? LOW : TALL;
 
 const hits = (x: number, y: number, h: number, b: Box) =>
   x + HALF > b.x && x - HALF < b.x + b.w && y > b.y && y - h < b.y + b.h;
@@ -75,6 +77,14 @@ function smashGlass(w: World, x: number, y: number, h: number) {
 }
 const walls = (w: World) => [...SOLIDS, ...GLASS.filter((_, i) => !w.broken[i])];
 const roomToStand = (w: World, f: Fighter) => !walls(w).some(b => hits(f.x, f.y, TALL, b));
+
+/** True when the fighter is dropping and will land hard (or in the sea) unless they dive. */
+export function isFalling(w: World, f: Fighter) {
+  if (f.grounded || f.mode !== 'move' || f.vy <= 0 || f.y - f.fallFrom < 18) return false;
+  const floors = [...walls(w), ...PLATFORMS, cargo(w.tick)]
+    .filter(b => f.x + HALF > b.x && f.x - HALF < b.x + b.w && b.y >= f.y - 1).map(b => b.y);
+  return Math.min(Infinity, ...floors) - f.fallFrom > SAFE_FALL;
+}
 
 export function step(w: World, inputs: number[], t: Tuning = DEFAULT_TUNING) {
   w.tick++;
@@ -131,6 +141,10 @@ function stepFighter(w: World, f: Fighter, input: number, t: Tuning) {
     case 'roll':
       f.vx = f.face * t.rollSpeed;
       if (f.modeT >= t.rollTime) { setMode(f, 'move'); f.crouch = true; }
+      break;
+    case 'tuck':
+      f.vx = f.face * TUCK.speed;
+      if (f.modeT >= TUCK.time) { setMode(f, 'move'); f.crouch = true; }
       break;
     case 'slide':
       f.vx = approach(f.vx, 0, 520 * DT);
@@ -212,7 +226,7 @@ function move(w: World, f: Fighter, now: Box, before: Box) {
 
   if (landed && !f.grounded) {
     const fell = f.y - f.fallFrom;
-    if (f.mode === 'dive') setMode(f, 'slide'); // a clean dive is safe from any height
+    if (f.mode === 'dive') setMode(f, 'tuck'); // a clean dive is safe from any height
     else if (f.mode !== 'ko') {
       if (fell > SAFE_FALL) {
         f.health = Math.max(0, f.health - Math.round(10 + (fell - SAFE_FALL) * 0.4));

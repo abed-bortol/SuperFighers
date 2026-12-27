@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Btn, newWorld, newFighter, step, type World } from '../shared/sim.ts';
+import { Btn, isFalling, newWorld, newFighter, step, type World } from '../shared/sim.ts';
 
 const run = (w: World, n: number, input = 0) => { for (let i = 0; i < n; i++) step(w, [input]); return w.fighters[0]; };
 const sprint = (w: World, d: number, hold = 14) => { run(w, 3, d); run(w, 3); return run(w, hold, d); };
@@ -55,14 +55,31 @@ describe('movement', () => {
   });
   const drop = (mode: 'move' | 'dive' | 'tumble', y: number) => { const w = newWorld(), f = newFighter(100, y); f.mode = mode; w.fighters = [f]; f.dropT = 200; run(w, 100); return f; };
   it('high falls hurt, normal jumps do not, and a dive landing is safe', () => {
-    expect(drop('move', 230).health).toBe(100); expect(drop('move', 180).health).toBe(80);
-    expect(drop('move', 120).health).toBeLessThan(60); expect(drop('dive', 120).health).toBe(100); expect(drop('tumble', 120).health).toBeLessThan(60);
+    expect(drop('move', 230).health).toBe(100); expect(drop('move', 180).health).toBe(100);
+    expect(drop('move', 120).health).toBe(68); expect(drop('dive', 120).health).toBe(100); expect(drop('tumble', 120).health).toBe(68);
+  });
+  it('stepping off the tower roof is safe; jumping off it hurts and shows the falling pose', () => {
+    const off = (jump: boolean) => {
+      const w = at(205, 180), f = w.fighters[0]; let waved = 0;
+      for (let i = 0; i < 120; i++) { step(w, [(i < 14 ? Btn.right : 0) | (jump && i < 25 ? Btn.up : 0)]); if (isFalling(w, f)) waved++; }
+      expect(f.y).toBeGreaterThan(260); return { hp: f.health, waved };
+    };
+    expect(off(false)).toEqual({ hp: 100, waved: 0 });
+    const j = off(true); expect(j.hp).toBeLessThan(100); expect(j.waved).toBeGreaterThan(10);
+  });
+  it('a normal jump on flat ground never shows the falling pose', () => {
+    const w = at(75, 290); for (let i = 0; i < 60; i++) { step(w, [i < 25 ? Btn.up : 0]); expect(isFalling(w, w.fighters[0])).toBe(false); }
+  });
+  it('a dive ends in a small roll, shorter than a sprint roll', () => {
+    const dist = (mode: 'tuck' | 'roll') => { const w = at(160, 290), f = w.fighters[0]; f.mode = mode; f.modeT = 0; let n = 0; while (f.mode === mode && n++ < 60) step(w, [0]); return f.x - 160; };
+    expect(dist('tuck')).toBeGreaterThan(20); expect(dist('tuck')).toBeLessThan(35); expect(dist('roll')).toBeGreaterThan(45); expect(dist('roll')).toBeLessThan(62);
+    const w = newWorld(), f = newFighter(100, 250); f.mode = 'dive'; f.vx = 100; w.fighters = [f]; for (let i = 0; i < 60 && f.mode === 'dive'; i++) step(w, [0]); expect(f.mode).toBe('tuck');
   });
   it('hitting a wall mid-dive spoils the landing', () => {
     const w = newWorld(), f = newFighter(480, 235); f.mode = 'dive'; f.vx = 225; f.vy = -50; w.fighters = [f]; run(w, 6); expect(f.mode).toBe('tumble');
   });
   it('is knocked out at zero health, then returns with full health', () => {
-    const w = newWorld(), f = newFighter(100, 180); f.health = 5; f.dropT = 200; w.fighters = [f]; run(w, 60); expect(f.mode).toBe('ko'); run(w, 90); expect([f.mode, f.health]).toEqual(['move', 100]);
+    const w = newWorld(), f = newFighter(100, 120); f.health = 5; f.dropT = 200; w.fighters = [f]; run(w, 60); expect(f.mode).toBe('ko'); run(w, 90); expect([f.mode, f.health]).toEqual(['move', 100]);
   });
   it('climbs a ladder to the top and stands there', () => {
     const w = at(196, 290); const f = run(w, 150, Btn.up); expect(f.y).toBeCloseTo(180, 0);

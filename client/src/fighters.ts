@@ -58,6 +58,11 @@ export const ANIM: Record<string, Pose[]> = {
     pose({ hip: [-2, -5], chest: [1, -10], head: [3, -8], hands: [[6, -6], [5, -5]], feet: [[0, 0], [1, -1]], knees: [[3, -5], [3, -4]] })],
   jump: [pose({ hands: [[7, -20], [-6, -16]], feet: [[5, -4], [-4, 0]], knees: [[5, -8], [-1, -4]] })],
   fall: [pose({ hands: [[8, -21], [-8, -21]], feet: [[4, -1], [-5, -3]], knees: [[4, -6], [-1, -5]] })],
+  // A dangerous fall: leaning back with arms and legs waving
+  falling: ([
+    [-12, [[9, -23], [-9, -13]], [[5, -2], [-5, -4]]], [-17, [[10, -17], [-8, -22]], [[6, -4], [-4, -1]]],
+    [-21, [[8, -11], [-10, -18]], [[4, -5], [-6, -2]]], [-17, [[9, -18], [-7, -10]], [[6, -2], [-3, -5]]],
+  ] as [number, [V, V], [V, V]][]).map(([tilt, hands, feet]) => pose({ tilt, hands, feet, head: [0, -18], knees: [[4, -7], [-3, -6]] })),
   roll: [0, 1, 2, 3].map(s => ({ ...tuck, spin: s as 0 | 1 | 2 | 3 })),
   // One frame per body angle, from nose up to nose down
   dive: DIVE_TILTS.map(tilt => pose({ hands: [[3, -30], [-1, -29]], feet: [[1, 0], [-2, -1]], spin: 1, pivot: -13, tilt })),
