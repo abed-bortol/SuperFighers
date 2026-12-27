@@ -28,7 +28,7 @@ button:hover{border-color:var(--foam)}button:focus-visible,input:focus-visible{o
 #sliders label,.s{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:3px 0}#sliders input,.s input{grid-column:1/-1;width:100%;height:26px;accent-color:var(--lamp)}
 .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}#copied{white-space:pre-line}
 @media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}#crew{grid-template-columns:repeat(2,minmax(0,1fr))}}
-#menu{position:absolute;inset:0;overflow:auto;background:#061a21e0;display:grid;place-items:center;padding:12px}#menu[hidden]{display:none}
+#menu{position:absolute;inset:0;overflow:auto;background:#061a21e0;display:grid;place-items:center;padding:12px}#menu[hidden]{display:none}#menu.over{background:#061a2166;justify-items:end;padding-right:5%}#menu.over.left{justify-items:start;padding:12px 12px 12px 5%}
 .inner{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(190px,1fr);gap:22px;width:100%;max-width:900px}.seats{display:grid;gap:5px;align-content:start}
 .seat{display:grid;grid-template-columns:44px minmax(64px,.8fr) minmax(0,1.5fr) minmax(0,1fr);gap:8px;align-items:center;background:#0b2c35;border-left:5px solid var(--team);padding:2px 6px 2px 4px}.seat.off{opacity:.62}.seat b,.mapbar b,.panel b{font:500 17px/1 "Pixelify Sans",Rubik,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pick{padding:0;border-color:transparent;background:none;display:grid;place-items:center}.mug{width:40px;height:40px;image-rendering:pixelated;display:block}

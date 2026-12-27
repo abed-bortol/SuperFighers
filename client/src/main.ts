@@ -12,7 +12,7 @@ import { WHEELS, wheel } from './themes.ts';
 import { frameAll, settle } from './camera.ts';
 import { NetGame, SlowLine, along, glide, type Shown, type Things } from './net.ts';
 import { BOT, EMPTY, GOALS, MAX_PLAYERS, PERSON, VERSION, notReady, type Seat, type ToServer } from '../../shared/protocol.ts';
-import { FIGHT, MATCH_OVER, READY, ROUND_OVER, TIDE_AT, TIDE_WARN, newMatch, seaOf, standing } from '../../shared/match.ts';
+import { sideOf, FIGHT, MATCH_OVER, READY, ROUND_OVER, TIDE_AT, TIDE_WARN, newMatch, seaOf, standing } from '../../shared/match.ts';
 import { botInput, newBrain, type Brain } from '../../shared/bots.ts';
 import { TEAM_COLORS, drawBoard, goalText, drawMenu, drawPause, drawResults, seatName, winnerName, type MenuState } from './menu.ts';
 
@@ -356,8 +356,11 @@ function showKeys(shown: Shown[], z: number) {
   });
 }
 
-/** Everyone is always in the picture. In a match, those who are out no longer count. */
-function inView(shown: Shown[]) { const left = shown.filter(s => standing(s.f)); return world.match && left.length ? left : shown; }
+/** Everyone is always in the picture. In a match, those who are out no longer count, so in the end it shows the winner. */
+function inView(shown: Shown[]) {
+  const m = world.match, left = shown.filter(s => standing(s.f)); if (!m || left.length) return m ? left : shown;
+  const won = m.phase >= ROUND_OVER ? shown.filter(s => sideOf(m, s.slot) === m.winner) : []; return won.length ? won : shown; // the winner fell too, a moment later
+}
 function render(now: number, alpha: number, dt: number) {
   showMap(world.map); const map = MAPS[here];
   const W = app.screen.width, H = app.screen.height;
@@ -374,11 +377,13 @@ function render(now: number, alpha: number, dt: number) {
   }
 
   // Camera: close when everyone is together, wide enough for all of them when they spread out
-  const x = self?.x ?? (cam.x || map.w / 2), y = self?.y ?? cam.y + 34, f = self?.f, aspect = W / H;
+  const group = inView(shown), lead = group.find(s => s.me) ?? group[0] ?? self, x = lead?.x ?? (cam.x || map.w / 2), y = lead?.y ?? cam.y + 34, f = lead?.f, aspect = W / H;
   const want = 380 + Math.min(1, Math.hypot(f?.vx ?? 0, f?.vy ?? 0) / 330) * 90 + Math.max(0, map.sea - 144 - y) * .5;
-  const near = Math.max(300, Math.min(want, 330 * aspect)), group = inView(shown);
+  const near = Math.max(300, Math.min(want, 330 * aspect));
   if (Number.isNaN(cam.x)) Object.assign(cam, { x, y: y - 34, wide: near }); // a new map: start at our fighter
   const goal = group.length > 1 ? frameAll(group, near, aspect, map) : { x: x + (f?.face ?? 0) * 26, y: y - 34, wide: near };
+  // The results lie on the half of the screen where the winner is not
+  const over = world.match?.phase === MATCH_OVER, right = x > map.w / 2; $('menu').classList.toggle('over', over); $('menu').classList.toggle('left', over && right); if (over && W > 760) goal.x += goal.wide * (right ? -.2 : .2);
   const ease = (r: number) => 1 - Math.exp(-dt * r);
   cam.wide += (goal.wide - cam.wide) * ease(goal.wide > cam.wide ? 5 : 1.6);
   cam.x += (goal.x - cam.x) * ease(4); cam.y += (goal.y - cam.y) * ease(5);
