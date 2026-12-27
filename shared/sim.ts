@@ -157,6 +157,13 @@ function fight(w: World, runs: (f: Fighter, i: number) => boolean, full: boolean
     if (f.mode === 'attack') {
       const s = STRIKES[f.strike]; if (f.modeT < s.start || f.modeT > s.active) return;
       const reach = s.reach + (f.tool && f.strike < KICK ? WRENCH.reach : 0);
+      // Glass in reach breaks. A flying kick also reaches a pane overhead, and a leg sweep breaks the pane underfoot
+      const from = f.x + f.face * -6, to = f.x + f.face * (reach + HALF), top = f.strike === AIR ? heightOf(f) + 3 : s.top;
+      GLASS.forEach((g, k) => {
+        const ahead = (f.strike !== SWEEP || f.grounded) && Math.max(from, to) > g.x && Math.min(from, to) < g.x + g.w && f.y - top < g.y + g.h && f.y - s.bottom > g.y;
+        const under = f.strike === SWEEP && Math.abs(f.y - g.y) < 1 && f.x + HALF > g.x && f.x - HALF < g.x + g.w;
+        if (ahead || under) w.broken[k] = true;
+      });
       if (full) PROPS.forEach((p, k) => { if (!(f.struck & 256 << k) && inFront(f, { x: p.x + p.w / 2 } as Fighter, reach + 5) && f.y - s.top < w.props[k].y + p.h && f.y - s.bottom > w.props[k].y) { f.struck |= 256 << k; damageProp(w, k, s.damage); } });
       w.fighters.forEach((o, j) => {
         if (j === i || !o.active || f.struck & 1 << j || o.safeT || ['roll', 'tuck', 'carried', 'down', 'held', 'ko'].includes(o.mode)) return;

@@ -3,7 +3,7 @@ import { GLASS, PROPS, SPOTS } from './map.ts';
 import type { Room } from './arms.ts';
 import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
-export const VERSION = 9;
+export const VERSION = 10;
 export const MAX_PLAYERS = 8;
 export const SNAPSHOT_EVERY = 1; // ticks, so 60 per second
 
@@ -38,7 +38,7 @@ export const packWorld = (w: World) => ({
   r: [
     w.shots.map(s => [s.id, s.owner, s.kind, round(s.x), round(s.y), round(s.vx), round(s.vy), s.t, s.stuck, round(s.ox), round(s.oy)]),
     w.fires.map(f => [Math.round(f.x), Math.round(f.y), f.t]),
-    w.items.filter((q, i) => i >= SPOTS.length || !q.t).map(q => [q.kind, Math.round(q.x), q.y, q.n]),
+    w.items.filter((q, i) => i >= SPOTS.length || !q.t).map(q => [q.kind, Math.round(q.x), Math.round(q.y), q.n]),
     w.props.map(p => [round(p.y), round(p.vy), p.hp, p.fuse]),
     w.booms.map(b => [b.id, b.owner, Math.round(b.x), Math.round(b.y), b.r, b.t]),
   ],

@@ -94,6 +94,11 @@ export function stepArms(w: World, only?: Set<number>) {
   stepProps(w); stepFires(w);
   for (const f of w.fighters) if (f.active && f.mode === 'ko' && f.gun > 1) { drop(w, f.gun, f.ammo, f.x, f.y - 2); f.gun = 0; f.ammo = 0; }
   for (const f of w.fighters) if (f.active && f.mode === 'move' && f.grounded) pickUp(w, f, true, true);
+  // What lay on glass falls once the glass is gone
+  for (const q of w.items) {
+    const floor = Math.min(...[...SOLIDS, ...PLATFORMS, ...GLASS.filter((_, i) => !w.broken[i])].filter(b => q.x >= b.x && q.x <= b.x + b.w && b.y >= q.y - 0.5).map(b => b.y));
+    if (Number.isFinite(floor)) q.y = Math.min(floor, q.y + 4);
+  }
   w.items = w.items.filter((q, i) => { if (q.t > 0) q.t--; return i < SPOTS.length || q.t > 0; });
 }
 

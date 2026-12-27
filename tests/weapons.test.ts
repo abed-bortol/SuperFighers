@@ -127,6 +127,10 @@ describe('the room', () => {
     const w = pair(); explode(w, 1, -1, 690, 280, 30, 0, true); run(w, 30); expect(w.props.filter((p, i) => PROPS[i].drum && p.hp > 0)).toHaveLength(1);
     const v = pair(); v.fires.push({ x: 288, y: 290, t: 300 }); run(v, 140); expect(v.props[drum].hp).toBe(0);
   });
+  it('an item lying on glass falls to the floor when all the glass under it is gone', () => {
+    const w = newWorld(), i = SPOTS.findIndex(q => q.x === 590 && q.y === 200); w.fighters.forEach(f => { f.x = 700; }); run(w, 30); expect(w.items.every((q, k) => Math.abs(q.y - SPOTS[k].y) <= 1)).toBe(true); // nothing moves by itself
+    w.broken[0] = true; run(w, 30); expect(w.items[i].y).toBe(201); w.broken[1] = true; run(w, 5); expect(w.items[i].y).toBe(221); run(w, 30); expect(w.items[i].y).toBe(290);
+  });
   it('walls protect from an explosion', () => { const w = pair(); w.fighters[1].x = 690; explode(w, 1, -1, 660, 280, 60, 40, true); expect(w.fighters[1].health).toBe(100); });
   it('crates break, drop what is inside, and the one on top falls', () => {
     const w = pair(), y = w.props[roof].y; expect(PROPS[0].loot).toBe(9); w.props[0].hp = 1; w.props[1].hp = 0; Object.assign(w.fighters[0], { x: 30, y: 60 }); explode(w, 1, -1, 40, 176, 14, 0, true); run(w, 40);

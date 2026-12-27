@@ -13,6 +13,19 @@ describe('melee', () => {
     tap(w, F); expect(o.health).toBe(89); tap(w, F); expect([o.health, o.mode]).toEqual([79, 'down']);
   });
   it('one press hits once, and holding the button does not repeat', () => { const w = pair(), o = w.fighters[1]; run(w, 90, F); expect(o.health).toBe(95); });
+  it('F breaks glass in front, from both sides, but not out of reach or behind', () => {
+    const at = (x: number, face: 1 | -1, key: number = F) => { const w = pair(16, 700), f = w.fighters[0]; Object.assign(f, { x, face }); tap(w, key); return w.broken; };
+    expect(at(490, 1)).toEqual([false, false, true]); expect(at(516, -1)[2]).toBe(true); expect(at(490, 1, D | F)[2]).toBe(true);
+    expect(at(465, 1)[2]).toBe(false); expect(at(485, -1)[2]).toBe(false);
+  });
+  it('S + F on glass breaks the pane underfoot and drops you; a punch there does not', () => {
+    const on = (x: number, key: number, y = 201) => { const w = pair(16, 700), f = w.fighters[0]; Object.assign(f, { x, y, fallFrom: y }); run(w, 5); tap(w, key, 0, 60); return w; };
+    let w = on(570, F); expect(w.broken).toEqual([false, false, false]); expect(w.fighters[0].y).toBe(201);
+    w = on(570, D | F); expect(w.broken).toEqual([true, false, false]); expect(w.fighters[0].y).toBe(290);
+    w = on(590, D | F); expect(w.broken).toEqual([true, true, false]); expect(w.fighters[0].y).toBe(290); // across two panes
+    w = on(530, D | F, 200); expect([w.broken[0], w.fighters[0].y]).toEqual([false, 200]); // on the solid roof beside it
+  });
+  it('a flying kick breaks the glass overhead', () => { const w = pair(16, 700), f = w.fighters[0]; Object.assign(f, { x: 580, y: 234, vy: -60, grounded: false }); tap(w, F); expect(w.broken[0]).toBe(true); });
   it('misses when out of reach or facing away', () => {
     let w = pair(40); tap(w, F); expect(w.fighters[1].health).toBe(100);
     w = pair(); w.fighters[0].face = -1; tap(w, F); expect(w.fighters[1].health).toBe(100);
