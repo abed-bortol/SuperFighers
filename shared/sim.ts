@@ -104,7 +104,7 @@ const DOUBLE_TAP = 16; // ticks allowed between two taps
 
 export const newFighter = (x = SPAWN.x, y = SPAWN.y): Fighter => ({
   active: true, x, y, vx: 0, vy: 0, face: 1, mode: 'move', modeT: 0, grounded: false, onCargo: false, crouch: false,
-  energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, holding: -1, strike: 0, struck: 0, combo: 0, comboT: 0, attackBuf: 0, stun: 0, safeT: 0, guarded: 0, gun: 1, ammo: 12, can: 0, cans: 0, tool: 0, aim: 0, aimLock: 0, burst: 0, coolT: 0, shotN: 0, burn: 0, home: { x, y },
+  energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, holding: -1, strike: 0, struck: 0, combo: 0, comboT: 0, attackBuf: 0, stun: 0, safeT: 0, guarded: 0, gun: 1, ammo: 20, can: 0, cans: 0, tool: 0, aim: 0, aimLock: 0, burst: 0, coolT: 0, shotN: 0, burn: 0, home: { x, y },
 });
 export const newWorld = (): World => ({ tick: 0, fighters: [newFighter(), { ...newFighter(PARTNER.x, PARTNER.y), face: -1 }], ...freshRoom() });
 
@@ -293,7 +293,7 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
       f.vx = f.face * t.diveSpeed; f.vy = Math.min(f.vy, -lift);
       f.jumpBuf = 0; f.coyote = 0; f.grounded = false; f.onCargo = false; f.crouch = false;
     } else if (pressed(Btn.down) && f.grounded) {
-      setMode(f, 'roll'); f.face = f.sprint as 1 | -1;
+      setMode(f, 'roll'); f.struck = 0; f.face = f.sprint as 1 | -1;
     }
   }
 
@@ -318,6 +318,9 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
   const takeAim = (m: Mode, a: number) => { setMode(f, m); f.aim = a; f.aimLock = input & f.prevInput & (Btn.up | Btn.down); f.burst = 0; };
   if (f.mode === 'move' && held(Btn.shoot) && GUNS[f.gun] && f.ammo) takeAim('aim', 0);
   else if (f.mode === 'move' && held(Btn.toss) && f.cans) takeAim('toss', TOSS_ANGLE);
+
+  // Rolling over something with attack pressed or held takes it, once per roll
+  if ((f.mode === 'roll' || f.mode === 'tuck') && f.grounded && !f.struck && (f.attackBuf || held(Btn.attack)) && pickUp(w, f, full)) { f.struck = 1; f.attackBuf = 0; }
 
   switch (f.mode) {
     case 'aim': case 'toss': {
@@ -464,7 +467,7 @@ function move(w: World, f: Fighter, now: Box, before: Box) {
 
   if (landed && !f.grounded) {
     const fell = f.y - f.fallFrom;
-    if (f.mode === 'dive') setMode(f, 'tuck'); // a clean dive is safe from any height
+    if (f.mode === 'dive') { setMode(f, 'tuck'); f.struck = 0; } // a clean dive is safe from any height
     else if (f.mode !== 'ko') {
       if (fell > SAFE_FALL) {
         f.health = Math.max(0, f.health - Math.round(10 + (fell - SAFE_FALL) * 0.4));

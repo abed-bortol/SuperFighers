@@ -9,7 +9,7 @@ function art(rows: string[], hx: number, hy: number): Art {
     for (let y = -1; y <= h; y++) for (let x = -1; x <= w; x++) { const c = at(x, y) ?? (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1) ? INK : undefined); if (c) { g.fillStyle = c; g.fillRect(x + 1, y + 1, 1, 1); } }
   }) };
 }
-/** By item kind: 1-7 guns, 8-10 throwables, 11 the wrench. */
+/** By item kind: 1-8 guns, 9-11 throwables, 12 the wrench. */
 export const GEAR: (Art | undefined)[] = [undefined,
   art(['.mmmmmmmm', '.ssssssmK', '.KKKKK...', '.KK.K....', 'KKK......'], 1, 3),
   art(['.....mmmmmm...', 'KKKKssssssssKK', 'K..KKKKKKKKK..', 'KK.KK..mK.....', '...KK..mK.....', '.......mK.....'], 4, 3),
@@ -18,6 +18,7 @@ export const GEAR: (Art | undefined)[] = [undefined,
   art(['.......KKggKKK.........', '.........K..K..........', 'KKK..mmmmmmmmmmmmssssssw', 'KKKKKKKKKKssssKK........', 'KKKK..KK..KK............', '......KK................'], 6, 4),
   art(['K..............KKrr..', 'KKqqqqqqqqqqqqqKrrrrr', 'KKQQQQqqqQQQQQQKRRRRR', 'K....KK...KK...KKRR..', '.....KK...KK.........'], 5, 3),
   art(['...rrrrrr..........', '..rwwrrrrr......oo.', 'KKrrrrrrrRmmmmmmKKy', '..RRRRRRRRssssssKK.', '..KK.......KK......', '..KK.......KK......'], 3, 4),
+  art(['.......KK....m.....', 'KKK.mmmmmmmmmmmm...', 'KKKKssssssssnnnSSSSw', 'KKK.KKKKKKKKbbb....', 'K..KK..mK..........', '...KK..mK..........', '........mK.........'], 4, 4),
   art(['..y..', '..s..', '.rrr.', 'rrrrr', 'ryyyr', 'rrrrr', '.RRR.'], 2, 4),
   art(['.kkkk.', 'kkSkkk', 'kSkkkk', 'kkkkok', 'kkkkkk', '.kkkk.'], 3, 3),
   art(['.nn.', '.ww.', '.tt.', 'tgtt', 'tgtT', 'tgtT', 'tttT', 'tTTT'], 2, 4),
@@ -29,7 +30,7 @@ const bullet = (row: string) => art([row], row.length - 1, 0);
 /** By entry of SHOTS. */
 export const FLYING: Art[] = [
   bullet('nyw'), bullet('ny'), bullet('nyyww'), bullet('nnyyywwww'), art(['K.....rr', 'KKqqqqrrr', 'K.....RR'], 4, 1), bullet('yw'),
-  { ...GEAR[8]!, ax: .5, ay: .5 }, { ...GEAR[9]!, ax: .5, ay: .5 }, { ...GEAR[10]!, ax: .5, ay: .5 },
+  { ...GEAR[9]!, ax: .5, ay: .5 }, { ...GEAR[10]!, ax: .5, ay: .5 }, { ...GEAR[11]!, ax: .5, ay: .5 }, bullet('nyyw'),
 ];
 const R = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
 export const crate = () => canvas(18, 18, g => {

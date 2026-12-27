@@ -47,14 +47,14 @@ export function cargo(tick: number): Box {
 
 /** Things that break. Crates are solid; fighters walk past drums, which explode. Loot is an item kind. */
 export const PROPS: (Box & { drum?: boolean; loot?: number })[] = [
-  { x: 44, y: 162, w: 18, h: 18, loot: 8 }, { x: 62, y: 162, w: 18, h: 18 }, { x: 53, y: 144, w: 18, h: 18, loot: 10 }, // on the tower roof
-  { x: 538, y: 102, w: 18, h: 18, loot: 9 }, // under the crane
+  { x: 44, y: 162, w: 18, h: 18, loot: 9 }, { x: 62, y: 162, w: 18, h: 18 }, { x: 53, y: 144, w: 18, h: 18, loot: 11 }, // on the tower roof
+  { x: 538, y: 102, w: 18, h: 18, loot: 10 }, // under the crane
   { x: 694, y: 270, w: 11, h: 20, drum: true }, { x: 706, y: 270, w: 11, h: 20, drum: true }, { x: 290, y: 270, w: 11, h: 20, drum: true },
 ];
 
 /** Where weapons appear, and what appears there in turn. Kinds are listed in weapons.ts. */
 export const SPOTS: { x: number; y: number; kinds: number[] }[] = [
-  { x: 172, y: 290, kinds: [2, 4, 7] }, { x: 85, y: 235, kinds: [3, 6] }, { x: 140, y: 180, kinds: [5, 3, 2] },
-  { x: 225, y: 290, kinds: [8, 9, 10] }, { x: 470, y: 243, kinds: [10, 8] }, { x: 455, y: 120, kinds: [6, 5] },
-  { x: 530, y: 290, kinds: [4, 2] }, { x: 600, y: 290, kinds: [7, 6, 5] }, { x: 655, y: 290, kinds: [11] }, { x: 590, y: 200, kinds: [9, 10] },
+  { x: 172, y: 290, kinds: [8, 2, 4, 7] }, { x: 85, y: 235, kinds: [3, 6] }, { x: 140, y: 180, kinds: [5, 3, 8] },
+  { x: 225, y: 290, kinds: [9, 10, 11] }, { x: 470, y: 243, kinds: [11, 9] }, { x: 455, y: 120, kinds: [6, 5] },
+  { x: 530, y: 290, kinds: [4, 2, 8] }, { x: 600, y: 290, kinds: [7, 6, 5] }, { x: 655, y: 290, kinds: [12] }, { x: 590, y: 200, kinds: [10, 11] },
 ];

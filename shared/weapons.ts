@@ -1,5 +1,5 @@
 // Numbers for everything that shoots, flies, burns or explodes. Times are in ticks (60 = 1 second).
-export const PISTOL = 1, SMG = 2, MAGNUM = 3, SHOTGUN = 4, SNIPER = 5, RPG = 6, FLAMER = 7;
+export const PISTOL = 1, SMG = 2, MAGNUM = 3, SHOTGUN = 4, SNIPER = 5, RPG = 6, FLAMER = 7, RIFLE = 8;
 export interface Gun {
   name: string; ammo: number; cool: number; // cool: wait between shots
   burst?: number; // shots fired one after another when the button is let go
@@ -8,18 +8,19 @@ export interface Gun {
   long?: boolean; // held with both hands apart
 }
 export const GUNS: (Gun | undefined)[] = [undefined,
-  { name: 'Pistol', ammo: 12, cool: 14, kick: 15, shot: 0 },
+  { name: 'Pistol', ammo: 20, cool: 14, kick: 15, shot: 0 },
   { name: 'SMG', ammo: 36, cool: 4, burst: 6, kick: 8, spread: 3, shot: 1, long: true },
   { name: 'Magnum', ammo: 6, cool: 34, kick: 70, shot: 2 },
   { name: 'Shotgun', ammo: 6, cool: 46, kick: 120, shot: 5, long: true },
   { name: 'Sniper rifle', ammo: 4, cool: 72, kick: 80, shot: 3, long: true },
   { name: 'RPG', ammo: 3, cool: 70, kick: 60, shot: 4, long: true },
   { name: 'Flamethrower', ammo: 60, cool: 4, burst: 10, kick: 0, long: true },
+  { name: 'Assault rifle', ammo: 32, cool: 6, burst: 4, kick: 14, spread: 1.5, shot: 9, long: true },
 ];
 export const CANS = [undefined, { name: 'Fuse can', count: 3 }, { name: 'Tar charge', count: 2 }, { name: 'Oil bottle', count: 2 }] as const;
 export const WRENCH = { name: 'Pipe wrench', hits: 10, damage: 6, reach: 5 };
-/** Things lying around: 1-7 guns, 8-10 throwables, 11 the wrench. */
-export const LAST_GUN = 7, LAST_CAN = 10;
+/** Things lying around: 1-8 guns, 9-11 throwables, 12 the wrench. */
+export const LAST_GUN = 8, LAST_CAN = 11;
 export const itemName = (kind: number) => kind <= LAST_GUN ? GUNS[kind]!.name : kind <= LAST_CAN ? CANS[kind - LAST_GUN]!.name : WRENCH.name;
 
 export const S_ROCKET = 4, S_PELLET = 5, S_FUSE = 6, S_TAR = 7, S_OIL = 8;
@@ -27,28 +28,30 @@ export interface ShotKind { speed: number; gravity: number; life: number; bounce
   damage: number;
   /** Guns that care where they hit: damage to the head and the legs (`damage` is the body). */
   head?: number; legs?: number }
+// Bullets to knock out a healthy fighter: pistol 15, SMG 30, assault rifle 24, shotgun 5 full blasts
 export const SHOTS: ShotKind[] = [
-  { speed: 380, gravity: 0, damage: 9, life: 130 },
-  { speed: 360, gravity: 0, damage: 5, life: 130 },
+  { speed: 380, gravity: 0, damage: 7, life: 130 },
+  { speed: 360, gravity: 0, damage: 3.4, life: 130 },
   { speed: 430, gravity: 0, damage: 30, head: 40, legs: 20, life: 120 },
   { speed: 600, gravity: 0, damage: 50, head: 100, legs: 30, life: 90 },
   { speed: 230, gravity: 0, damage: 0, life: 220, blast: { r: 60, damage: 50 } },
-  { speed: 360, gravity: 0, damage: 6, life: 22 },
+  { speed: 360, gravity: 0, damage: 3, life: 22 },
   { speed: 0, gravity: 800, damage: 0, life: 110, bounce: 0.45, blast: { r: 54, damage: 40 } },
   { speed: 0, gravity: 800, damage: 0, life: 150, blast: { r: 50, damage: 46 } },
   { speed: 0, gravity: 800, damage: 0, life: 300 },
+  { speed: 410, gravity: 0, damage: 4.2, life: 130 },
 ];
 /** A fighter hit by a rocket is carried along and steers it, in degrees per tick, until it hits something. */
 export const RIDE = { speed: 210, turn: 4, life: 420, takes: 26 }; // takes: anyone this close to the crash goes down too
 export const TAR_FUSE = 90; // after it sticks
 /** `knock` pellets landing together within `within` ticks of flight knock a fighter down. */
 export const PELLETS = { count: 7, angle: 9, knock: 4, within: 10 };
-export const FLAME = { range: 64, angle: 13, damage: 2 };
+export const FLAME = { range: 64, angle: 13, damage: 1 };
 /** Aiming: degrees per tick while W or S is held, and where a throw starts. */
 export const AIM_STEP = 2, AIM_MAX = 90, TOSS_ANGLE = 38;
 export const TOSS = { min: 150, max: 380, charge: 0.55 };
 export const FIRE_LIFE = 300, BURN = 90, BURN_EVERY = 12;
-export const DRUM = { hp: 9, lit: 24, chain: 8, r: 64, damage: 48 };
+export const DRUM = { hp: 7, lit: 24, chain: 8, r: 64, damage: 48 };
 export const CRATE_HP = 20;
 export const SELF_DAMAGE = 0.6; // your own explosions hurt you less
 export const ITEM_BACK = 600, DROPPED = 900;

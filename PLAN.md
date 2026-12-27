@@ -44,10 +44,11 @@ strikes metal, and waves wash loose objects across the deck.
 
 | Weapon | Role |
 |---|---|
-| Pistol | Starter, quick single shots |
-| SMG | Burst of six, low damage |
+| Pistol | Starter, quick single shots; 15 hits to knock out |
+| SMG | Burst of six; 30 hits |
+| Assault rifle | Burst of four; 24 hits |
 | Magnum | Slow. Head 40, body 30, legs 20 |
-| Shotgun | Strong and knocks down when close |
+| Shotgun | Knocks down when close; 5 full blasts |
 | Sniper rifle | Few shots. Head kills, body 50, legs 30 |
 | RPG | Explodes on walls. A fighter it hits flies along and steers it into something, or someone |
 | Flamethrower | Short burst of fire that sets things alight |
@@ -79,7 +80,7 @@ strikes metal, and waves wash loose objects across the deck.
 | Move / jump / crouch | W A S D | Arrow keys |
 | Attack / block | F / G | K / L |
 | Shoot / throw | H / J | ; / ' (practice room: 1 / 3) |
-| Pick up / swap | S + F on it | Down + attack on it |
+| Pick up / swap | S + F on it, or F while rolling over it | Down + attack on it |
 
 All keys can be changed; gamepads are supported.
 
@@ -173,6 +174,6 @@ speeds and jump heights will be tuned by playing step 1.
   Tested with simulated 100 ms delay and 2% loss. Rooms, codes, QR and bots are later steps.
 - **Step 3, melee:** works on one computer and online. Hits are judged where the
   server sees the fighters; allowing for long-distance delay comes with step 8.
-- **Step 4, weapons and explosions:** ready to try, on one computer and online. Seven guns, three
+- **Step 4, weapons and explosions:** ready to try, on one computer and online. Eight guns, three
   throwables, a wrench, fire, breakable crates and exploding drums. Shooting crane loads
   down comes with the Crane Deck map. Messages must get smaller before internet play (step 8).
