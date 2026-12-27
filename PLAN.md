@@ -1,6 +1,6 @@
 # STORMDOCK: build plan
 
-*(working title, easy to change)*
+*(working title; the final theme is being chosen from the images in `concepts/`)*
 
 A fast 2D arena brawler for the browser: run, roll, climb, punch, grab a gun, blow
 something up. Play solo against bots, two on one keyboard, over local Wi-Fi, or online.
@@ -24,6 +24,7 @@ strikes metal, and waves wash loose objects across the deck.
 | Crouch / roll | Low profile; roll dodges shots briefly, then a short recovery |
 | Climb | Ladders, ropes and ledges |
 | Drop | Fall through thin platforms |
+| Dive | Long airborne lunge: knocks fighters down, breaks glass, softens landings |
 | Knockdown | Heavy hits and blasts throw fighters; they land, slide and get up |
 
 ### Combat
@@ -42,9 +43,20 @@ strikes metal, and waves wash loose objects across the deck.
 | Depth charger | Lobbed explosive |
 
 ### Modes
-1. **Brawl:** last fighter standing, 2-8 fighters, players and bots, optional teams
+1. **Brawl:** last fighter standing, 2-8 fighters
+   - **Offline:** one player against 1-7 bots, or two players on one keyboard plus bots
+   - **Online or same Wi-Fi:** 2-8 people; empty places can be filled with bots
+   - **Teams:** every person and bot can be put in any team, so bots can fight on your
+     side. Each bot has its own difficulty. "No team" means everyone for themselves
 2. **Contracts:** a series of fights that get harder
 3. **Holdout:** endless waves, solo or co-op
+
+### Match feel
+- The camera follows all fighters: it zooms in for close fights and out when they spread
+- Each fighter has health plus an energy bar spent on rolls, dives and heavy attacks
+- Arenas are layered: rooms, rooftops, ladders and moving footholds between them
+- Glass, crates and lights break and stay broken for the round
+- Rounds are short, about one to two minutes
 
 ### Original maps
 1. **Crane Deck:** tall, ladders, swinging loads
@@ -127,13 +139,17 @@ Networking comes second because it is the biggest risk.
 | Firewall blocks LAN play | Clear on-screen help; internet rooms as fallback |
 | Too much scope | Steps 1-7 already form a complete game |
 
-## 6. Still to check
+## 6. Decisions
 
-The genre notes come from public descriptions, which are thin and sometimes disagree.
-Pace, jump weight and knockback should be tuned from real play and your feedback.
+| Topic | Decision |
+|---|---|
+| Players | 8 fighters at most; online needs at least 2 people |
+| Bots | Offline solo play, and bots can join any team |
+| Devices | Computers only for now |
+| Theme | **Open:** Stormdock, Dustline, Skybloom or Midway Mayhem (see `concepts/`) |
 
-## 7. Decisions for you
+The setting, maps and weapon looks above describe Stormdock and will be rewritten if
+another theme is chosen. Rules, modes, networking and steps stay the same.
 
-1. Is the Stormdock setting right, or do you prefer another original theme?
-2. How many friends at once? The plan assumes up to 8 fighters, tuned for 4 people.
-3. Computers only, or phones too? The plan assumes computers with keyboards.
+A gameplay recording was used to understand pace, camera and match flow only. Exact
+speeds and jump heights will be tuned by playing step 1.
