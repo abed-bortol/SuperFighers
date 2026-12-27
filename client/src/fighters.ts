@@ -50,6 +50,10 @@ export const CREW: Crew[] = [
     colors: pal('light', { h: '#6b4a30', H: '#46301f', m: '#59402b', l: '#f7cfa8', c: '#39414f', C: '#232935', t: '#c99a45', u: '#8ff0ff', a: '#f0b98d', A: '#c98662', w: '#2a2f3b', W: '#1c2029', r: '#c8283a', R: '#861a2b', p: '#2c323e', P: '#1d212a', x: '#4a3a30', X: '#30251f' }),
     head: ['..hhhhhh..', '.hhhhhhhhh', '.hHhhhhhhh', '.HHhssssl.', '.HHsssess.', '.Hdsssess.', '..msssssl.', '..mmmmmmm.', '...mmmmm..'],
     back: ['...hhhh...', '..hhhhhh..', '.hhhhhhhh.', '.hhhhhhhh.', '.HhhhhhhH.', '.sHHhhHHs.', '.sHHHHHHs.', '..dssssd..', '...dssd...'] },
+  { name: 'Scorpion', role: 'Fire ninja', coat: 'long', headAt: [-5, -10], backAt: [-5, -10],
+    colors: pal('tan', { h: '#33292e', H: '#1c1519', k: '#0c0809', K: '#3c3226', g: '#d8941c', e: '#fff27a', d: '#5a3a12', m: '#d6d0bd', M: '#8d8673', c: '#f2b51c', C: '#b87d12', t: '#1d1614', q: '#b3281f', Q: '#7a1814', a: '#3a2b28', A: '#261b1a', w: '#ff8a2a', W: '#c9481a', v: '#ffc04a', V: '#e0701f', p: '#33292b', P: '#231b1e', n: '#a8743a', N: '#744c22', x: '#3a2a24', X: '#251a17', z: '#15100f' }),
+    head: ['...hh.....', '..hhhhhh..', '.hhhhhhhh.', '.hhhhhhhgg', '.hhhhggkkk', '.hhhgkekek', '.hhhgkkkkk', '.hhhgmmmmm', '.hhhgmKmKm', '.hhhhgmmm.', 'hhhhhhg...'],
+    back: ['....hh....', '...hhhh...', '..hhhhhh..', '.hhhhhhhh.', '.hhhHHhhh.', '.hhhHHhhh.', '.hhhHHhhh.', '.hhhHHhhh.', '.HhhhhhhH.', '.hHhhhhHh.', 'hhhhhhhhhh'] },
 ];
 
 /** Below this much health a fighter bleeds a little from the face. */
@@ -66,6 +70,7 @@ export const CUTS: Record<string, [number, number, 0 | 1][]> = {
   'Wissam': [[4, 4, 0], [4, 5, 0], [4, 6, 1], [4, 7, 0], [10, 8, 1]],
   'Boris': [[4, 3, 0], [4, 4, 0], [4, 5, 1], [4, 6, 0], [7, 6, 1]],
   'Thor Wissam': [[4, 3, 0], [4, 4, 0], [4, 5, 1], [4, 6, 0], [7, 6, 1]],
+  'Scorpion': [[3, 4, 0], [3, 5, 0], [4, 6, 1], [5, 7, 0], [5, 8, 0], [8, 9, 1]],
 };
 
 type V = [number, number];
@@ -183,7 +188,7 @@ export function drawFrame(c: Crew, p: Pose, bare = false, bleeding = false): HTM
   const leg = (i: 0 | 1, col: string, boot: string) => {
     const f = p.feet[i], ankle: V = [f[0], f[1] - 2];
     const kn = p.knees?.[i] ?? joint([p.hip[0] + (i ? -1 : 1), p.hip[1]], ankle, 4, 4, -1);
-    seg([p.hip[0] + (i ? -1 : 1), p.hip[1]], kn, col, 3); seg(kn, ankle, col, 3);
+    seg([p.hip[0] + (i ? -1 : 1), p.hip[1]], kn, col, 3); seg(kn, ankle, (i ? k.N : k.n) ?? col, 3);
     for (let x = -1; x < 4; x++) for (let y = -2; y < 0; y++) if (x < 3 || y === -1) put(f[0] + x - 1, f[1] + y + 1, y === -1 ? k.z ?? boot : boot);
   };
   // A cloak hangs from the shoulders and trails behind. Seen from behind it covers the body
@@ -205,7 +210,7 @@ export function drawFrame(c: Crew, p: Pose, bare = false, bleeding = false): HTM
       const side = i ? -1 : 1, s: V = [side * 4, p.chest[1] + 2], h = p.hands[i], el: V = [side * 6, (s[1] + h[1]) / 2 + 1], f = p.feet[i];
       seg(s, el, k.a ?? k.c, 3); seg(el, h, (i ? k.W ?? k.A ?? k.C : k.w ?? k.a ?? k.c), 3);
       for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) put(h[0] + x, h[1] + y, k.v ?? k.s);
-      seg([side * 2, p.hip[1]], p.knees![i], i ? k.P : k.p, 3); seg(p.knees![i], [f[0], f[1] - 2], i ? k.P : k.p, 3);
+      seg([side * 2, p.hip[1]], p.knees![i], i ? k.P : k.p, 3); seg(p.knees![i], [f[0], f[1] - 2], (i ? k.N : k.n) ?? (i ? k.P : k.p), 3);
       for (let x = -1; x < 2; x++) for (let y = -1; y < 1; y++) put(f[0] + x, f[1] + y, y ? k.x ?? '#2b211d' : k.z ?? '#1a1412');
     }
   } else { cloak(); arm(1, k.A ?? k.C, k.V ?? k.d); leg(1, k.P, k.X ?? '#1a1412'); leg(0, k.p, k.x ?? '#2b211d'); }
@@ -230,6 +235,13 @@ export function drawFrame(c: Crew, p: Pose, bare = false, bleeding = false): HTM
         if (y === len - 1) col = x === 1 && !p.back ? k.u : k.t;
         if (!p.back && ((y === 3 && x === 2) || (y === 4 && x > 0 && x < 3) || (y === 5 && x === 1))) col = k.u; // a glowing bolt
       }
+      if (c.name === 'Scorpion') {
+        const belt = len - 5; col = p.back ? (Math.abs(x) > 2 ? k.C : k.c) : x < -1 ? k.C : k.c;
+        if (y === belt || y === belt + 1) col = x === 1 && !p.back ? k.m : k.t; // belt with a buckle
+        else if (y > belt) col = p.back ? k.t : x >= 0 && x < 4 ? (x === 3 || y === len ? k.t : y === len - 1 && x === 1 ? k.c : k.q) : x < -2 ? k.P : k.p; // a red cloth in front
+        else if (p.back ? !x : x === 3 - y || x === y - 1) col = k.t; // the vest is crossed over the chest
+        else if (!p.back && y < 2 && x > 0 && x < 3) col = k.q;
+      }
       if (c.name === 'Wissam' && !p.back && y === 1 && x > -1 && x < 3) col = k.t;
       if (c.coat === 'cape' && y === len) col = (x & 1) ? undefined! : k.t;
       put(cx + x, p.chest[1] + y, col);
@@ -244,6 +256,7 @@ export function drawFrame(c: Crew, p: Pose, bare = false, bleeding = false): HTM
   }));
   if (bleeding && !p.back) for (const [x, y, dark] of CUTS[c.name]) put(p.head[0] + x + ax, p.head[1] + y + ay, dark ? '#960c1e' : '#dc1430');
   if (!p.back) arm(0, k.a ?? k.c, k.v ?? k.s);
+  if (c.name === 'Scorpion' && !p.back) for (let x = 0; x < 4; x++) for (let y = 0; y < 2; y++) if (x < 3 || y) put(p.chest[0] + x, p.chest[1] + 1 + y, y ? k.M : k.m); // shoulder plate
   if (c.name === 'Thor Wissam' && !p.back) for (let x = 0; x < 4; x++) for (let y = 0; y < 2; y++) if (x < 3 || y) put(p.chest[0] + x, p.chest[1] + 1 + y, y ? k.C : k.t); // shoulder guard, so the bare arm stands out
   const pix = p.tilt ? tilted(grid, p.tilt, p.about ?? 7) : grid;
   const cv = document.createElement('canvas'); cv.width = cv.height = SIZE;

@@ -15,7 +15,7 @@ original's files or recreated from its levels.
 **Look.** Retro pixel art: small, chunky fighters with dark outlines and a different
 silhouette each, dark teal sea, orange work lights, rain and lightning. Drawn for this
 project.
-**Crew.** Aicha the stunt pilot, Wissam the deck robot, Boris the dock guard, Thor Wissam the thunder warrior, Marlow the skipper, Brine the deep diver, Sparks the welder, Old Gull the bosun,
+**Crew.** Aicha the stunt pilot, Wissam the deck robot, Boris the dock guard, Thor Wissam the thunder warrior, Scorpion the fire ninja, Marlow the skipper, Brine the deep diver, Sparks the welder, Old Gull the bosun,
 Kelp the net runner, Rivet the crane boss.
 **Twist.** The storm is part of the fight: the tide rises late in a round, lightning
 strikes metal, and waves wash loose objects across the deck.
