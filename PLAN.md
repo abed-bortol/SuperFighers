@@ -37,7 +37,8 @@ strikes metal, and waves wash loose objects across the deck.
   from the front. Both together: grab, then throw. Punches miss crouchers, sweeps miss
   jumpers, grabs beat blocks, rolls dodge everything. Found tools come with the weapons
 - **Guns:** eight-direction aiming, limited ammo, recoil and reload per weapon
-- **Throwables:** timed, sticky and fire types
+- **Throwables:** fuse can (timed), tar charge (sticky), oil bottle (fire)
+- **Found tool:** pipe wrench, hits harder and wears out
 - **World:** breakable crates, fuel drums, swinging crane loads, fire that spreads
 
 | Weapon | Role |
@@ -75,8 +76,8 @@ strikes metal, and waves wash loose objects across the deck.
 |---|---|---|
 | Move / jump / crouch | W A S D | Arrow keys |
 | Attack / block | F / G | K / L |
-| Shoot / throw | H / J (to be tested) | ; / ' (to be tested) |
-| Use | E | O |
+| Shoot / throw | H / J | ; / ' (practice room: 1 / 3) |
+| Pick up / swap | Walk over it / S | Walk over it / down |
 
 All keys can be changed; gamepads are supported.
 
@@ -168,5 +169,8 @@ speeds and jump heights will be tuned by playing step 1.
 - **Step 2, network proof:** works on two computers over Wi-Fi. Up to 8 players share one room.
   The server runs the match; each browser predicts its own fighter and smooths the others.
   Tested with simulated 100 ms delay and 2% loss. Rooms, codes, QR and bots are later steps.
-- **Step 3, melee:** ready to try, on one computer and online. Hits are judged where the
+- **Step 3, melee:** works on one computer and online. Hits are judged where the
   server sees the fighters; allowing for long-distance delay comes with step 8.
+- **Step 4, weapons and explosions:** ready to try, on one computer and online. Six guns, three
+  throwables, a wrench, fire, breakable crates and exploding drums. Shooting crane loads
+  down comes with the Crane Deck map. Messages must get smaller before internet play (step 8).

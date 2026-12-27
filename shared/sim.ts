@@ -1,10 +1,11 @@
 // Game rules with no drawing, so the browser and a server can run the same code.
-import { GLASS, LADDERS, PARTNER, PLATFORMS, ROOM, SOLIDS, SPAWN, cargo, type Box } from './map.ts';
-
+import { GLASS, LADDERS, PARTNER, PLATFORMS, PROPS, ROOM, SPAWN, cargo, type Box } from './map.ts';
+import { damageProp, freshRoom, shoot, stepArms, toss, walls, type Room } from './arms.ts';
+import { GUNS, PIN, WRENCH } from './weapons.ts';
 import { AIR, BLOCK_COST, COMBO_TICKS, GRAB, GUARD_BREAK, HOLD_SECONDS, KICK, SAFE_TICKS, STRIKES, SWEEP, THROW, THROWN } from './melee.ts';
 
 export const DT = 1 / 60;
-export const Btn = { left: 1, right: 2, up: 4, down: 8, attack: 16, block: 32 } as const;
+export const Btn = { left: 1, right: 2, up: 4, down: 8, attack: 16, block: 32, shoot: 64, toss: 128 } as const;
 
 export const DEFAULT_TUNING = {
   runSpeed: 135,
@@ -22,7 +23,8 @@ export const DEFAULT_TUNING = {
 export type Tuning = typeof DEFAULT_TUNING;
 
 export type Mode = 'move' | 'roll' | 'dive' | 'slide' | 'climb' | 'stagger' | 'tumble' | 'tuck' | 'carried' | 'down' | 'ko'
-  | 'attack' | 'block' | 'grab' | 'hold' | 'held' | 'hurt';
+  | 'attack' | 'block' | 'grab' | 'hold' | 'held' | 'hurt'
+  | 'aim' | 'toss' | 'skewer' | 'pinned';
 
 export interface Fighter {
   /** False for an empty online place. */
@@ -65,10 +67,23 @@ export interface Fighter {
   safeT: number;
   /** Counts blocked hits, for the spark. */
   guarded: number;
+  /** Gun in hand (see weapons.ts), 0 for none, and shots left. */
+  gun: number; ammo: number;
+  /** Throwable carried and how many. */
+  can: number; cans: number;
+  /** Hits left on the wrench. */
+  tool: number;
+  /** Aim in steps of 45 degrees: 0 ahead, 2 straight up, -2 straight down. */
+  aim: number;
+  coolT: number;
+  /** Counts everything fired or thrown. */
+  shotN: number;
+  /** Ticks left on fire. */
+  burn: number;
   home: { x: number; y: number };
 }
 /** `broken` marks smashed panes. They stay broken for the whole round. */
-export interface World { tick: number; fighters: Fighter[]; broken: boolean[] }
+export interface World extends Room { tick: number; fighters: Fighter[] }
 
 export const HALF = 5;
 export const TALL = 25;
@@ -85,9 +100,9 @@ const DOUBLE_TAP = 16; // ticks allowed between two taps
 
 export const newFighter = (x = SPAWN.x, y = SPAWN.y): Fighter => ({
   active: true, x, y, vx: 0, vy: 0, face: 1, mode: 'move', modeT: 0, grounded: false, onCargo: false, crouch: false,
-  energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, holding: -1, strike: 0, struck: 0, combo: 0, comboT: 0, attackBuf: 0, stun: 0, safeT: 0, guarded: 0, home: { x, y },
+  energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, holding: -1, strike: 0, struck: 0, combo: 0, comboT: 0, attackBuf: 0, stun: 0, safeT: 0, guarded: 0, gun: 1, ammo: 8, can: 0, cans: 0, tool: 0, aim: 0, coolT: 0, shotN: 0, burn: 0, home: { x, y },
 });
-export const newWorld = (): World => ({ tick: 0, fighters: [newFighter(), { ...newFighter(PARTNER.x, PARTNER.y), face: -1 }], broken: GLASS.map(() => false) });
+export const newWorld = (): World => ({ tick: 0, fighters: [newFighter(), { ...newFighter(PARTNER.x, PARTNER.y), face: -1 }], ...freshRoom() });
 
 export const heightOf = (f: Fighter) =>
   f.mode === 'roll' || f.mode === 'dive' || f.mode === 'slide' || f.mode === 'tumble' || f.mode === 'tuck' || f.mode === 'carried' || f.mode === 'down' || f.mode === 'ko' || (f.mode === 'attack' && f.strike === SWEEP) || f.crouch ? LOW : TALL;
@@ -99,8 +114,7 @@ const approach = (v: number, to: number, by: number) => v < to ? Math.min(to, v 
 function smashGlass(w: World, x: number, y: number, h: number) {
   GLASS.forEach((g, i) => { if (hits(x, y, h, g)) w.broken[i] = true; });
 }
-const walls = (w: World) => [...SOLIDS, ...GLASS.filter((_, i) => !w.broken[i])];
-const roomToStand = (w: World, f: Fighter) => !walls(w).some(b => hits(f.x, f.y, TALL, b));
+export const roomToStand = (w: World, f: Fighter) => !walls(w).some(b => hits(f.x, f.y, TALL, b));
 
 /** True when the fighter is dropping and will land hard (or in the sea) unless they dive. */
 export function isFalling(w: World, f: Fighter) {
@@ -113,10 +127,12 @@ export function isFalling(w: World, f: Fighter) {
 /** Advance one tick. `only` limits it to some fighters, which the browser uses to predict its own. */
 export function step(w: World, inputs: number[], t: Tuning = DEFAULT_TUNING, only?: Set<number>) {
   const runs = (f: Fighter, i: number) => f.active && (!only || only.has(i));
+  const fresh = w.fighters.map((f, i) => (inputs[i] ?? 0) & ~f.prevInput);
   w.tick++;
-  w.fighters.forEach((f, i) => { if (runs(f, i)) stepFighter(w, f, inputs[i] ?? 0, t); });
+  w.fighters.forEach((f, i) => { if (runs(f, i)) stepFighter(w, f, i, inputs[i] ?? 0, t, !only); });
+  stepArms(w, fresh, only);
   w.fighters.forEach((f, i) => { if (runs(f, i)) tackle(w, f, i); });
-  fight(w, runs);
+  fight(w, runs, !only);
   w.fighters.forEach((f, i) => { if (runs(f, i)) keepHold(w, f); });
   // Whoever was carrying or holding is gone (fell in the sea, knocked out): let go
   w.fighters.forEach((f, i) => {
@@ -129,19 +145,21 @@ export function step(w: World, inputs: number[], t: Tuning = DEFAULT_TUNING, onl
 function flinch(w: World, f: Fighter, time: number) { f.crouch ||= !roomToStand(w, f); f.stun = time; setMode(f, 'hurt'); }
 
 /** Find every hit of this tick first, then apply them, so nobody wins by being first in the list. */
-function fight(w: World, runs: (f: Fighter, i: number) => boolean) {
+function fight(w: World, runs: (f: Fighter, i: number) => boolean, full: boolean) {
   const hitList: [Fighter, Fighter][] = [], grabs: [Fighter, number][] = [];
   const inFront = (f: Fighter, o: Fighter, reach: number) => { const d = (o.x - f.x) * f.face; return d > -6 && d < reach + HALF; };
   w.fighters.forEach((f, i) => {
     if (!runs(f, i)) return;
     if (f.mode === 'attack') {
       const s = STRIKES[f.strike]; if (f.modeT < s.start || f.modeT > s.active) return;
+      const reach = s.reach + (f.tool && f.strike < KICK ? WRENCH.reach : 0);
+      if (full) PROPS.forEach((p, k) => { if (!(f.struck & 256 << k) && inFront(f, { x: p.x + p.w / 2 } as Fighter, reach + 5) && f.y - s.top < w.props[k].y + p.h && f.y - s.bottom > w.props[k].y) { f.struck |= 256 << k; damageProp(w, k, s.damage); } });
       w.fighters.forEach((o, j) => {
         if (j === i || !o.active || f.struck & 1 << j || o.safeT || ['roll', 'tuck', 'carried', 'down', 'held', 'ko'].includes(o.mode)) return;
-        if (inFront(f, o, s.reach) && f.y - s.top < o.y && f.y - s.bottom > o.y - heightOf(o)) { f.struck |= 1 << j; hitList.push([f, o]); }
+        if (inFront(f, o, reach) && f.y - s.top < o.y && f.y - s.bottom > o.y - heightOf(o)) { f.struck |= 1 << j; hitList.push([f, o]); }
       });
     } else if (f.mode === 'grab' && f.modeT >= GRAB.start && f.modeT <= GRAB.active) {
-      const j = w.fighters.findIndex((o, j) => j !== i && o.active && !o.safeT && ['move', 'block', 'hurt'].includes(o.mode)
+      const j = w.fighters.findIndex((o, j) => j !== i && o.active && !o.safeT && ['move', 'block', 'hurt', 'aim', 'toss'].includes(o.mode)
         && o.grounded && heightOf(o) === TALL && Math.abs(o.y - f.y) < 6 && inFront(f, o, GRAB.reach));
       if (j >= 0) grabs.push([f, j]);
     }
@@ -154,7 +172,8 @@ function fight(w: World, runs: (f: Fighter, i: number) => boolean) {
 }
 
 function strike(w: World, f: Fighter, o: Fighter) {
-  const s = STRIKES[f.strike], facing = (f.x - o.x) * o.face >= 0;
+  const s = { ...STRIKES[f.strike] }, facing = (f.x - o.x) * o.face >= 0;
+  if (f.tool && f.strike < KICK) { f.tool--; s.damage += WRENCH.damage; s.stun += 0.1; }
   if (o.mode === 'block' && facing) {
     o.guarded++; o.energy = Math.max(0, o.energy - s.damage * BLOCK_COST); o.vx = f.face * 60;
     if (!o.energy) flinch(w, o, GUARD_BREAK);
@@ -163,7 +182,15 @@ function strike(w: World, f: Fighter, o: Fighter) {
   hurt(w, o, s.damage, f.face, s.knock, s.stun);
 }
 
-function hurt(w: World, o: Fighter, damage: number, dir: number, knock?: { x: number; y: number }, stun = 0) {
+/** Damage that does not interrupt what the fighter is doing. */
+export function wound(w: World, o: Fighter, damage: number, push: number) {
+  if (o.mode === 'ko') return;
+  if (o.health <= damage) { hurt(w, o, damage, Math.sign(push) || -o.face); return; }
+  o.health -= damage; o.vx += push;
+}
+
+export function hurt(w: World, o: Fighter, damage: number, dir: number, knock?: { x: number; y: number }, stun = 0) {
+  if (o.mode === 'ko') return;
   o.health = Math.max(0, o.health - damage); o.face = -dir as 1 | -1; o.sprint = 0; o.combo = 0; o.comboT = 0;
   if (!o.health) { setMode(o, 'ko'); o.vx = dir * Math.max(120, Math.abs(knock?.x ?? 0)); o.vy = Math.min(-120, knock?.y ?? 0); o.grounded = false; }
   else if (knock) { setMode(o, 'down'); o.vx = dir * knock.x; o.vy = knock.y; o.grounded = false; }
@@ -183,8 +210,9 @@ function keepHold(w: World, f: Fighter) {
 
 /** A dive grabs the first fighter it meets and takes them along until it lands. Rolling dodges it. */
 function tackle(w: World, f: Fighter, i: number) {
+  if (f.carrying >= 0 && w.fighters[f.carrying].mode !== 'carried') f.carrying = -1; // shot or blown out of our arms
   if (f.mode === 'dive' && f.carrying < 0) {
-    const safe: Mode[] = ['roll', 'dive', 'carried', 'down', 'ko', 'held', 'hold'];
+    const safe: Mode[] = ['roll', 'dive', 'carried', 'down', 'ko', 'held', 'hold', 'skewer', 'pinned'];
     f.carrying = w.fighters.findIndex((o, j) => j !== i && o.active && !safe.includes(o.mode)
       && Math.abs(o.x - (f.x + f.face * 4)) < 12 && !o.safeT && f.y > o.y - heightOf(o) - GRAB_REACH && f.y - LOW < o.y);
     if (f.carrying >= 0) { const o = w.fighters[f.carrying]; setMode(o, 'carried'); o.sprint = 0; o.crouch = false; }
@@ -211,19 +239,21 @@ export function leave(w: World, i: number) {
 }
 
 /** Back to the starting place with full health. */
-function respawn(f: Fighter, splashes = f.splashes) { Object.assign(f, newFighter(f.home.x, f.home.y), { splashes, safeT: 60 }); }
+function respawn(f: Fighter, splashes = f.splashes) { Object.assign(f, newFighter(f.home.x, f.home.y), { splashes, shotN: f.shotN, safeT: 60 }); }
 
-function setMode(f: Fighter, m: Mode) { f.mode = m; f.modeT = 0; }
+export function setMode(f: Fighter, m: Mode) { f.mode = m; f.modeT = 0; }
 
-function stepFighter(w: World, f: Fighter, input: number, t: Tuning) {
+function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, full: boolean) {
   const held = (b: number) => (input & b) !== 0;
   const pressed = (b: number) => held(b) && !(f.prevInput & b);
   const dir = (held(Btn.right) ? 1 : 0) - (held(Btn.left) ? 1 : 0);
   f.modeT += DT;
   f.safeT = Math.max(0, f.safeT - 1);
   f.comboT = Math.max(0, f.comboT - 1);
+  f.coolT = Math.max(0, f.coolT - 1);
   f.attackBuf = pressed(Btn.attack) ? 9 : Math.max(0, f.attackBuf - 1);
   if (f.mode === 'carried' || f.mode === 'held') { f.prevInput = input; return; }
+  if (f.mode === 'pinned') { f.vx = f.vy = 0; f.fallFrom = f.y; if (f.modeT > PIN.stuck) setMode(f, 'down'); f.prevInput = input; return; }
   f.coyote = f.grounded ? 6 : Math.max(0, f.coyote - 1);
   f.jumpBuf = pressed(Btn.up) ? 7 : Math.max(0, f.jumpBuf - 1);
   f.dropT = Math.max(0, f.dropT - 1);
@@ -235,7 +265,7 @@ function stepFighter(w: World, f: Fighter, input: number, t: Tuning) {
   for (const [b, d] of [[Btn.left, -1], [Btn.right, 1]]) if (pressed(b)) {
     if (f.tapDir === d && f.tapT) { f.sprint = d; f.tapT = 0; } else { f.tapDir = d; f.tapT = DOUBLE_TAP; }
   }
-  if (dir !== f.sprint || ['ko', 'down', 'hurt', 'block', 'hold'].includes(f.mode)) f.sprint = 0;
+  if (dir !== f.sprint || ['ko', 'down', 'hurt', 'block', 'hold', 'aim', 'toss', 'skewer'].includes(f.mode)) f.sprint = 0;
   // Sprinting drains the bar; it refills at any other time and works even when part full
   if (f.mode !== 'block') f.energy = f.sprint ? Math.max(0, f.energy - 100 / SPRINT_SECONDS * DT) : Math.min(100, f.energy + 100 / REFILL_SECONDS * DT);
   if (!f.energy) f.sprint = 0;
@@ -280,7 +310,30 @@ function stepFighter(w: World, f: Fighter, input: number, t: Tuning) {
     }
   }
 
+  // Shoot and throw: hold to aim with the direction keys, let go to fire
+  if (f.mode === 'move' && held(Btn.shoot) && GUNS[f.gun] && f.ammo) { setMode(f, 'aim'); f.aim = 0; }
+  else if (f.mode === 'move' && held(Btn.toss) && f.cans) { setMode(f, 'toss'); f.aim = 0; }
+
   switch (f.mode) {
+    case 'aim': case 'toss': {
+      const g = GUNS[f.gun], low = held(Btn.down), settled = f.modeT > 0.14;
+      // A quick tap always goes straight ahead, even with the jump key still down
+      const up = held(Btn.up) && (settled || pressed(Btn.up));
+      if (dir) f.face = dir as 1 | -1;
+      f.crouch = f.grounded && ((low && !dir && !up) || !roomToStand(w, f));
+      f.aim = up ? (dir ? 1 : 2) : low && !f.crouch && settled ? (dir ? -1 : f.grounded ? 0 : -2) : 0;
+      f.vx = approach(f.vx, f.grounded && settled ? 0 : dir * t.runSpeed, (f.grounded ? 900 : t.airControl) * DT);
+      f.jumpBuf = 0;
+      if (pressed(Btn.block)) setMode(f, 'move'); // change your mind
+      else if (f.mode === 'toss') { if (!held(Btn.toss)) { toss(w, f, i, f.modeT, up, low); setMode(f, 'attack'); f.strike = THROW; } }
+      else if (!g || !f.ammo) setMode(f, 'move');
+      else if (g.auto) { if (held(Btn.shoot)) shoot(w, f, i, full); else setMode(f, 'move'); }
+      else if (!held(Btn.shoot)) { shoot(w, f, i, full); setMode(f, 'move'); }
+      break;
+    }
+    case 'skewer': // dragged along by a harpoon
+      if (f.modeT > PIN.fly) { setMode(f, 'down'); f.vx *= 0.5; }
+      break;
     case 'attack': {
       const s = STRIKES[f.strike];
       if (f.strike !== AIR) f.vx = approach(f.vx, 0, 500 * DT);
@@ -355,8 +408,10 @@ function stepFighter(w: World, f: Fighter, input: number, t: Tuning) {
     }
   }
 
-  f.vy = Math.min(620, f.vy + t.gravity * DT);
+  const dragged = f.mode === 'skewer' && Math.abs(f.vx) > 1;
+  if (f.mode !== 'skewer') f.vy = Math.min(620, f.vy + t.gravity * DT);
   move(w, f, now, before);
+  if (dragged && f.mode === 'skewer' && !f.vx) { setMode(f, 'pinned'); f.vy = 0; }
   f.prevInput = input;
 }
 

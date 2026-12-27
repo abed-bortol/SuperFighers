@@ -1,7 +1,7 @@
 # Stormdock
 
 A fast 2D arena brawler on storm-battered sea platforms. Work in progress: right now it is
-a practice room with movement and melee for up to 8 players on the same network. See `PLAN.md` for the full plan.
+a practice room with movement, melee and weapons for up to 8 players on the same network. See `PLAN.md` for the full plan.
 
 ## Play
 
@@ -23,7 +23,10 @@ each other.
 | S | Crouch; while sprinting, roll. Tap twice to drop through a thin floor |
 | F | Punch, punch, kick; flying kick in the air; S + F sweeps |
 | G | Block; G + F grabs, then F throws |
-| 4 6 8 5, 7 9 | Second player, in "This computer only" |
+| H | Shoot: tap to fire ahead, hold to aim with W A S D |
+| J | Throw: hold longer to throw further |
+| S on an item | Swap what you hold for it |
+| 4 6 8 5, 7 9, 1 3 | Second player, in "This computer only" |
 
 ## Work on it
 

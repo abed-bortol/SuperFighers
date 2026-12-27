@@ -1,10 +1,15 @@
 // Online play. Your own fighter moves at once (prediction) and is corrected by the
 // server; everyone else is drawn slightly in the past so their movement stays smooth.
+import type { Boom, Fire, Item, Prop, Shot } from '../../shared/arms.ts';
 import { cargo } from '../../shared/map.ts';
 import { DEFAULT_TUNING, step, type Fighter, type World } from '../../shared/sim.ts';
 import { unpackWorld, type ToClient, type ToServer } from '../../shared/protocol.ts';
 
 export interface Shown { slot: number; f: Fighter; x: number; y: number; crew: number; me: boolean }
+/** Everything in the room besides the fighters, as it should be drawn. */
+export interface Things { shots: Shot[]; fires: Fire[]; items: Item[]; props: Prop[]; booms: Boom[] }
+/** A shot moved a little along its path, for frames between two ticks. */
+export const along = (s: Shot, ticks: number): Shot => s.stuck >= 0 ? s : { ...s, x: s.x + s.vx * ticks / 60, y: s.y + s.vy * ticks / 60 };
 interface Snap { world: World; at: number }
 interface Trace { x: number; y: number; ox: number; oy: number; live: boolean }
 const TICK_MS = 1000 / 60;
@@ -26,6 +31,8 @@ export class NetGame {
   /** Someone we grabbed in a dive: predicted together with us. */
   private mine = -1;
   private lag = 60;
+  /** The past moment the others are drawn at. */
+  private then?: { world: World; ahead: number };
   private lastFrame = 0;
   private playhead = 0;
   constructor(private send: (m: ToServer) => void) {}
@@ -88,6 +95,15 @@ export class NetGame {
     return this.playhead = Math.min(this.playhead, this.snaps.at(-1)!.world.tick);
   }
 
+  /** Our own shots are predicted; everything else belongs to the past we draw the others in. Call after frame(). */
+  things(alpha: number): Things {
+    const w = this.world!, { world: p, ahead } = this.then!, mine = (o: { owner: number }) => o.owner === this.me;
+    return {
+      shots: [...w.shots.filter(mine).map(s => along(s, alpha - 1)), ...p.shots.filter(s => !mine(s)).map(s => along(s, ahead))],
+      booms: [...w.booms.filter(mine), ...p.booms.filter(b => !mine(b))], fires: p.fires, items: p.items, props: p.props,
+    };
+  }
+
   frame(now: number, alpha: number): Shown[] {
     const w = this.world, newest = this.snaps.at(-1); if (!w || !newest) return [];
     const dt = Math.min(0.1, (now - this.lastFrame) / 1000); this.lastFrame = now;
@@ -95,6 +111,7 @@ export class NetGame {
     let k = this.snaps.length - 1; while (k > 0 && this.snaps[k].world.tick > past) k--;
     const a = this.snaps[k].world, b = this.snaps[Math.min(k + 1, this.snaps.length - 1)].world;
     const t = b.tick > a.tick ? Math.max(0, Math.min(1, (past - a.tick) / (b.tick - a.tick))) : 0;
+    this.then = { world: a, ahead: Math.max(0, Math.min(2, past - a.tick)) };
     const out: Shown[] = [];
     newest.world.fighters.forEach((n, slot) => {
       if (!n.active) { this.traces.delete(slot); return; }

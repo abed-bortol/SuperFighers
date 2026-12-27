@@ -1,12 +1,15 @@
 import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
-import { GLASS, ROOM, cargo } from '../../shared/map.ts';
+import { GLASS, PROPS, ROOM, SPOTS, cargo } from '../../shared/map.ts';
 import { STRIKES } from '../../shared/melee.ts';
+import { CANS, GUNS, HORN, STEAM, TOSS, itemName } from '../../shared/weapons.ts';
+import { muzzleY } from '../../shared/arms.ts';
+import { FLYING, GEAR, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, TUCK, isFalling, newWorld, step, type Fighter, type Tuning, type World } from '../../shared/sim.ts';
 import { ANIM, CREW, DIVE_TILTS, FOOT, drawFrame } from './fighters.ts';
 import * as art from './scene.ts';
 import { frameAll, settle } from './camera.ts';
-import { NetGame, SlowLine, type Shown } from './net.ts';
+import { NetGame, SlowLine, along, type Shown, type Things } from './net.ts';
 import { MAX_PLAYERS, VERSION, type ToServer } from '../../shared/protocol.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -61,12 +64,13 @@ pickCrew(crew);
 // ---------- input ----------
 const KEYS: Record<string, number> = {
   KeyA: Btn.left, ArrowLeft: Btn.left, KeyD: Btn.right, ArrowRight: Btn.right, KeyW: Btn.up, ArrowUp: Btn.up, Space: Btn.up,
-  KeyS: Btn.down, ArrowDown: Btn.down, KeyF: Btn.attack, KeyG: Btn.block,
+  KeyS: Btn.down, ArrowDown: Btn.down, KeyF: Btn.attack, KeyG: Btn.block, KeyH: Btn.shoot, KeyJ: Btn.toss,
 };
-// Second player: 4 8 6 5 to move, 7 attack, 9 block, on the number pad or the top row
+// Second player: 4 8 6 5 to move, 7 attack, 9 block, 1 shoot, 3 throw, on the number pad or the top row
 const KEYS2: Record<string, number> = {
   Numpad4: Btn.left, Digit4: Btn.left, Numpad6: Btn.right, Digit6: Btn.right, Numpad8: Btn.up, Digit8: Btn.up, Numpad5: Btn.down, Digit5: Btn.down,
   Numpad7: Btn.attack, Digit7: Btn.attack, Numpad9: Btn.block, Digit9: Btn.block,
+  Numpad1: Btn.shoot, Digit1: Btn.shoot, Numpad3: Btn.toss, Digit3: Btn.toss,
 };
 const down = new Set<string>();
 const tapped = [0, 0]; let two = false; // `two`: someone is playing the second fighter
@@ -101,7 +105,14 @@ view.addChild(backSea, cable, roomArt, box, panes);
 const glowTex = tex(art.glow());
 for (const [x, y] of art.LAMPS) { const s = new Sprite(glowTex); s.anchor.set(.5); s.position.set(x, y + 14); s.blendMode = 'add'; view.addChild(s); }
 const crowd = new Container({ sortableChildren: true }); crowd.addChild(...heroes);
-view.addChild(fx, crowd, frontSea, rain);
+const gearTex = GEAR.map(a => a && tex(a.cv)), flyTex = FLYING.map(a => tex(a.cv)), crateTex = tex(crate()), drumTex = tex(drum());
+const props = PROPS.map(p => new Sprite(p.drum ? drumTex : crateTex)), things = new Container(), guns = heroes.map(() => new Sprite());
+/** Sprites handed out anew each frame, for things that come and go. */
+const pool: Sprite[] = []; let used = 0;
+const place = (t: Texture, x: number, y: number, ax: number, ay: number, turn = 0) => { const s = pool[used++] ??= things.addChild(new Sprite()); s.visible = true; s.texture = t; s.anchor.set(ax, ay); s.position.set(x, y); s.rotation = turn; s.scale.set(1); return s; };
+guns.forEach(g => { g.visible = false; }); crowd.addChild(...guns);
+const flames = new Graphics();
+view.addChild(...props, things, crowd, flames, fx, frontSea, rain);
 
 const frames = CREW.map(c => Object.fromEntries(Object.entries(ANIM).map(([k, ps]) => [k, ps.map(p => tex(drawFrame(c, p)))])));
 interface Bit { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number; g: number }
@@ -119,6 +130,7 @@ function look(f: Fighter): [string, number] {
     const s = STRIKES[f.strike], name = 'strike' + f.strike;
     return [name, Math.min(ANIM[name].length - 1, t < s.start && f.strike < 5 ? 0 : t <= s.active + .04 ? 1 : 2)];
   }
+  if (f.mode === 'aim') return ['aim', f.crouch ? 5 : f.aim + 2];
   if (f.mode === 'carried') return ['carried', Math.floor(t * 15) % 8];
   if (f.mode === 'down' && t < TUMBLE) return ['carried', (2 + Math.floor(t / TUMBLE * 8)) % 8];
   if (f.mode === 'tuck') return ['roll', (1 + Math.floor(t / TUCK.time * 4)) % 4];
@@ -139,9 +151,11 @@ function look(f: Fighter): [string, number] {
 let prev = world.fighters.map(o => ({ x: o.x, y: o.y }));
 const cam = { x: 130, y: 240, wide: 400 };
 let shake = 0, acc = 0, last = performance.now(), storm = 4, flashA = 0, broken = [...world.broken];
-interface Memory { mode: string; health: number; grounded: boolean; vy: number; splashes: number; guarded: number; x: number; hurt: number }
+interface Memory { mode: string; health: number; grounded: boolean; vy: number; splashes: number; guarded: number; shotN: number; x: number; hurt: number }
 const memory = new Map<number, Memory>();
 const tags = heroes.map(() => { const t = new Text({ text: '', style: { fontFamily: 'Rubik, sans-serif', fontSize: 13, fontWeight: '600', fill: '#e6f6ef', stroke: { color: '#0a1519', width: 4 } } }); t.anchor.set(.5, 1); t.visible = false; app.stage.addChild(t); return t; });
+
+const labels = [0, 1].map(() => { const t = new Text({ text: '', style: { fontFamily: 'Rubik, sans-serif', fontSize: 14, fontWeight: '600', fill: '#ffcf98', stroke: { color: '#0a1519', width: 4 } } }); t.anchor.set(.5, 0); t.visible = false; app.stage.addChild(t); return t; });
 
 function tick() {
   if (link) { link.game.tick(readInput(0)); if (link.game.world) world = link.game.world; }
@@ -159,20 +173,71 @@ function everyone(now: number, alpha: number): Shown[] {
   });
 }
 
+/** Flash, smoke and spent parts when a gun fires. */
+function muzzle(f: Fighter, x: number, y: number) {
+  const a = f.aim * Math.PI / 4, ux = Math.cos(a) * f.face, uy = -Math.sin(a), my = y + muzzleY(f) - f.y, far = f.gun === HORN ? 20 : 17;
+  const puff = (n: number, spread: number, speed: number, colors: string[], life: number, size: number) => { for (let i = 0; i < n; i++) { const t = (Math.random() - .5) * spread, c = Math.cos(t), s = Math.sin(t), v = speed * (.4 + Math.random() * .6); bits.push({ x: x + ux * far, y: my + uy * far, vx: (ux * c - uy * s) * v, vy: (ux * s + uy * c) * v, life: life * (.5 + Math.random() * .5), color: colors[i % colors.length], size: size + i % 2, g: 0 }); } };
+  if (f.gun === HORN) { puff(34, .85, 430, ['#fff', '#ffe27a', '#d8cdb4'], .2, 2); shake = Math.max(shake, .14); }
+  else if (f.gun === STEAM) puff(7, .5, 260, ['#ffffff', '#cfe9ea', '#9fc6c8'], .2, 2);
+  else puff(6, .7, 150, ['#fff', '#ffe27a', '#ff9d3b'], .12, 2);
+}
+
+/** Bombs, flames, pickups, crates and drums. */
+const seenBooms = new Set<number>(), rings: { x: number; y: number; r: number; t: number }[] = [];
+let hadCrate: boolean[] = [];
+function drawThings(t: Things, dt: number, now: number, near: Shown[]) {
+  used = 0;
+  for (const b of t.booms) if (!seenBooms.has(b.id)) {
+    seenBooms.add(b.id); shake = .38; rings.push({ x: b.x, y: b.y, r: b.r, t: 0 });
+    for (let i = 0; i < 46; i++) { const a = Math.random() * 7, v = b.r * (1 + Math.random() * 3.4); bits.push({ x: b.x, y: b.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, life: .25 + Math.random() * .55, color: ['#fff', '#ffe27a', '#ff9d3b', '#d9483b', '#3a4a50'][i % 5], size: 2 + i % 3, g: 160 }); }
+  }
+  for (const id of seenBooms) if (!t.booms.some(b => b.id === id)) seenBooms.delete(id);
+  props.forEach((s, i) => {
+    const p = t.props[i], d = PROPS[i], lit = p.fuse > 0; s.visible = p.hp > 0 || lit; s.position.set(d.x + (lit ? Math.round(Math.sin(now / 18)) : 0), p.y); s.tint = lit && Math.floor(now / 60) % 2 ? '#ffd48a' : '#ffffff';
+    if (hadCrate[i] && !s.visible && !d.drum) spray(22, d.x + 9, p.y + 9, ['#c08b4c', '#96683a', '#e8c088'], 210, 600, 16);
+    hadCrate[i] = s.visible;
+  });
+  for (const q of t.items) { const a = GEAR[q.kind]!; place(gearTex[q.kind]!, q.x, q.y - 5 + (still ? 0 : Math.sin(now / 260 + q.x) * 1.5), .5, .5); if (Math.floor(now / 90 + q.x) % 14 === 0) fx.rect(q.x + a.cv.width / 2 - 2, q.y - 12, 2, 2).fill('#fff'); }
+  for (const s of t.shots) {
+    const spin = s.stuck >= 0 ? 0 : s.kind >= 4 ? now / 70 * Math.sign(s.vx || 1) * Math.min(1, Math.abs(s.vx) / 60) : Math.atan2(s.vy, s.vx), a = FLYING[s.kind]; place(flyTex[s.kind], s.x, s.y, a.ax, a.ay, spin);
+    if (s.kind === 0 && Math.random() < dt * 50) bits.push({ x: s.x, y: s.y, vx: 0, vy: -14, life: .3, color: ['#ff9d3b', '#ffe27a'][Math.floor(Math.random() * 2)], size: 2, g: 0 });
+    const blinks = s.kind === 4 || (s.kind === 5 && s.stuck >= 0); if (blinks && Math.floor(s.t / (s.t < 30 ? 3 : 8)) % 2) fx.rect(Math.round(s.x) - 1, Math.round(s.y) - 6, 3, 3).fill('#ffe27a');
+  }
+  for (let i = used; i < pool.length; i++) pool[i].visible = false;
+  flames.clear();
+  for (const q of t.fires) for (let i = -1; i < 2; i++) { const h = (still ? 7 : 6 + Math.sin(now / 70 + q.x + i * 2) * 4) * Math.min(1, q.t / 40) * (i ? .7 : 1.2), x = Math.round(q.x + i * 4); flames.rect(x - 2, q.y - h, 5, h).fill('#ff5a2f').rect(x - 1, q.y - h * .65, 3, h * .65).fill('#ff9d3b').rect(x, q.y - h * .3, 1, h * .3).fill('#ffe27a'); }
+  for (const r of rings) { r.t += dt; const k = r.t / .28; if (k < 1) flames.circle(r.x, r.y, r.r * (.35 + .65 * k)).fill({ color: k < .3 ? '#fff4c8' : '#ff9d3b', alpha: .55 * (1 - k) }).circle(r.x, r.y, r.r * (.35 + .65 * k)).stroke({ width: 3, color: '#fff4c8', alpha: 1 - k }); }
+  while (rings.length && rings[0].t > .3) rings.shift();
+  // Say what is on the floor when a fighter stands on it
+  labels.forEach(l => { l.visible = false; });
+  near.forEach((s, i) => { const q = t.items.find(q => Math.abs(q.x - s.x) < 11 && Math.abs(q.y - s.y) < 8); if (!q || !labels[i]) return; const l = labels[i]; l.visible = true; l.text = `${s.me ? 'S' : '5'}: ${itemName(q.kind)}`; l.position.set(Math.round(view.x + q.x * view.scale.x), Math.round(view.y + (q.y + 5) * view.scale.x)); });
+}
+/** The weapon in a fighter's hands. */
+function drawGun(s: Shown) {
+  const g = guns[s.slot], f = s.f, swing = f.mode === 'attack' && f.tool && f.strike < 2, busy = f.mode === 'aim' || f.mode === 'move', kind = swing ? 10 : f.mode === 'toss' ? f.can + 6 : busy ? f.gun : 0;
+  if (!kind || !gearTex[kind]) { g.visible = false; return; }
+  const a = GEAR[kind]!, aim = f.mode === 'aim', out = f.shotN && f.coolT > (GUNS[f.gun]?.cool ?? 0) - 6 && !aim && busy; // just fired: still raised
+  const spots: [number, number][] = [[6, -7], [9, -10], [10, -16], [8, -22], [4, -27]], [hx, hy] = swing ? [f.modeT < .05 ? 2 : 14, -17] : f.mode === 'toss' ? [-8, -20] : aim || out ? (f.crouch ? [9, -8] : spots[f.aim + 2]) : f.crouch ? [7, -6] : [5, -10];
+  g.visible = true; g.texture = gearTex[kind]!; g.anchor.set(a.ax, a.ay); g.scale.x = f.face; g.alpha = heroes[s.slot].alpha; g.zIndex = heroes[s.slot].zIndex + .5;
+  g.position.set(heroes[s.slot].x + hx * f.face, heroes[s.slot].y + hy); g.rotation = f.face * (swing ? (f.modeT < .05 ? -2 : 2.9) : aim || out ? -f.aim * Math.PI / 4 : kind <= 6 ? .5 : 0);
+}
+
 /** Dust, splashes and hit flashes, found by comparing each fighter with the frame before. */
 function effects(shown: Shown[], dt: number) {
   for (const slot of memory.keys()) if (!shown.some(s => s.slot === slot)) memory.delete(slot);
   for (const { slot, f, x, y } of shown) {
-    const m = memory.get(slot) ?? { mode: f.mode, health: f.health, grounded: f.grounded, vy: 0, splashes: f.splashes, guarded: f.guarded, x, hurt: 0 };
+    const m = memory.get(slot) ?? { mode: f.mode, health: f.health, grounded: f.grounded, vy: 0, splashes: f.splashes, guarded: f.guarded, shotN: f.shotN, x, hurt: 0 };
     if (f.splashes > m.splashes) spray(34, m.x, ROOM.sea, ['#8fd6cf', '#e9fbf5', '#2a8188'], 260, 520, 16);
-    if (f.health < m.health) { const big = m.health - f.health >= 8; m.hurt = big ? .4 : .22; spray(big ? 16 : 9, x + f.face * 5, y - 15, ['#fff', '#ffd48a', '#ff6b57'], big ? 230 : 150, 400); if (big) shake = .16; }
+    if (f.health < m.health) { const big = m.health - f.health >= 8; m.hurt = big ? .4 : .22; spray(big ? 16 : m.health - f.health < 3 ? 3 : 9, x + f.face * 5, y - 15, ['#fff', '#ffd48a', '#ff6b57'], big ? 230 : 150, 400); if (big) shake = .16; }
     if (f.guarded > m.guarded) spray(8, x + f.face * 9, y - 17, ['#8ce0d2', '#fff'], 170, 200, 3);
+    if (f.shotN > m.shotN && f.mode !== 'attack') muzzle(f, x, y);
+    if (f.burn && Math.random() < dt * 26) bits.push({ x: x + (Math.random() - .5) * 9, y: y - Math.random() * 20, vx: 0, vy: -40, life: .3 + Math.random() * .3, color: ['#ffe27a', '#ff9d3b', '#ff5a2f'][Math.floor(Math.random() * 3)], size: 2, g: -60 });
     if (!m.grounded && f.grounded && m.vy > 200) spray(8, x, y, ['#d8cdb4', '#8d9a94'], 90, 120, 12);
     if (m.mode !== f.mode && f.mode === 'roll') spray(6, x, y, ['#d8cdb4'], 80, 80);
     if (m.mode !== f.mode && f.mode === 'carried') spray(10, x, y - 10, ['#fff', '#ffd48a'], 170, 300);
     if (f.sprint && f.grounded && f.mode === 'move' && Math.random() < dt * 9) spray(2, x - f.face * 5, y, ['#d8cdb4', '#8d9a94'], 50, 60, 3);
     if (f.mode === 'slide' && Math.random() < dt * 20) spray(1, x, y, ['#d8cdb4'], 60, 60);
-    memory.set(slot, { mode: f.mode, health: f.health, grounded: f.grounded, vy: f.vy, splashes: f.splashes, guarded: f.guarded, x, hurt: Math.max(0, m.hurt - dt) });
+    memory.set(slot, { mode: f.mode, health: f.health, grounded: f.grounded, vy: f.vy, splashes: f.splashes, guarded: f.guarded, shotN: f.shotN, x, hurt: Math.max(0, m.hurt - dt) });
   }
   GLASS.forEach((g, i) => { if (world.broken[i] && !broken[i]) for (let k = 0; k < 5; k++) spray(6, g.x + g.w * k / 5 + 2, g.y + g.h * k / 5, ['#bdf4ef', '#fff', '#5fc4c2'], 190, 560, 6); });
   broken = [...world.broken];
@@ -182,12 +247,13 @@ function render(now: number, alpha: number, dt: number) {
   const W = app.screen.width, H = app.screen.height;
   const shown = everyone(now, alpha), self = shown.find(s => s.me);
   effects(shown, dt);
-  heroes.forEach(h => { h.visible = false; }); tags.forEach(t => { t.visible = false; });
+  heroes.forEach(h => { h.visible = false; }); guns.forEach(g => { g.visible = false; }); tags.forEach(t => { t.visible = false; });
   for (const s of shown) {
     const h = heroes[s.slot], [anim, n] = look(s.f), hurt = memory.get(s.slot)!.hurt;
     h.visible = true; h.texture = frames[s.crew][anim][n]; h.position.set(Math.round(s.x * 4) / 4, Math.round(s.y * 4) / 4 + 1);
     h.scale.x = s.f.mode === 'climb' ? 1 : s.f.face; h.tint = hurt && Math.floor(hurt * 16) % 2 === 0 ? '#ff6b57' : '#ffffff'; h.zIndex = s.me ? 1 : 0;
     h.alpha = s.f.safeT && s.f.mode === 'move' && s.f.safeT % 8 < 4 ? .45 : 1; // cannot be hit yet
+    drawGun(s);
   }
 
   // Camera: close when everyone is together, wide enough for all of them when they spread out
@@ -211,8 +277,12 @@ function render(now: number, alpha: number, dt: number) {
   panes.clear();
   GLASS.forEach((g, n) => { if (world.broken[n]) return; panes.rect(g.x, g.y, g.w, g.h).fill({ color: '#7fe3e0', alpha: .55 }).rect(g.x, g.y, g.w > g.h ? g.w : 1, g.w > g.h ? 1 : g.h).fill('#e9fffb'); if (g.w > g.h) panes.rect(g.x + g.w - 1, g.y - 1, 2, g.h + 2).fill('#e9e6da'); });
   fx.clear(); for (const b of bits) fx.rect(Math.round(b.x), Math.round(b.y), b.size, b.size).fill(b.color);
+  const alphaNow = alpha - 1, seen: Things | undefined = link ? (shown.length ? link.game.things(alpha) : undefined) : { ...world, shots: world.shots.map(s => along(s, alphaNow)), items: world.items.filter((q, i) => i >= SPOTS.length || !q.t) };
+  if (seen) drawThings(seen, dt, now, link ? shown.filter(s => s.me) : two ? shown : shown.slice(0, 1));
+  // How hard a throw will be, while winding up
+  for (const s of shown) if (s.f.mode === 'toss' && (s.me || !link)) fx.rect(Math.round(s.x) - 9, Math.round(s.y) + 4, 18 * Math.min(1, s.f.modeT / TOSS.charge), 2).fill('#ffe27a');
   for (const s of shown) {
-    const up = ['move', 'climb', 'attack', 'block', 'grab', 'hold', 'held', 'hurt'].includes(s.f.mode) ? 36 : 24, mx = Math.round(s.x) - 9, my = Math.round(s.y) - up;
+    const up = ['move', 'climb', 'aim', 'toss', 'pinned', 'attack', 'block', 'grab', 'hold', 'held', 'hurt'].includes(s.f.mode) ? 36 : 24, mx = Math.round(s.x) - 9, my = Math.round(s.y) - up;
     if (!s.me) {
       fx.rect(mx - 1, my - 1, 20, 4).fill('#0a1519').rect(mx, my, 18 * s.f.health / 100, 2).fill(s.f.health > 35 ? '#5fd38a' : '#ff6b57');
       if (two && !link) fx.rect(mx - 1, my + 2, 20, 3).fill('#0a1519').rect(mx, my + 3, 18 * s.f.energy / 100, 1).fill('#ffa24a');
@@ -229,6 +299,8 @@ function render(now: number, alpha: number, dt: number) {
   if (f) {
     $('health').style.width = f.health + '%'; $('health').style.background = f.health > 35 ? '#5fd38a' : '#ff6b57';
     $('energy').style.width = f.energy + '%';
+    $('gun').textContent = f.gun ? `${GUNS[f.gun]!.name}: ${f.ammo}` : 'No gun';
+    $('can').textContent = [f.cans ? `${CANS[f.can]!.name}: ${f.cans}` : '', f.tool ? `Pipe wrench: ${f.tool}` : ''].filter(Boolean).join(', ');
   }
   $('who').textContent = CREW[crew].name;
 }
@@ -247,7 +319,7 @@ const note = (text: string) => { $('net').textContent = text; };
 function showMode() {
   document.body.classList.toggle('online', !!link);
   $('go-online').setAttribute('aria-pressed', String(!!link)); $('go-local').setAttribute('aria-pressed', String(!link));
-  $('hint').textContent = link ? 'Click here. Move: W A S D or the arrows. F attack, G block' : 'Click here. Player 1: W A S D, F attack, G block. Player 2: 8 4 5 6, 7 attack, 9 block';
+  $('hint').textContent = link ? 'Click here. Move: W A S D or the arrows. F attack, G block, H shoot, J throw' : 'Click here. Player 1: W A S D, F G fight, H shoot, J throw. Player 2: 8 4 5 6, 7 9 fight, 1 shoot, 3 throw';
   $('hint').hidden = false;
 }
 function goLocal() { link?.close(); link = undefined; world = newWorld(); prev = world.fighters.map(o => ({ x: o.x, y: o.y })); memory.clear(); broken = [...world.broken]; two = false; showMode(); }

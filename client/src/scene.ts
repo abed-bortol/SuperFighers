@@ -40,11 +40,6 @@ function deck(g: CanvasRenderingContext2D, b: Box) {
   R(g, b.x, b.y, b.w, b.h, '#8f4a24'); R(g, b.x, b.y, b.w, 4, '#f08a3c'); R(g, b.x, b.y, b.w, 1, '#ffc27a'); R(g, b.x, b.y + b.h - 3, b.w, 3, '#4d2618');
   for (let x = b.x + 6; x < b.x + b.w; x += 18) { R(g, x, b.y + 6, 2, 2, '#ffc27a'); R(g, x + 9, b.y + 4, 1, b.h - 7, '#6e3519'); }
 }
-function crate(g: CanvasRenderingContext2D, b: Box) {
-  R(g, b.x, b.y, b.w, b.h, '#5f4326'); R(g, b.x + 1, b.y + 1, b.w - 2, b.h - 2, '#c08b4c'); R(g, b.x + 3, b.y + 3, b.w - 6, b.h - 6, '#96683a');
-  for (let i = 3; i < b.w - 3; i++) { R(g, b.x + i, b.y + i, 2, 1, '#dcab6b'); }
-  R(g, b.x + 1, b.y + 1, b.w - 2, 1, '#e8c088');
-}
 const lamp = (g: CanvasRenderingContext2D, x: number, y: number) => { R(g, x, y, 1, 8, '#0a1519'); R(g, x - 4, y + 8, 9, 3, '#d8dcd4'); R(g, x - 3, y + 11, 7, 2, '#fff0b8'); };
 export const LAMPS = [[80, 184], [150, 184], [535, 210], [645, 210], [480, 124]];
 
@@ -68,13 +63,11 @@ export const room = () => canvas(ROOM.w, ROOM.h, g => {
   R(g, 506, 208, 170, 82, '#123a40'); for (let y = 214; y < 290; y += 10) R(g, 506, y, 170, 1, '#0d2c32');
   for (const x of [530, 586]) { R(g, x, 224, 34, 26, '#0a1519'); R(g, x + 2, 226, 30, 22, '#2b7f86'); R(g, x + 16, 226, 2, 22, '#0a1519'); R(g, x + 4, 228, 6, 2, '#7fd0cf'); }
   R(g, 634, 246, 34, 44, '#0a1519'); R(g, 636, 248, 30, 40, '#3e6f55'); R(g, 640, 254, 22, 8, '#8fe0a0'); R(g, 640, 266, 4, 4, '#ff6b57'); R(g, 648, 266, 4, 4, '#ffc62e'); R(g, 656, 266, 4, 4, '#8fe0a0');
-  // fuel drums, decoration only
-  for (const x of [694, 706]) { R(g, x, 270, 11, 20, '#0a1519'); R(g, x + 1, 271, 9, 18, '#d9483b'); R(g, x + 1, 277, 9, 3, '#f4ead0'); R(g, x + 1, 271, 2, 18, '#ff7c66'); }
 
   for (const b of LADDERS) { R(g, b.x, b.y - 8, 2, b.h + 8, '#ffc62e'); R(g, b.x + b.w - 2, b.y - 8, 2, b.h + 8, '#d08a14'); for (let y = b.y + 2; y < b.y + b.h; y += 6) { R(g, b.x + 2, y, b.w - 4, 2, '#ffc62e'); R(g, b.x + 2, y + 2, b.w - 4, 1, '#7a4f0a'); } }
   for (const b of PLATFORMS) { R(g, b.x, b.y, b.w, b.h, '#6f7f7d'); R(g, b.x, b.y, b.w, 2, '#e9e6da'); for (let x = b.x + 4; x < b.x + b.w; x += 6) R(g, x, b.y + 3, 3, 1, '#0a1519'); }
   for (const b of SOLIDS) {
-    if (b.w > 200) deck(g, b); else if (b.w === 18) crate(g, b);
+    if (b.w > 200) deck(g, b);
     else if (b.w === 46) { R(g, b.x, b.y, b.w, b.h, '#143c44'); R(g, b.x, b.y + 1, b.w, 9, '#2fa79b'); R(g, b.x, b.y + 2, b.w, 2, '#8ce0d2'); for (const x of [0, 20, 40]) R(g, b.x + x, b.y, 6, b.h, '#1c746e'); R(g, b.x + 10, 216, 5, 46, '#1c746e'); R(g, b.x + 11, 216, 1, 46, '#8ce0d2'); R(g, 206, 211, 45, 6, '#1c746e'); R(g, 206, 212, 44, 1, '#8ce0d2'); R(g, 206, 209, 4, 10, '#143c44'); }
     else { R(g, b.x, b.y, b.w, b.h, '#8d9a94'); if (b.w > b.h) { R(g, b.x, b.y, b.w, 3, '#e9e6da'); R(g, b.x, b.y + b.h - 2, b.w, 2, '#4c5a5a'); } else { R(g, b.x, b.y, 2, b.h, '#cfd3c8'); for (let y = b.y + 10; y < b.y + b.h; y += 12) R(g, b.x, y, b.w, 1, '#4c5a5a'); } }
   }

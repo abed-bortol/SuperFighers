@@ -85,4 +85,17 @@ describe('online', () => {
     expect([...seen]).toEqual(expect.arrayContaining(['hurt', 'held', 'down'])); expect(b.net.world!.fighters[1].health).toBe(87);
     expect(a.net.world!.fighters[1].health).toBe(87);
   }, 9000);
+  it('shooting, throwing and explosions work online with delay', async () => {
+    const g = await serve(), a = await join(g.port, 80, 0.01), b = await join(g.port, 80, 0.01); await wait(300);
+    Object.assign(g.world.fighters[1], { x: 150 }); Object.assign(g.world.fighters[0], { can: 1, cans: 3 });
+    let instant = false, seenShot = false, boomA = 0, boomB = 0, doubled = 0;
+    await play(4700, (n, now) => {
+      a.net.tick(n > 40 && n < 44 ? Btn.shoot : n > 90 && n < 110 ? Btn.toss : 0); b.net.tick(0);
+      a.net.frame(now, 1); b.net.frame(now, 1); if (n < 5) return;
+      const A = a.net.things(1), B = b.net.things(1); if (n === 45) instant = A.shots.length === 1;
+      if (B.shots.some(s => s.owner === 0)) seenShot = true; boomA ||= +A.booms.length; boomB ||= +B.booms.length; if (new Set(A.shots.map(s => s.id)).size !== A.shots.length) doubled++;
+    });
+    expect({ instant, seenShot, boomA, boomB, doubled }).toEqual({ instant: true, seenShot: true, boomA: 1, boomB: 1, doubled: 0 });
+    expect(g.world.fighters[1].health).toBeLessThan(85); expect(b.net.world!.fighters[1].health).toBe(g.world.fighters[1].health); expect(g.world.fighters[0].cans).toBe(2);
+  }, 9000);
 });

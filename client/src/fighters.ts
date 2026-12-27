@@ -75,6 +75,13 @@ export const ANIM: Record<string, Pose[]> = {
   hold: [pose({ chest: [1, -17], head: [1, -18], hands: [[9, -18], [8, -13]], feet: [[5, 0], [-5, 0]], knees: [[4, -5], [-3, -4]] })],
   held: [pose({ chest: [-2, -17], head: [-3, -18], hands: [[7, -20], [-6, -20]], feet: [[4, -2], [-2, 0]], knees: [[4, -6], [-1, -4]], blink: true })],
   hurt: [pose({ chest: [-3, -16], head: [-6, -16], hands: [[5, -11], [-10, -17]], feet: [[4, 0], [-4, 0]], knees: [[4, -5], [-2, -4]], blink: true })],
+  // One pose per aim: straight down, down ahead, ahead, up ahead, straight up; then ahead from a crouch
+  aim: ([[[6, -7], [3, -9]], [[9, -10], [6, -12]], [[10, -16], [7, -14]], [[8, -22], [5, -19]], [[4, -27], [2, -23]]] as [V, V][]).map((hands, i) =>
+    pose({ hands, feet: [[5, 0], [-5, 0]], knees: [[5, -5], [-3, -4]], head: [i > 2 ? 0 : 1, i < 2 ? -17 : -18] }))
+    .concat(pose({ hip: [-2, -5], chest: [0, -10], head: [1, -9], hands: [[9, -8], [6, -7]], feet: [[4, 0], [-4, 0]], knees: [[4, -5], [0, -3]] })),
+  toss: [pose({ chest: [-1, -17], head: [0, -18], hands: [[-8, -20], [6, -16]], feet: [[6, 0], [-5, 0]], knees: [[5, -5], [-3, -4]] })],
+  skewer: [pose({ chest: [2, -16], head: [3, -16], hands: [[8, -15], [7, -11]], feet: [[6, -3], [3, -1]], knees: [[5, -7], [3, -5]], blink: true })],
+  pinned: [pose({ hands: [[7, -21], [-7, -21]], feet: [[3, 0], [-3, -1]], blink: true })],
   roll: [0, 1, 2, 3].map(s => ({ ...tuck, spin: s as 0 | 1 | 2 | 3 })),
   // One frame per body angle, from nose up to nose down
   dive: DIVE_TILTS.map(tilt => pose({ hands: [[3, -30], [-1, -29]], feet: [[1, 0], [-2, -1]], spin: 1, pivot: -13, tilt })),

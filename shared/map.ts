@@ -12,9 +12,6 @@ export const STARTS = [SPAWN, PARTNER, { x: 480, y: 290 }, { x: 560, y: 290 }, {
 export const SOLIDS: Box[] = [
   { x: 40, y: 290, w: 270, h: 14 }, // left deck
   { x: 450, y: 290, w: 270, h: 14 }, // right deck
-  { x: 44, y: 162, w: 18, h: 18 }, // crates on the tower roof
-  { x: 62, y: 162, w: 18, h: 18 },
-  { x: 53, y: 144, w: 18, h: 18 },
   { x: 236, y: 262, w: 46, h: 12 }, // low pipe: crouch or roll under it
   { x: 500, y: 200, w: 50, h: 10 }, // cabin roof and walls
   { x: 630, y: 200, w: 50, h: 10 },
@@ -47,3 +44,17 @@ export function cargo(tick: number): Box {
   const a = tick / 60 * 1.1;
   return { x: 350 + Math.sin(a) * 42, y: 264 - Math.abs(Math.sin(a)) * 5, w: 60, h: 24 };
 }
+
+/** Things that break. Crates are solid; fighters walk past drums, which explode. Loot is an item kind. */
+export const PROPS: (Box & { drum?: boolean; loot?: number })[] = [
+  { x: 44, y: 162, w: 18, h: 18, loot: 7 }, { x: 62, y: 162, w: 18, h: 18 }, { x: 53, y: 144, w: 18, h: 18, loot: 9 }, // on the tower roof
+  { x: 538, y: 102, w: 18, h: 18, loot: 8 }, // under the crane
+  { x: 694, y: 270, w: 11, h: 20, drum: true }, { x: 706, y: 270, w: 11, h: 20, drum: true }, { x: 290, y: 270, w: 11, h: 20, drum: true },
+];
+
+/** Where weapons appear, and what appears there in turn. Kinds are listed in weapons.ts. */
+export const SPOTS: { x: number; y: number; kinds: number[] }[] = [
+  { x: 172, y: 290, kinds: [2, 5, 3] }, { x: 85, y: 235, kinds: [6, 4] }, { x: 140, y: 180, kinds: [4, 3, 2] },
+  { x: 225, y: 290, kinds: [7, 8, 9] }, { x: 470, y: 243, kinds: [9, 7] }, { x: 455, y: 120, kinds: [6, 5] },
+  { x: 530, y: 290, kinds: [3, 2] }, { x: 600, y: 290, kinds: [5, 6, 4] }, { x: 655, y: 290, kinds: [10] }, { x: 590, y: 200, kinds: [8, 9] },
+];

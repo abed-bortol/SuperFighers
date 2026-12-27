@@ -2,7 +2,8 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { GLASS, STARTS } from '../shared/map.ts';
+import { freshRoom } from '../shared/arms.ts';
+import { STARTS } from '../shared/map.ts';
 import { DEFAULT_TUNING, leave, newFighter, step, type World } from '../shared/sim.ts';
 import { MAX_PLAYERS, SNAPSHOT_EVERY, VERSION, packWorld, type ToClient } from '../shared/protocol.ts';
 
@@ -13,7 +14,7 @@ const WAIT_FOR = 2; // inputs kept in hand to hide small delivery gaps
 
 export function startGame(port: number, page: string) {
   const players = new Map<number, Player>();
-  const world: World = { tick: 0, broken: GLASS.map(() => false), fighters: STARTS.map(p => ({ ...newFighter(p.x, p.y), active: false })) };
+  const world: World = { tick: 0, ...freshRoom(), fighters: STARTS.map(p => ({ ...newFighter(p.x, p.y), active: false })) };
 
   const http = createServer(async (req, res) => {
     const path = (req.url ?? '/').split('?')[0];
@@ -40,7 +41,7 @@ export function startGame(port: number, page: string) {
       clearInterval(beat);
       if (!me) return;
       players.delete(me.slot); leave(world, me.slot); who();
-      if (!players.size) world.broken = GLASS.map(() => false); // an empty room is a fresh room
+      if (!players.size) Object.assign(world, freshRoom()); // an empty room is a fresh room
     });
     ws.on('message', raw => {
       let m: any; try { m = JSON.parse(String(raw)); } catch { return; }
@@ -59,7 +60,7 @@ export function startGame(port: number, page: string) {
         for (let i = 0; i < m.b.length; i++) {
           const s = m.s + i, b = m.b[i];
           if (s <= me.got || !Number.isInteger(b) || me.queue.length > 90) continue;
-          me.got = s; me.queue.push({ s, b: b & 63 });
+          me.got = s; me.queue.push({ s, b: b & 255 });
         }
       }
     });
