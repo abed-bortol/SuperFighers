@@ -64,9 +64,9 @@ export class NetGame {
     this.prev = w.fighters.map(f => ({ x: f.x, y: f.y }));
     const inputs = w.fighters.map((_, i) => i === this.me ? b : 0);
     step(w, inputs, DEFAULT_TUNING, only);
-    const held = w.fighters[this.me].carrying;
+    const own = w.fighters[this.me], held = own.holding >= 0 ? own.holding : own.carrying;
     if (held >= 0) this.mine = held;
-    else if (this.mine >= 0 && !['carried', 'down'].includes(w.fighters[this.mine].mode)) this.mine = -1;
+    else if (this.mine >= 0 && !['carried', 'held', 'down'].includes(w.fighters[this.mine].mode)) this.mine = -1;
   }
 
   /** Call 60 times a second. */
@@ -98,7 +98,7 @@ export class NetGame {
     const out: Shown[] = [];
     newest.world.fighters.forEach((n, slot) => {
       if (!n.active) { this.traces.delete(slot); return; }
-      const live = (slot === this.me || slot === this.mine) && !(slot === this.me && w.fighters[slot].mode === 'carried');
+      const live = (slot === this.me || slot === this.mine) && !(slot === this.me && ['carried', 'held'].includes(w.fighters[slot].mode));
       let f: Fighter, x: number, y: number;
       if (live) {
         f = w.fighters[slot]; const p = this.prev[slot], jump = Math.hypot(f.x - p.x, f.y - p.y) > 40;

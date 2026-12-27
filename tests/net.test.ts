@@ -75,4 +75,14 @@ describe('online', () => {
     expect([sawA, sawB]).toEqual([true, true]); expect(gap).toBeLessThan(20); expect(g.world.fighters[1].x).toBeGreaterThan(170);
     expect(Math.abs(a.net.world!.fighters[1].x - g.world.fighters[1].x)).toBeLessThan(2);
   }, 8000);
+  it('punches, grabs and throws work online with delay', async () => {
+    const g = await serve(), a = await join(g.port, 60), b = await join(g.port, 60); await wait(300); g.world.fighters[1].x = 87;
+    const G = Btn.block, F = Btn.attack, seen = new Set<string>();
+    await play(3200, (n, now) => {
+      a.net.tick(n > 20 && n < 23 ? F : n > 90 && n < 95 ? G : n >= 95 && n < 98 ? G | F : n > 125 && n < 128 ? F : n > 60 && n < 66 ? Btn.right : 0); b.net.tick(0);
+      a.net.frame(now, 1); const me = b.net.frame(now, 1).find(s => s.me); if (me) seen.add(me.f.mode);
+    });
+    expect([...seen]).toEqual(expect.arrayContaining(['hurt', 'held', 'down'])); expect(b.net.world!.fighters[1].health).toBe(87);
+    expect(a.net.world!.fighters[1].health).toBe(87);
+  }, 9000);
 });

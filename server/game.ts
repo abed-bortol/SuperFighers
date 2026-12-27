@@ -59,7 +59,7 @@ export function startGame(port: number, page: string) {
         for (let i = 0; i < m.b.length; i++) {
           const s = m.s + i, b = m.b[i];
           if (s <= me.got || !Number.isInteger(b) || me.queue.length > 90) continue;
-          me.got = s; me.queue.push({ s, b: b & 15 });
+          me.got = s; me.queue.push({ s, b: b & 63 });
         }
       }
     });

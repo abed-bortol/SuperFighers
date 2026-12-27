@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { packWorld, unpackWorld } from '../shared/protocol.ts';
+import { Btn, newFighter, newWorld, step, type World } from '../shared/sim.ts';
+
+const { attack: F, block: G, left: L, right: R, up: U, down: D } = Btn;
+const pair = (gap = 16, x = 150) => { const w = newWorld(); w.fighters = [newFighter(x, 290), { ...newFighter(x + gap, 290), face: -1 }]; run(w, 2); return w; };
+const run = (w: World, n: number, a = 0, b = 0) => { for (let i = 0; i < n; i++) step(w, [a, b]); };
+const tap = (w: World, a: number, b = 0, rest = 12) => { run(w, 2, a, b); run(w, rest, a & ~F, b); };
+
+describe('melee', () => {
+  it('punch, punch, kick lands as one combo and knocks down', () => {
+    const w = pair(), [, o] = w.fighters; tap(w, F); expect([o.health, o.mode]).toEqual([95, 'hurt']);
+    tap(w, F); expect(o.health).toBe(89); tap(w, F); expect([o.health, o.mode]).toEqual([79, 'down']);
+  });
+  it('one press hits once, and holding the button does not repeat', () => { const w = pair(), o = w.fighters[1]; run(w, 90, F); expect(o.health).toBe(95); });
+  it('misses when out of reach or facing away', () => {
+    let w = pair(40); tap(w, F); expect(w.fighters[1].health).toBe(100);
+    w = pair(); w.fighters[0].face = -1; tap(w, F); expect(w.fighters[1].health).toBe(100);
+  });
+  it('crouching ducks punches; a sweep trips; jumping clears the sweep', () => {
+    let w = pair(); run(w, 3, 0, D); tap(w, F, D); expect(w.fighters[1].health).toBe(100);
+    w = pair(); run(w, 3, D); tap(w, D | F); expect(w.fighters[1].mode).toBe('down');
+    w = pair(); run(w, 4, D, U); tap(w, D | F, U); expect(w.fighters[1].health).toBe(100);
+  });
+  it('a flying kick knocks down', () => { const w = pair(30), o = w.fighters[1]; run(w, 8, U | R); run(w, 14, 0); run(w, 2, F); run(w, 25); expect([o.health, o.mode]).toEqual([92, 'down']); });
+  it('blocking stops hits from the front only, and uses the sprint bar', () => {
+    let w = pair(), o = w.fighters[1]; run(w, 3, 0, G); tap(w, F, G); expect([o.health, o.mode, o.guarded]).toEqual([100, 'block', 1]); expect(o.energy).toBeCloseTo(87.5, 0);
+    w = pair(); o = w.fighters[1]; o.face = 1; run(w, 3, 0, G); tap(w, F, G); expect(o.health).toBe(95);
+  });
+  it('a block breaks when the bar is empty', () => { const w = pair(), o = w.fighters[1]; o.energy = 5; run(w, 2, 0, G); o.energy = 5; tap(w, F, G); expect([o.mode, o.health]).toEqual(['hurt', 100]); });
+  it('a grab beats a block, and the throw goes the way you choose', () => {
+    for (const [dir, sign] of [[0, 1], [L, -1]] as const) {
+      const w = pair(), [f, o] = w.fighters; run(w, 5, 0, G); run(w, 2, G); run(w, 12, G | F, G); expect([f.mode, o.mode]).toEqual(['hold', 'held']);
+      run(w, 3); run(w, 3, dir); run(w, 2, F | dir); expect([o.mode, o.health]).toEqual(['down', 92]); const x = o.x; run(w, 20); expect(Math.sign(o.x - x)).toBe(sign);
+    }
+  });
+  it('a grab lets go by itself, and when the holder is hit', () => {
+    const w = pair(); w.fighters.push(newFighter(134, 290)); const [f, o] = w.fighters; run(w, 2, G); run(w, 12, G | F); expect(o.mode).toBe('held');
+    step(w, [0, 0, F]); for (let i = 0; i < 8; i++) step(w, [0, 0, 0]); expect(f.mode).toBe('hurt'); expect(f.holding).toBe(-1); expect(o.mode).not.toBe('held');
+    const v = pair(); run(v, 2, G); run(v, 12, G | F); run(v, 90); expect(v.fighters.map(q => q.mode)).toEqual(['move', 'move']);
+  });
+  it('rolling dodges, and nobody can be hit just after getting up', () => {
+    const w = pair(), o = w.fighters[1]; o.mode = 'roll'; o.modeT = 0; o.face = 1; run(w, 6, F); expect(o.health).toBe(100);
+    const v = pair(), q = v.fighters[1]; q.safeT = 30; tap(v, F); expect(q.health).toBe(100);
+  });
+  it('two punches at the same moment both land', () => { const w = pair(); run(w, 8, F, F); expect(w.fighters.map(f => f.health)).toEqual([95, 95]); });
+  it('knocks out at zero health and returns', () => { const w = pair(), o = w.fighters[1]; o.health = 4; tap(w, F); expect(o.mode).toBe('ko'); run(w, 120); expect([o.mode, o.health]).toEqual(['move', 100]); });
+  it('random fighting never leaves anyone stuck, and survives the network format', () => {
+    let s = 9; const rnd = () => (s = (s * 16807) % 2147483647), w = newWorld(); w.fighters = [0, 1, 2, 3].map(i => newFighter(100 + i * 25, 290));
+    const stuck = [0, 0, 0, 0]; let keys = [0, 0, 0, 0], hits = 0, holds = 0, back = w;
+    for (let i = 0; i < 40000; i++) {
+      if (i % 7 === 0) keys = keys.map(() => rnd() & 63); const hp = w.fighters.map(f => f.health); step(w, keys);
+      w.fighters.forEach((f, j) => { if (f.health < hp[j]) hits++; if (f.mode === 'hold') holds++; stuck[j] = ['held', 'carried', 'hold', 'hurt', 'attack', 'grab'].includes(f.mode) ? stuck[j] + 1 : 0; expect(stuck[j]).toBeLessThan(200); expect(Number.isFinite(f.x + f.y + f.health + f.energy)).toBe(true); });
+      if (i % 500 === 0) { back = unpackWorld(JSON.parse(JSON.stringify(packWorld(w)))); w.fighters.forEach((f, j) => { expect(back.fighters[j].mode).toBe(f.mode); expect(back.fighters[j].holding).toBe(f.holding); expect(back.fighters[j].strike).toBe(f.strike); }); }
+    }
+    expect(hits).toBeGreaterThan(50); expect(holds).toBeGreaterThan(20);
+  });
+});

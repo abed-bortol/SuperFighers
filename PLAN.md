@@ -33,7 +33,9 @@ strikes metal, and waves wash loose objects across the deck.
 | Knockdown | Heavy hits and blasts throw fighters; they land, slide and get up |
 
 ### Combat
-- **Melee:** three-hit combo, block, kick, grab and throw; found tools hit harder and break
+- **Melee:** two buttons. Attack: punch, punch, kick; flying kick; sweep. Block: stops hits
+  from the front. Both together: grab, then throw. Punches miss crouchers, sweeps miss
+  jumpers, grabs beat blocks, rolls dodge everything. Found tools come with the weapons
 - **Guns:** eight-direction aiming, limited ammo, recoil and reload per weapon
 - **Throwables:** timed, sticky and fire types
 - **World:** breakable crates, fuel drums, swinging crane loads, fire that spreads
@@ -72,7 +74,8 @@ strikes metal, and waves wash loose objects across the deck.
 | | Player 1 | Player 2 (same keyboard) |
 |---|---|---|
 | Move / jump / crouch | W A S D | Arrow keys |
-| Melee / shoot / throw | F / G / H | K / L / ; |
+| Attack / block | F / G | K / L |
+| Shoot / throw | H / J (to be tested) | ; / ' (to be tested) |
 | Use | E | O |
 
 All keys can be changed; gamepads are supported.
@@ -165,3 +168,5 @@ speeds and jump heights will be tuned by playing step 1.
 - **Step 2, network proof:** works on two computers over Wi-Fi. Up to 8 players share one room.
   The server runs the match; each browser predicts its own fighter and smooths the others.
   Tested with simulated 100 ms delay and 2% loss. Rooms, codes, QR and bots are later steps.
+- **Step 3, melee:** ready to try, on one computer and online. Hits are judged where the
+  server sees the fighters; allowing for long-distance delay comes with step 8.

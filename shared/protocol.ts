@@ -2,7 +2,7 @@
 import { GLASS } from './map.ts';
 import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
-export const VERSION = 2;
+export const VERSION = 3;
 export const MAX_PLAYERS = 8;
 export const SNAPSHOT_EVERY = 1; // ticks, so 60 per second
 
@@ -18,8 +18,9 @@ export type ToClient =
   | { t: 's'; k: number; a: number; g: number; f: number[][] } // tick, last input used, broken glass bits, fighters
   | { t: 'pong'; n: number };
 
-const MODES: Mode[] = ['move', 'roll', 'dive', 'slide', 'climb', 'stagger', 'tumble', 'tuck', 'carried', 'down', 'ko'];
-const NUMS = ['x', 'y', 'vx', 'vy', 'face', 'modeT', 'energy', 'health', 'fallFrom', 'coyote', 'jumpBuf', 'dropT', 'climbLock', 'prevInput', 'sprint', 'tapDir', 'tapT', 'downT', 'splashes', 'carrying'] as const;
+const MODES: Mode[] = ['move', 'roll', 'dive', 'slide', 'climb', 'stagger', 'tumble', 'tuck', 'carried', 'down', 'ko', 'attack', 'block', 'grab', 'hold', 'held', 'hurt'];
+const NUMS = ['x', 'y', 'vx', 'vy', 'face', 'modeT', 'energy', 'health', 'fallFrom', 'coyote', 'jumpBuf', 'dropT', 'climbLock', 'prevInput', 'sprint', 'tapDir', 'tapT', 'downT', 'splashes', 'carrying',
+  'holding', 'strike', 'struck', 'combo', 'comboT', 'attackBuf', 'stun', 'safeT', 'guarded'] as const;
 const round = (n: number) => Math.round(n * 1e4) / 1e4;
 
 const pack = (f: Fighter, slot: number) =>

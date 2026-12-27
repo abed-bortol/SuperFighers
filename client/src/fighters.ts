@@ -63,6 +63,18 @@ export const ANIM: Record<string, Pose[]> = {
     [-12, [[9, -23], [-9, -13]], [[5, -2], [-5, -4]]], [-17, [[10, -17], [-8, -22]], [[6, -4], [-4, -1]]],
     [-21, [[8, -11], [-10, -18]], [[4, -5], [-6, -2]]], [-17, [[9, -18], [-7, -10]], [[6, -2], [-3, -5]]],
   ] as [number, [V, V], [V, V]][]).map(([tilt, hands, feet]) => pose({ tilt, hands, feet, head: [0, -18], knees: [[4, -7], [-3, -6]] })),
+  // Strikes: wind up, hit, recover
+  strike0: [pose({ hands: [[4, -16], [5, -14]], feet: [[4, 0], [-5, 0]] }), pose({ chest: [3, -17], head: [4, -18], hands: [[14, -17], [4, -13]], feet: [[7, 0], [-5, 0]], knees: [[6, -5], [-2, -4]] }), pose({ chest: [2, -17], head: [3, -18], hands: [[8, -15], [5, -13]], feet: [[6, 0], [-5, 0]] })],
+  strike1: [pose({ chest: [1, -17], hands: [[7, -15], [-5, -14]], feet: [[5, 0], [-5, 0]] }), pose({ chest: [5, -16], head: [6, -17], hands: [[3, -12], [16, -17]], feet: [[8, 0], [-6, 0]], knees: [[7, -5], [-2, -4]] }), pose({ chest: [3, -16], head: [4, -17], hands: [[6, -13], [9, -15]], feet: [[7, 0], [-5, 0]] })],
+  strike2: [pose({ chest: [-1, -17], head: [0, -18], hands: [[5, -15], [-6, -13]], feet: [[5, -6], [-2, 0]], knees: [[7, -11], [-1, -5]] }), pose({ chest: [-4, -16], head: [-4, -17], hands: [[2, -12], [-10, -15]], feet: [[17, -12], [-2, 0]], knees: [[8, -11], [-1, -5]] }), pose({ chest: [-1, -16], head: [0, -17], hands: [[4, -13], [-7, -13]], feet: [[8, -5], [-2, 0]], knees: [[7, -9], [-1, -5]] })],
+  strike3: [pose({ hands: [[5, -20], [-7, -17]], feet: [[6, -5], [-1, -4]], knees: [[7, -9], [3, -7]] }), pose({ chest: [-3, -17], head: [-3, -18], hands: [[3, -21], [-9, -17]], feet: [[13, -4], [1, -4]], knees: [[6, -8], [4, -8]] })],
+  strike4: [pose({ hip: [-2, -5], chest: [0, -10], head: [2, -9], hands: [[6, -6], [-6, -2]], feet: [[4, 0], [-4, 0]], knees: [[4, -5], [0, -3]] }), pose({ hip: [-3, -5], chest: [-4, -10], head: [-3, -9], hands: [[3, -6], [-10, -1]], feet: [[15, 0], [-4, 0]], knees: [[6, -3], [1, -6]] }), pose({ hip: [-2, -5], chest: [-1, -10], head: [1, -9], hands: [[5, -6], [-7, -2]], feet: [[8, 0], [-4, 0]], knees: [[5, -4], [0, -4]] })],
+  strike5: [pose({ chest: [5, -15], head: [7, -15], hands: [[14, -14], [12, -18]], feet: [[8, 0], [-6, 0]], knees: [[7, -5], [-2, -4]] })],
+  block: [pose({ chest: [-1, -16], head: [-2, -17], hands: [[7, -21], [6, -15]], feet: [[5, 0], [-6, 0]], knees: [[5, -5], [-4, -4]] })],
+  grab: [pose({ chest: [4, -16], head: [5, -17], hands: [[13, -18], [12, -13]], feet: [[7, 0], [-5, 0]], knees: [[6, -5], [-2, -4]] })],
+  hold: [pose({ chest: [1, -17], head: [1, -18], hands: [[9, -18], [8, -13]], feet: [[5, 0], [-5, 0]], knees: [[4, -5], [-3, -4]] })],
+  held: [pose({ chest: [-2, -17], head: [-3, -18], hands: [[7, -20], [-6, -20]], feet: [[4, -2], [-2, 0]], knees: [[4, -6], [-1, -4]], blink: true })],
+  hurt: [pose({ chest: [-3, -16], head: [-6, -16], hands: [[5, -11], [-10, -17]], feet: [[4, 0], [-4, 0]], knees: [[4, -5], [-2, -4]], blink: true })],
   roll: [0, 1, 2, 3].map(s => ({ ...tuck, spin: s as 0 | 1 | 2 | 3 })),
   // One frame per body angle, from nose up to nose down
   dive: DIVE_TILTS.map(tilt => pose({ hands: [[3, -30], [-1, -29]], feet: [[1, 0], [-2, -1]], spin: 1, pivot: -13, tilt })),
