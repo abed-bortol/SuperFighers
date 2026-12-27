@@ -52,7 +52,8 @@ describe('online', () => {
   it('stays smooth with 100 ms delay and 2% loss', async () => {
     const g = await serve(), a = await join(g.port, 100, 0.02), b = await join(g.port, 100, 0.02); await wait(400);
     let selfMax = 0, otherMax = 0, instant = true, lastA = NaN, lastB = NaN, before = 0;
-    const move = (n: number) => { const c = n % 150; return c < 45 ? Btn.right : c < 60 ? Btn.right | Btn.up : c < 75 ? 0 : c < 135 ? Btn.left : 0; };
+    // Jumps well before the ladder: grabbing it moves the fighter onto it at once
+    const move = (n: number) => { const c = n % 150; return c > 5 && c < 20 ? Btn.right | Btn.up : c < 60 ? Btn.right : c < 75 ? 0 : c < 135 ? Btn.left : 0; };
     await play(6000, (n, now) => {
       a.net.tick(move(n)); b.net.tick(0);
       const me = a.net.frame(now, 1).find(s => s.me), him = b.net.frame(now, 1).find(s => s.slot === 0);
@@ -61,7 +62,7 @@ describe('online', () => {
       lastA = me?.x ?? NaN; lastB = him?.x ?? NaN;
     });
     console.log(`own fighter: largest step ${selfMax.toFixed(1)}, corrections ${a.net.fixes}; other fighter: largest step ${otherMax.toFixed(1)} (normal running step 2.3)`);
-    expect(instant).toBe(true); expect(selfMax).toBeLessThan(7); expect(otherMax).toBeLessThan(9);
+    expect(instant).toBe(true); expect(selfMax).toBeLessThan(6); expect(otherMax).toBeLessThan(9);
   }, 12000);
   it('a dive carries the other player on both screens', async () => {
     const g = await serve(), a = await join(g.port, 100), b = await join(g.port, 100); await wait(300);

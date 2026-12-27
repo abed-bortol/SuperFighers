@@ -13,6 +13,7 @@ export const along = (s: Shot, ticks: number): Shot => s.stuck >= 0 ? s : { ...s
 interface Snap { world: World; at: number }
 interface Trace { x: number; y: number; ox: number; oy: number; live: boolean }
 const TICK_MS = 1000 / 60;
+const GLIDE = 130; // pixels per second
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export class NetGame {
@@ -134,7 +135,9 @@ export class NetGame {
       if (tr.live !== live) { // switching between predicted and past: glide over
         const far = Math.hypot(tr.x - x, tr.y - y) > 120; tr.ox = far ? 0 : tr.x - x; tr.oy = far ? 0 : tr.y - y; tr.live = live;
       }
-      tr.ox *= fade; tr.oy *= fade; tr.x = x + tr.ox; tr.y = y + tr.oy;
+      // Corrections fade out, but never faster than GLIDE, so a big one is a short glide and not a jerk
+      const off = Math.hypot(tr.ox, tr.oy), keep = off ? Math.max(fade, 1 - GLIDE * dt / off) : 0;
+      tr.ox *= keep; tr.oy *= keep; tr.x = x + tr.ox; tr.y = y + tr.oy;
       out.push({ slot, f, x: tr.x, y: tr.y, crew: this.crews.get(slot) ?? 0, me: slot === this.me });
     });
     return out;
