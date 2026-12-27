@@ -5,7 +5,7 @@ import { ESCAPE, STRIKES } from '../../shared/melee.ts';
 import { GUN_OUT, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, TAKE_REACH, itemName } from '../../shared/weapons.ts';
 import { HELD, itemNear, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
 import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
-import { Btn, DEFAULT_TUNING, DT, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type Tuning, type World } from '../../shared/sim.ts';
+import { Btn, DEFAULT_TUNING, DT, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type World } from '../../shared/sim.ts';
 import { AIM_HAND, ANIM, CREW, DIVE_TILTS, FOOT, PERCH, SIZE, drawFrame } from './fighters.ts';
 import * as art from './scene.ts';
 import { WHEELS, wheel } from './themes.ts';
@@ -25,38 +25,10 @@ const tex = (c: HTMLCanvasElement) => { const t = Texture.from(c); t.source.scal
 const store = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
 
 // ---------- settings ----------
-const tuning: Tuning = { ...DEFAULT_TUNING };
-try {
-  const saved = JSON.parse(store.get('stormdock-tuning') ?? '{}');
-  const seen = store.get('stormdock-dive'); // moves that changed use their new default once
-  if (seen !== '3') { delete saved.rollTime; if (seen !== '2') delete saved.diveLift; store.set('stormdock-dive', '3'); }
-  Object.assign(tuning, saved);
-} catch { /* ignore bad data */ }
+try { localStorage.removeItem('stormdock-tuning'); localStorage.removeItem('stormdock-dive'); } catch { /* private mode */ } // speeds can no longer be changed: forget old ones
 interface Link { game: NetGame; say: (m: ToServer) => void; close: () => void; room: string; lost: boolean }
 let link: Link | undefined; // set while playing online
 let crew = Math.min(CREW.length - 1, Math.max(0, Number(store.get('stormdock-crew')) || 0));
-
-const LABELS: [keyof Tuning, string, number, number, number][] = [
-  ['runSpeed', 'Run speed', 70, 230, 5], ['sprintSpeed', 'Sprint speed', 100, 320, 5], ['acceleration', 'Start and stop', 300, 2600, 50], ['airControl', 'Air control', 100, 1500, 25],
-  ['jumpPower', 'Jump power', 220, 460, 5], ['gravity', 'Gravity', 500, 1500, 25], ['rollSpeed', 'Roll speed', 120, 340, 5],
-  ['diveSpeed', 'Dive speed', 130, 380, 5], ['diveLift', 'Dive height', 0, 300, 10], ['climbSpeed', 'Climb speed', 40, 180, 5],
-];
-function sliders() {
-  $('sliders').replaceChildren(...LABELS.map(([key, name, min, max, by]) => {
-    const row = document.createElement('label'), out = document.createElement('output'), inp = document.createElement('input');
-    Object.assign(inp, { type: 'range', id: 't-' + key, min: String(min), max: String(max), step: String(by) }); inp.value = String(tuning[key]);
-    out.textContent = String(tuning[key]);
-    inp.oninput = () => { tuning[key] = Number(inp.value); out.textContent = inp.value; store.set('stormdock-tuning', JSON.stringify(tuning)); };
-    const text = document.createElement('span'); text.textContent = name; row.append(text, out, inp); return row;
-  }));
-}
-sliders();
-$('defaults').onclick = () => { Object.assign(tuning, DEFAULT_TUNING); store.set('stormdock-tuning', JSON.stringify(tuning)); sliders(); };
-$('copy').onclick = async () => {
-  const text = LABELS.map(([k, n]) => `${n}: ${tuning[k]}`).join('\n');
-  try { await navigator.clipboard.writeText(text); $('copy').textContent = 'Copied'; } catch { $('copied').textContent = text; }
-  setTimeout(() => { $('copy').textContent = 'Copy my settings'; }, 1500);
-};
 
 // ---------- sound ----------
 const sound = new Sound(store.get('stormdock-sound'), text => store.set('stormdock-sound', text));
@@ -181,7 +153,7 @@ const drops = Array.from({ length: 150 }, () => ({ x: Math.random(), y: Math.ran
 const TUMBLE = .44; // one more turn on the floor before lying flat
 function look(f: Fighter, firing: boolean): [string, number] {
   const t = f.modeT;
-  if (f.mode === 'roll') return ['roll', Math.floor(t / tuning.rollTime * 6) % 4];
+  if (f.mode === 'roll') return ['roll', Math.floor(t / DEFAULT_TUNING.rollTime * 6) % 4];
   if (f.mode === 'attack') {
     const s = STRIKES[f.strike], name = 'strike' + f.strike;
     return [name, Math.min(ANIM[name].length - 1, t < s.start && f.strike < 5 ? 0 : t <= s.active + .04 ? 1 : 2)];
@@ -224,7 +196,7 @@ function tick() {
   else if (playing === 'menu' || paused) { readInput(0); readInput(1); }
   else {
     prev = world.fighters.map(o => ({ x: o.x, y: o.y })); const keys = [readInput(0), readInput(1)];
-    if (world.match) step(world, world.fighters.map((_, i) => brains.has(i) ? botInput(world, i, brains.get(i)!) : keys[i] ?? 0)); else step(world, keys, tuning);
+    if (world.match) step(world, world.fighters.map((_, i) => brains.has(i) ? botInput(world, i, brains.get(i)!) : keys[i] ?? 0)); else step(world, keys);
   }
   const round = world.match?.round ?? 0; if (round !== seenRound) { seenRound = round; prev = world.fighters.map(o => ({ x: o.x, y: o.y })); memory.clear(); broken = [...world.broken]; hadCrate = []; hadLoad = []; bits = []; cam.x = NaN; }
   for (const b of bits) { b.life -= DT; b.vy += b.g * DT; b.x += b.vx * DT; b.y += b.vy * DT; }
