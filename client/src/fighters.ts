@@ -33,7 +33,7 @@ export const CREW: Crew[] = [
 ];
 
 type V = [number, number];
-interface Pose { hip: V; chest: V; head: V; hands: [V, V]; feet: [V, V]; knees?: [V, V]; spin?: 0 | 1 | 2 | 3; pivot?: number; blink?: boolean; back?: boolean; tilt?: number }
+interface Pose { hip: V; chest: V; head: V; hands: [V, V]; feet: [V, V]; knees?: [V, V]; spin?: 0 | 1 | 2 | 3; pivot?: number; blink?: boolean; back?: boolean; tilt?: number; about?: number }
 
 const base: Pose = { hip: [0, -9], chest: [0, -17], head: [1, -18], hands: [[5, -11], [-4, -10]], feet: [[3, 0], [-3, 0]] };
 const pose = (p: Partial<Pose>): Pose => ({ ...base, ...p });
@@ -67,8 +67,9 @@ export const ANIM: Record<string, Pose[]> = {
   // One frame per body angle, from nose up to nose down
   dive: DIVE_TILTS.map(tilt => pose({ hands: [[3, -30], [-1, -29]], feet: [[1, 0], [-2, -1]], spin: 1, pivot: -13, tilt })),
   tumble: [0, 1, 2, 3].map(s => ({ ...tuck, spin: s as 0 | 1 | 2 | 3 })),
-  // Taken along by someone's dive, then flat on their back
-  carried: [pose({ hands: [[7, -20], [3, -24]], feet: [[4, -2], [0, 0]], knees: [[5, -6], [1, -4]], spin: 3, pivot: -13, tilt: 14, blink: true })],
+  // Taken along by someone's dive: loosely curled, going head over heels, then flat on their back
+  carried: Array.from({ length: 8 }, (_, i) => pose({ hip: [-2, -6], chest: [1, -13], head: [3, -12], hands: [[7, -6], [5, -4]],
+    feet: [[6, -1], [2, 0]], knees: [[6, -7], [4, -6]], tilt: -45 * i, about: 10, blink: true })),
   down: [pose({ hands: [[2, -23], [-4, -8]], feet: [[3, 0], [-3, 0]], spin: 3, pivot: -13, blink: true })],
   ko: [pose({ hands: [[5, -14], [-4, -8]], feet: [[2, 0], [-3, -1]], spin: 1, pivot: -13, blink: true })],
   slide: [pose({ hands: [[4, -29], [-4, -27]], feet: [[2, 0], [-4, -2]], spin: 1, pivot: -13 })],
@@ -85,8 +86,8 @@ export const SIZE = 48;
 const OX = 24, OY = 40, INK = '#0a1519';
 
 /** Rotate the pixels before outlining, so angled bodies stay crisp. */
-function tilted(grid: (string | undefined)[], deg: number) {
-  const out: (string | undefined)[] = new Array(SIZE * SIZE), a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), cx = OX, cy = OY - 7;
+function tilted(grid: (string | undefined)[], deg: number, about: number) {
+  const out: (string | undefined)[] = new Array(SIZE * SIZE), a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), cx = OX, cy = OY - about;
   for (let y = 1; y < SIZE - 1; y++) for (let x = 1; x < SIZE - 1; x++) {
     const dx = x - cx, dy = y - cy, X = Math.round(cx + dx * c + dy * s), Y = Math.round(cy - dx * s + dy * c);
     if (X >= 0 && X < SIZE && Y >= 0 && Y < SIZE) out[y * SIZE + x] = grid[Y * SIZE + X];
@@ -154,7 +155,7 @@ export function drawFrame(c: Crew, p: Pose): HTMLCanvasElement {
     put(p.head[0] + x - 5, p.head[1] + r - 8, blink);
   }));
   if (!p.back) arm(0, k.c, k.s);
-  const pix = p.tilt ? tilted(grid, p.tilt) : grid;
+  const pix = p.tilt ? tilted(grid, p.tilt, p.about ?? 7) : grid;
   const cv = document.createElement('canvas'); cv.width = cv.height = SIZE;
   const g = cv.getContext('2d')!;
   for (let y = 1; y < SIZE - 1; y++) for (let x = 1; x < SIZE - 1; x++) {

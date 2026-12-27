@@ -82,6 +82,15 @@ describe('movement', () => {
     expect(carried).toBeGreaterThan(10); expect(a.mode).toBe('tuck'); expect(b.mode).toBe('down'); expect(b.x).toBeGreaterThan(180);
     run(w, 90); expect([b.mode, b.health, b.grounded, a.carrying]).toEqual(['move', 100, true, -1]);
   });
+  it('the second player can move, dive and carry the first', () => {
+    const w = pair(130, 75), [a, b] = w.fighters; const go = (n: number, i: number) => { for (let k = 0; k < n; k++) step(w, [0, i]); };
+    go(3, Btn.right); go(3, 0); go(4, Btn.right); expect(b.sprint).toBe(1); go(1, Btn.right | Btn.up); expect(b.mode).toBe('dive');
+    let hit = false; for (let k = 0; k < 60; k++) { go(1, 0); hit ||= a.mode === 'carried'; } expect(hit).toBe(true); expect(a.x).toBeGreaterThan(180);
+  });
+  it('a dive catches a standing fighter at any distance along its path, but passes over a crouching one', () => {
+    for (let gap = 15; gap <= 115; gap += 5) { const w = pair(75, 75 + gap), [f, o] = w.fighters; Object.assign(f, { mode: 'dive', grounded: false, vx: 225, vy: -235 }); let hit = false; for (let i = 0; i < 40; i++) { step(w, [0, 0]); hit ||= o.mode === 'carried'; } expect([gap, hit]).toEqual([gap, true]); }
+    const w = pair(75, 135), [f, o] = w.fighters; run(w, 0); step(w, [0, Btn.down]); Object.assign(f, { mode: 'dive', grounded: false, vx: 225, vy: -235 }); for (let i = 0; i < 40; i++) step(w, [0, Btn.down]); expect(o.mode).toBe('move');
+  });
   it('rolling dodges the dive', () => {
     const w = pair(100, 112), [a, b] = w.fighters; a.mode = 'dive'; a.grounded = false; a.vx = 225; a.vy = -100; b.mode = 'roll'; b.modeT = 0; run(w, 3); expect(b.mode).toBe('roll');
   });

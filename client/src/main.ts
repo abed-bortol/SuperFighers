@@ -57,18 +57,23 @@ const KEYS: Record<string, number> = {
   KeyA: Btn.left, ArrowLeft: Btn.left, KeyD: Btn.right, ArrowRight: Btn.right, KeyW: Btn.up, ArrowUp: Btn.up, Space: Btn.up,
   KeyS: Btn.down, ArrowDown: Btn.down,
 };
+// Second player: 4 8 6 5, on the number pad or the top row
+const KEYS2: Record<string, number> = {
+  Numpad4: Btn.left, Digit4: Btn.left, Numpad6: Btn.right, Digit6: Btn.right, Numpad8: Btn.up, Digit8: Btn.up, Numpad5: Btn.down, Digit5: Btn.down,
+};
 const down = new Set<string>();
-let tapped = 0; // keeps very quick taps that start and end between two game steps
+const tapped = [0, 0]; let two = false; // `two`: someone is playing the second fighter
+// `tapped` keeps very quick taps that start and end between two game steps
 const typing = (e: Event) => e.target instanceof HTMLInputElement;
 addEventListener('keydown', e => {
   if (typing(e) || e.ctrlKey || e.metaKey) return;
-  if (/^Digit[1-6]$/.test(e.code)) pickCrew(Number(e.code[5]) - 1);
-  if (e.code in KEYS) { if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return; down.add(e.code); if (!e.repeat) tapped |= KEYS[e.code]; e.preventDefault(); $('hint').hidden = true; }
+  if (e.code in KEYS2) { down.add(e.code); if (!e.repeat) tapped[1] |= KEYS2[e.code]; two = true; e.preventDefault(); $('hint').hidden = true; }
+  if (e.code in KEYS) { if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return; down.add(e.code); if (!e.repeat) tapped[0] |= KEYS[e.code]; e.preventDefault(); $('hint').hidden = true; }
 });
 addEventListener('keyup', e => down.delete(e.code));
 addEventListener('blur', () => down.clear());
 document.addEventListener('visibilitychange', () => down.clear());
-const readInput = () => { let b = tapped; tapped = 0; for (const c of down) b |= KEYS[c]; return b; };
+const readInput = (p: 0 | 1) => { let b = tapped[p]; tapped[p] = 0; for (const c of down) b |= (p ? KEYS2 : KEYS)[c] ?? 0; return b; };
 
 // ---------- drawing ----------
 const world = newWorld();
@@ -98,9 +103,12 @@ const spray = (n: number, x: number, y: number, color: string[], speed: number, 
 };
 const drops = Array.from({ length: 150 }, () => ({ x: Math.random(), y: Math.random(), v: .8 + Math.random() * .5 }));
 
+const TUMBLE = .44; // one more turn on the floor before lying flat
 function look(f: Fighter): [string, number] {
   const t = f.modeT;
   if (f.mode === 'roll') return ['roll', Math.floor(t / tuning.rollTime * 6) % 4];
+  if (f.mode === 'carried') return ['carried', Math.floor(t * 15) % 8];
+  if (f.mode === 'down' && t < TUMBLE) return ['carried', (2 + Math.floor(t / TUMBLE * 8)) % 8];
   if (f.mode === 'tuck') return ['roll', (1 + Math.floor(t / TUCK.time * 4)) % 4];
   if (f.mode === 'tumble') return ['tumble', Math.floor(t * 12) % 4];
   if (f.mode === 'dive') {
@@ -124,11 +132,11 @@ function tick() {
   prev = world.fighters.map(o => ({ x: o.x, y: o.y }));
   const partner = world.fighters[1], pWas = { health: partner.health, mode: partner.mode };
   const was = { grounded: f.grounded, vy: f.vy, mode: f.mode, splashes: f.splashes, health: f.health, x: f.x, broken: [...world.broken] };
-  step(world, [readInput()], tuning);
+  step(world, [readInput(0), readInput(1)], tuning);
   if (f.splashes > was.splashes) { spray(34, was.x, ROOM.sea, ['#8fd6cf', '#e9fbf5', '#2a8188'], 260, 520, 16); }
   if (f.health < was.health) { hurtT[0] = .5; spray(12, f.x, f.y - 6, ['#ff6b57', '#ffd48a'], 150, 400); }
   if (partner.health < pWas.health) { hurtT[1] = .5; spray(12, partner.x, partner.y - 6, ['#ff6b57', '#ffd48a'], 150, 400); }
-  if (partner.mode === 'carried' && pWas.mode !== 'carried') spray(10, partner.x, partner.y - 10, ['#fff', '#ffd48a'], 170, 300);
+  for (const [o, m] of [[f, was.mode], [partner, pWas.mode]] as const) if (o.mode === 'carried' && m !== 'carried') spray(10, o.x, o.y - 10, ['#fff', '#ffd48a'], 170, 300);
   world.fighters.forEach((o, i) => { if (Math.hypot(o.x - prev[i].x, o.y - prev[i].y) > 40) prev[i] = { x: o.x, y: o.y }; }); // respawned
   if (!was.grounded && f.grounded && was.vy > 200) spray(8, f.x, f.y, ['#d8cdb4', '#8d9a94'], 90, 120, 12);
   if (was.mode !== f.mode && f.mode === 'roll') spray(6, f.x, f.y, ['#d8cdb4'], 80, 80);
@@ -153,8 +161,12 @@ function render(alpha: number, dt: number) {
   // Camera: close when calm, wider when fast or high above the deck
   const want = 380 + Math.min(1, Math.hypot(f.vx, f.vy) / 330) * 90 + Math.max(0, 200 - y) * .5;
   const ease = (r: number) => 1 - Math.exp(-dt * r);
-  cam.wide += (want - cam.wide) * ease(1.6); cam.x += (x + f.face * 26 - cam.x) * ease(4); cam.y += (y - 34 - cam.y) * ease(5);
-  const z = Math.max(W / cam.wide, H / 330), halfW = W / z / 2, halfH = H / z / 2;
+  // With two players the view keeps both of them on screen
+  const q = pos[1], gapX = Math.abs(q.x - x) + 150, gapY = Math.abs(q.y - y) + 150;
+  const goal = two ? Math.min(900, Math.max(want, gapX, gapY * W / H)) : Math.max(300, Math.min(want, 330 * W / H));
+  cam.wide += (goal - cam.wide) * ease(two ? 3 : 1.6);
+  cam.x += ((two ? (x + q.x) / 2 : x + f.face * 26) - cam.x) * ease(4); cam.y += ((two ? (y + q.y) / 2 : y) - 34 - cam.y) * ease(5);
+  const z = W / cam.wide, halfW = W / z / 2, halfH = H / z / 2;
   const cx = halfW * 2 > ROOM.w ? ROOM.w / 2 : Math.max(halfW, Math.min(ROOM.w - halfW, cam.x)), cy = Math.min(ROOM.h - halfH, cam.y);
   view.scale.set(z); view.position.set(Math.round(W / 2 - cx * z), Math.round(H / 2 - cy * z));
   const k = H / 380 * 1.15;
@@ -168,6 +180,7 @@ function render(alpha: number, dt: number) {
   fx.clear(); for (const b of bits) fx.rect(Math.round(b.x), Math.round(b.y), b.size, b.size).fill(b.color);
   const mate = world.fighters[1], mx = Math.round(pos[1].x) - 9, my = Math.round(pos[1].y) - (mate.mode === 'move' ? 36 : 24);
   fx.rect(mx - 1, my - 1, 20, 4).fill('#0a1519').rect(mx, my, 18 * mate.health / 100, 2).fill(mate.health > 35 ? '#5fd38a' : '#ff6b57');
+  if (two) fx.rect(mx - 1, my + 2, 20, 3).fill('#0a1519').rect(mx, my + 3, 18 * mate.energy / 100, 1).fill('#ffa24a');
   const t = still ? 0 : world.tick;
   backSea.tilePosition.x = -t * .22; frontSea.tilePosition.x = t * .4; frontSea.y = ROOM.sea + Math.sin(t / 50) * 2;
   rain.clear();

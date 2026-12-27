@@ -61,6 +61,7 @@ const SAFE_FALL = 115; // stepping off a roof (110) is safe, jumping off it is n
 export const TUCK = { time: 0.15, speed: 120 };
 const KO_SECONDS = 1.4;
 const DOWN_SECONDS = 0.9;
+const GRAB_REACH = 8; // the top of a dive still catches a standing fighter; a crouching one ducks it
 const DOUBLE_TAP = 16; // ticks allowed between two taps
 
 export const newFighter = (x = SPAWN.x, y = SPAWN.y): Fighter => ({
@@ -101,7 +102,7 @@ function tackle(w: World, f: Fighter, i: number) {
   if (f.mode === 'dive' && f.carrying < 0) {
     const safe: Mode[] = ['roll', 'dive', 'carried', 'down', 'ko'];
     f.carrying = w.fighters.findIndex((o, j) => j !== i && !safe.includes(o.mode)
-      && Math.abs(o.x - (f.x + f.face * 4)) < 12 && f.y > o.y - heightOf(o) && f.y - LOW < o.y);
+      && Math.abs(o.x - (f.x + f.face * 4)) < 12 && f.y > o.y - heightOf(o) - GRAB_REACH && f.y - LOW < o.y);
     if (f.carrying >= 0) { const o = w.fighters[f.carrying]; setMode(o, 'carried'); o.sprint = 0; o.crouch = false; }
   }
   if (f.carrying < 0) return;
