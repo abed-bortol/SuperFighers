@@ -29,6 +29,9 @@ describe('boxes and drums', () => {
     const w = scene(BOX, 90), [f, o] = w.fighters; lift(w); run(w, 2, F); run(w, 60);
     expect(w.props[BOX].hp).toBe(0); expect([f.health, o.health]).toEqual([100, 80]); expect(w.items.slice(SPOTS.length).map(q => q.kind)).toContain(PROPS[BOX].loot);
   });
+  it('a thrown box drops a fighter on the spot: they move back less than a centimetre', () => {
+    const w = scene(BOX, 90), [, o] = w.fighters, x = o.x; lift(w); run(w, 2, F); let n = 0; while (o.mode !== 'down' && n++ < 90) step(w, [0]); expect(o.mode).toBe('down'); run(w, 45); expect(o.grounded).toBe(true); expect(o.x - x).toBeGreaterThan(3); expect(o.x - x).toBeLessThan(20);
+  });
   it('a box that meets nobody lands whole and can be thrown again; W + F throws higher', () => {
     const far = (keys: number) => { const w = scene(BOX), p = w.props[BOX]; w.fighters[1].active = false; Object.assign(w.fighters[0], { x: 40 }); p.x = 48; lift(w); let top = 999; const x = p.x; run(w, 2, keys); for (let i = 0; i < 120; i++) { step(w, [0]); top = Math.min(top, p.y); } return { w, p, top, far: p.x - x }; };
     const a = far(F), b = far(U | F); expect([a.p.hp, a.p.go, a.p.y]).toEqual([20, RESTS, 272]); expect(a.far).toBeGreaterThan(90); expect(b.top).toBeLessThan(a.top - 50); expect(b.far).toBeLessThan(a.far);

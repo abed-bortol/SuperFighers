@@ -49,7 +49,7 @@ describe('online', () => {
   });
   it('accepts 8 players and turns away the 9th', async () => {
     const g = await serve(); for (let i = 0; i < 8; i++) await join(g.port); await wait(60);
-    const extra = await join(g.port); await wait(60); expect(extra.said).toContainEqual({ t: 'no', why: 'full' });
+    const extra = await join(g.port); for (let i = 0; i < 100 && !extra.said.length; i++) await wait(20); expect(extra.said).toContainEqual({ t: 'no', why: 'full' });
   });
   it('ignores broken or cheating messages', async () => {
     const g = await serve(), a = await join(g.port); await wait(60); const x = g.world.fighters[0].x;

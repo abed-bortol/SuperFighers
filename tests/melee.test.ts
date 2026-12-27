@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { packWorld, unpackWorld } from '../shared/protocol.ts';
-import { Btn, escapeKeys, newFighter, newWorld, step, type World } from '../shared/sim.ts';
+import { Btn, escapeKeys, hurt, newFighter, newWorld, step, type World } from '../shared/sim.ts';
 
 const { attack: F, block: G, left: L, right: R, up: U, down: D } = Btn;
 const pair = (gap = 16, x = 150) => { const w = newWorld(); w.fighters = [newFighter(x, 290), { ...newFighter(x + gap, 290), face: -1 }]; run(w, 2); return w; };
@@ -98,5 +98,10 @@ describe('melee', () => {
       if (i % 500 === 0) { back = unpackWorld(JSON.parse(JSON.stringify(packWorld(w)))); w.fighters.forEach((f, j) => { expect(back.fighters[j].mode).toBe(f.mode); expect(back.fighters[j].holding).toBe(f.holding); expect(back.fighters[j].strike).toBe(f.strike); }); }
     }
     expect(hits).toBeGreaterThan(50); expect(holds).toBeGreaterThan(20);
+  });
+});
+describe('landing', () => {
+  it('a body thrown to the floor stops almost at once instead of sliding', () => {
+    for (const [vx, vy] of [[240, -130], [170, -150], [200, -150], [80, -300]]) { const w = pair(30), o = w.fighters[0]; run(w, 5); hurt(w, o, 5, 1, { x: vx, y: vy }); let n = 0; while (!o.grounded && n++ < 90) run(w, 1); const at = o.x; run(w, 45); expect(o.x - at, `${vx}`).toBeLessThan(15); }
   });
 });

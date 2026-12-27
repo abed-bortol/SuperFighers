@@ -15,8 +15,8 @@ export const DEFAULT_TUNING = {
   airControl: 650,
   jumpPower: 330,
   gravity: 900,
-  rollSpeed: 205,
-  rollTime: 0.27,
+  rollSpeed: 180,
+  rollTime: 0.22,
   diveSpeed: 225,
   diveLift: 235,
   climbSpeed: 85,
@@ -112,7 +112,9 @@ const REFILL_SECONDS = 10;
 const HEAL_WAIT = 360, HEAL = 2, RUN_HEAL = 0.5;
 const SAFE_FALL = 115; // stepping off a roof (110) is safe, jumping off it is not
 /** The small roll that ends a dive. */
-export const TUCK = { time: 0.15, speed: 120 };
+export const TUCK = { time: 0.13, speed: 95 };
+/** How strongly a body lying on the floor grips it: it brakes with GRIP x gravity, and hitting the floor takes GRIP x the falling speed off its sideways speed. */
+const GRIP = 0.8;
 const KO_SECONDS = 1.4;
 const DOWN_SECONDS = 0.9;
 const GRAB_REACH = 8; // the top of a dive still catches a standing fighter; a crouching one ducks it
@@ -466,11 +468,11 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
       if (f.modeT > 0.34) { setMode(f, 'move'); f.crouch = true; }
       break;
     case 'ko':
-      f.vx = approach(f.vx, 0, 500 * DT);
+      f.vx = approach(f.vx, 0, (f.grounded ? GRIP * t.gravity : 500) * DT);
       if (f.modeT > KO_SECONDS && !w.match) { respawn(f); return; }
       break;
     case 'down':
-      if (f.grounded) f.vx = approach(f.vx, 0, 420 * DT);
+      if (f.grounded) f.vx = approach(f.vx, 0, GRIP * t.gravity * DT);
       if (f.modeT > DOWN_SECONDS && f.grounded) { setMode(f, 'move'); f.crouch = true; f.safeT = SAFE_TICKS; }
       break;
     case 'tumble':
@@ -553,7 +555,7 @@ function move(w: World, f: Fighter) {
   }
   f.x = Math.max(HALF, Math.min(mapOf(w).w - HALF, nx));
 
-  const oldY = f.y;
+  const oldY = f.y, falling = f.vy;
   let ny = f.y + f.vy * DT, landed = false;
   f.onCargo = 0;
   if (f.mode === 'dive') smashGlass(w, f.x, ny, h);
@@ -572,6 +574,7 @@ function move(w: World, f: Fighter) {
   f.y = ny;
 
   if (landed && !f.grounded) {
+    if (f.mode === 'down' || f.mode === 'ko') f.vx = approach(f.vx, 0, GRIP * Math.max(0, falling)); // a body hits the floor and loses most of its speed
     const fell = f.y - f.fallFrom;
     if (f.mode === 'dive') { setMode(f, 'tuck'); f.struck = 0; smother(f); } // a clean dive is safe from any height
     else if (f.mode !== 'ko') {

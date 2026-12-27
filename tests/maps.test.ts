@@ -126,3 +126,10 @@ describe('thrown and pushed through a passage', () => {
 it('the blood of a badly hurt fighter is small and on the head, for every fighter', () => {
   for (const c of CREW) { const cut = CUTS[c.name], solid = c.head.join('').replaceAll('.', '').length; expect(cut.length, c.name).toBeGreaterThan(3); expect(cut.length / solid, c.name).toBeLessThan(.12); for (const [x, y] of cut) { expect(c.head[y]?.[x] ?? '.', `${c.name} ${x} ${y}`).not.toBe('.'); expect('ek'.includes(c.head[y][x]) && c.name !== 'Wissam' && c.name !== 'Boris', `${c.name}'s eye`).toBe(false); } }
 });
+
+it('a fighter dropped by a box beside a passage never stays stuck in it', () => {
+  for (const id of MAPS.keys()) for (const h of MAPS[id].hatches) for (const d of [2, 6, 10, 14, 20]) {
+    const w = newWorld(id), f = newFighter(h.x - h.side * d, h.y); w.fighters = [f]; for (let i = 0; i < 2; i++) step(w, [0]); hurt(w, f, 5, h.side, { x: 60, y: -70 }); for (let i = 0; i < 100; i++) step(w, [0]);
+    const x = f.x; expect([f.mode, f.grounded], `${id} ${d}`).toEqual(['move', true]); const away = f.x < h.x ? Btn.left : Btn.right; for (let i = 0; i < 12; i++) step(w, [away]); expect(Math.abs(f.x - x), `${id} ${d} can walk away`).toBeGreaterThan(4);
+  }
+});

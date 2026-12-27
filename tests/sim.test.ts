@@ -72,7 +72,7 @@ describe('movement', () => {
   });
   it('a dive ends in a small roll, shorter than a sprint roll', () => {
     const dist = (mode: 'tuck' | 'roll') => { const w = at(160, 290), f = w.fighters[0]; f.mode = mode; f.modeT = 0; let n = 0; while (f.mode === mode && n++ < 60) step(w, [0]); return f.x - 160; };
-    expect(dist('tuck')).toBeGreaterThan(12); expect(dist('tuck')).toBeLessThan(22); expect(dist('roll')).toBeGreaterThan(45); expect(dist('roll')).toBeLessThan(62);
+    expect(dist('tuck')).toBeGreaterThan(8); expect(dist('tuck')).toBeLessThan(16); expect(dist('roll')).toBeGreaterThan(34); expect(dist('roll')).toBeLessThan(45);
     const w = newWorld(), f = newFighter(100, 250); f.mode = 'dive'; f.vx = 100; w.fighters = [f]; for (let i = 0; i < 60 && f.mode === 'dive'; i++) step(w, [0]); expect(f.mode).toBe('tuck');
   });
   const pair = (x1: number, x2: number, y = 290) => { const w = newWorld(); w.fighters = [newFighter(x1, y), newFighter(x2, y)]; run(w, 2); return w; };
