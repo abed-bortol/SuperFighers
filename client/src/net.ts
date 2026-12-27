@@ -2,7 +2,7 @@
 // server; everyone else is drawn slightly in the past so their movement stays smooth.
 import { HELD, loadAt, ridden, type Boom, type Fire, type Item, type Prop, type Shot } from '../../shared/arms.ts';
 import { DEFAULT_TUNING, step, type Fighter, type World } from '../../shared/sim.ts';
-import { unpackWorld, type ToClient, type ToServer } from '../../shared/protocol.ts';
+import { unpackWorld, type Seat, type ToClient, type ToServer } from '../../shared/protocol.ts';
 
 export interface Shown { slot: number; f: Fighter; x: number; y: number; crew: number; me: boolean }
 /** Everything in the room besides the fighters, as it should be drawn. */
@@ -19,7 +19,8 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export class NetGame {
   me = -1;
-  crews = new Map<number, number>();
+  seats: Seat[] = [];
+  goal = 2;
   world?: World;
   ping = 0;
   /** Visible corrections of our own fighter, for the connection panel. */
@@ -41,11 +42,11 @@ export class NetGame {
 
   receive(m: ToClient, now: number) {
     if (m.t === 'hi') this.me = m.i;
-    else if (m.t === 'who') this.crews = new Map(m.p);
+    else if (m.t === 'who') { this.seats = m.p; this.goal = m.goal; }
     else if (m.t === 'pong') { const p = now - m.n; this.ping = this.ping ? mix(this.ping, p, 0.3) : p; }
     else if (m.t === 's' && this.me >= 0) {
       const world = unpackWorld(m);
-      if (this.world && this.world.map !== world.map) { this.snaps = []; this.traces.clear(); this.mine = -1; this.world = undefined; } // everyone moved to another map
+      if (this.world && (this.world.map !== world.map || (this.world.match?.round ?? 0) !== (world.match?.round ?? 0))) { this.snaps = []; this.traces.clear(); this.mine = -1; this.world = undefined; } // another map, or a new round
       this.snaps.push({ world, at: now }); if (this.snaps.length > 120) this.snaps.shift();
       this.correct(world, m.a);
     }
@@ -142,7 +143,7 @@ export class NetGame {
       // Corrections fade out, but never faster than GLIDE, so a big one is a short glide and not a jerk
       const off = Math.hypot(tr.ox, tr.oy), keep = off ? Math.max(fade, 1 - GLIDE * dt / off) : 0;
       tr.ox *= keep; tr.oy *= keep; tr.x = x + tr.ox; tr.y = y + tr.oy;
-      out.push({ slot, f, x: tr.x, y: tr.y, crew: this.crews.get(slot) ?? 0, me: slot === this.me });
+      out.push({ slot, f, x: tr.x, y: tr.y, crew: this.seats[slot]?.crew ?? 0, me: slot === this.me });
     });
     return out;
   }

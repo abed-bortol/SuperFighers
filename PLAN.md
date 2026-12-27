@@ -186,5 +186,7 @@ speeds and jump heights will be tuned by playing step 1.
 - **Step 4, weapons and explosions:** ready to try, on one computer and online. Eight guns, three
   throwables, a wrench, fire, breakable crates and exploding drums. Messages must get smaller before internet play (step 8).
 - **Step 5, maps and final art style:** ready to try, on one computer and online. Eight maps and
-  the practice room; online, any player can move everyone to another map. The rising tide
-  and lightning strikes come with rounds in step 6.
+  the practice room; online, any player can move everyone to another map.
+- **Step 6, computer fighters and matches:** ready to try, on one computer and online. Up to 8 places,
+  each a person or a computer fighter (easy, normal, hard), four teams, rounds, results, a pause
+  screen, a rising tide after one minute and lightning. The practice room is not used for matches.

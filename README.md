@@ -1,7 +1,8 @@
 # Stormdock
 
 A fast 2D arena brawler on storm-battered sea platforms. Work in progress: right now it is
-eight maps and a practice room, with movement, melee and weapons, for up to 8 players on the same network. See `PLAN.md` for the full plan.
+eight maps and a practice room, with melee, weapons,
+computer fighters, teams and rounds, for up to 8 players on the same network. See `PLAN.md` for the full plan.
 
 ## Play
 
@@ -13,6 +14,13 @@ eight maps and a practice room, with movement, melee and weapons, for up to 8 pl
 If friends cannot connect, allow Node.js for **private networks** when Windows asks, or in
 Windows Security > Firewall > Allow an app. Guest Wi-Fi often blocks computers from seeing
 each other.
+
+## Matches
+
+In the menu, choose who takes each place (you, a second player on this keyboard, or a computer
+fighter), the teams, the map and how many rounds win. Online, a match needs at least two people;
+computer fighters can fill the other places. The last fighter or team standing wins the round.
+After a minute the water rises. Esc pauses when you play on one computer.
 
 ## Controls
 

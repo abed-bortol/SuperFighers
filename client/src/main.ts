@@ -1,6 +1,6 @@
 import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
-import { CRANE_DECK, MAPS } from '../../shared/map.ts';
+import { CRANE_DECK, MAPS, arenaFor } from '../../shared/map.ts';
 import { ESCAPE, STRIKES } from '../../shared/melee.ts';
 import { FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, itemName } from '../../shared/weapons.ts';
 import { HELD, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
@@ -11,7 +11,10 @@ import * as art from './scene.ts';
 import { WHEELS, wheel } from './themes.ts';
 import { frameAll, settle } from './camera.ts';
 import { NetGame, SlowLine, along, glide, type Shown, type Things } from './net.ts';
-import { MAX_PLAYERS, VERSION, type ToServer } from '../../shared/protocol.ts';
+import { BOT, EMPTY, GOALS, MAX_PLAYERS, PERSON, VERSION, notReady, type Seat, type ToServer } from '../../shared/protocol.ts';
+import { FIGHT, MATCH_OVER, READY, ROUND_OVER, TIDE_AT, TIDE_WARN, newMatch, seaOf, standing } from '../../shared/match.ts';
+import { botInput, newBrain, type Brain } from '../../shared/bots.ts';
+import { TEAM_COLORS, drawMenu, drawPause, drawResults, seatName, winnerName, type MenuState } from './menu.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const tex = (c: HTMLCanvasElement) => { const t = Texture.from(c); t.source.scaleMode = 'nearest'; return t; };
@@ -51,8 +54,21 @@ $('copy').onclick = async () => {
   setTimeout(() => { $('copy').textContent = 'Copy my settings'; }, 1500);
 };
 
+// ---------- the match on this computer ----------
+/** Who plays in a match on this computer. The first place is always yours. */
+let seats: Seat[] = [], goal = 2, menuKey = '';
+try { const s = JSON.parse(store.get('stormdock-seats') ?? 'null'); if (Array.isArray(s?.seats) && s.seats.length === MAX_PLAYERS && s.seats.every((q: Seat) => q.kind >= 0 && q.kind <= BOT + 2 && CREW[q.crew] && q.team >= 0 && q.team < 5)) { seats = s.seats; if (GOALS.includes(s.goal)) goal = s.goal; } } catch { /* ignore bad data */ }
+if (!seats.length) seats = Array.from({ length: MAX_PLAYERS }, (_, i) => ({ kind: i && i < 4 ? BOT + (i > 1 ? 0 : 1) : EMPTY, crew: (crew + i) % CREW.length, team: 0 }));
+seats[0].kind = PERSON; for (const [i, q] of seats.entries()) if (i > 1 && q.kind === PERSON) q.kind = EMPTY;
+const saveSeats = () => store.set('stormdock-seats', JSON.stringify({ seats, goal }));
+/** On this computer: the menu, walking around, or a match. Online the server decides, and `lobby` only shows or hides the menu. */
+let playing: 'menu' | 'practice' | 'match' = 'menu', paused = false, lobby = true;
+const brains = new Map<number, Brain>();
+/** Fighters played on this keyboard. */
+const human = (slot: number) => link ? slot === link.game.me : slot === 0 || (slot === 1 && (world.match ? seats[1].kind === PERSON : two));
+
 function pickCrew(i: number) {
-  crew = i; store.set('stormdock-crew', String(i)); link?.say({ t: 'crew', c: i });
+  crew = i; store.set('stormdock-crew', String(i)); link?.say({ t: 'crew', c: i }); if (seats[0]) { seats[0].crew = i; menuKey = ''; }
   document.querySelectorAll('#crew button').forEach((b, j) => b.setAttribute('aria-pressed', String(j === i)));
 }
 $('crew').replaceChildren(...CREW.map((c, i) => {
@@ -76,10 +92,12 @@ const KEYS2: Record<string, number> = {
 const down = new Set<string>();
 const tapped = [0, 0]; let two = false; // `two`: someone is playing the second fighter
 // `tapped` keeps very quick taps that start and end between two game steps
-const typing = (e: Event) => e.target instanceof HTMLInputElement;
+const typing = (e: Event) => e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement;
 addEventListener('keydown', e => {
   if (typing(e) || e.ctrlKey || e.metaKey) return;
-  if (e.code in KEYS2) { down.add(e.code); if (!e.repeat) tapped[1] |= KEYS2[e.code]; two = !link; e.preventDefault(); $('hint').hidden = true; }
+  if (e.code === 'Escape' && !link && playing === 'match' && world.match?.phase !== MATCH_OVER) { paused = !paused; menuKey = ''; return; }
+  if (!$('menu').hidden) return; // the menu has its own keys
+  if (e.code in KEYS2) { down.add(e.code); if (!e.repeat) tapped[1] |= KEYS2[e.code]; two = !link && !world.match; e.preventDefault(); $('hint').hidden = true; }
   if (e.code in KEYS) { if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return; down.add(e.code); if (!e.repeat) tapped[0] |= KEYS[e.code]; e.preventDefault(); $('hint').hidden = true; }
 });
 addEventListener('keyup', e => down.delete(e.code));
@@ -99,7 +117,7 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sky = new TilingSprite({ texture: Texture.EMPTY, width: 10, height: 380 });
 const rigs = new TilingSprite({ texture: Texture.EMPTY, width: 10, height: 380 });
 const flash = new Graphics(), view = new Container(), backSea = new TilingSprite({ texture: Texture.EMPTY, width: 2600, height: 90 });
-const frontSea = new TilingSprite({ texture: Texture.EMPTY, width: 2600, height: 400 });
+const frontSea = new TilingSprite({ texture: Texture.EMPTY, width: 2600, height: 90 }), deep = new Graphics();
 app.stage.addChild(sky, rigs, flash, view);
 const cable = new Graphics(), roomArt = new Sprite(), hung = new Container(), lights = new Container(), panes = new Graphics(), fx = new Graphics(), heroes = Array.from({ length: MAX_PLAYERS }, () => new Sprite()), rain = new Graphics();
 for (const h of heroes) h.anchor.set(FOOT.x, FOOT.y);
@@ -113,25 +131,26 @@ const pool: Sprite[] = []; let used = 0;
 const place = (t: Texture, x: number, y: number, ax: number, ay: number, turn = 0) => { const s = pool[used++] ??= things.addChild(new Sprite()); s.visible = true; s.texture = t; s.anchor.set(ax, ay); s.position.set(x, y); s.rotation = turn; s.scale.set(1); s.alpha = 1; return s; };
 guns.forEach(g => { g.visible = false; }); crowd.addChild(...guns);
 const flames = new Graphics();
-view.addChild(propBox, things, crowd, flames, fx, frontSea, rain);
+view.addChild(propBox, things, crowd, flames, fx, frontSea, deep, rain);
 
 /** What a map looks like: painted the first time it is shown. */
-interface Scene { art: Texture; sky: Texture; far: Texture; front?: Texture; back?: Texture; wheel?: Sprite; props: Sprite[]; loads: Sprite[]; lights: Sprite[] }
+interface Scene { art: Texture; sky: Texture; far: Texture; front: Texture; back: Texture; wet: boolean; low: string; wheel?: Sprite; props: Sprite[]; loads: Sprite[]; lights: Sprite[] }
 const scenes: Scene[] = [];
 const STORM = { weather: 'rain', drop: '#b9ece8', storm: true };
 let scene: Scene, here = -1, weather: { weather: string; drop: string; storm?: boolean } = STORM;
 function showMap(i: number) {
-  if (i === here) return; here = i; const m = MAPS[i], look = art.themeOf(i), water: [string, string, string][] | undefined = look ? look.water : [['#8fd6cf', '#2a8188', '#0f4a55'], ['#3a8c8f', '#1b5f68', '#113f49']];
+  if (i === here) return; here = i; const m = MAPS[i], look = art.themeOf(i), own = look?.water, water: [string, string, string][] = own ?? [['#8fd6cf', '#2a8188', '#0f4a55'], ['#3a8c8f', '#1b5f68', '#113f49']];
   scene = scenes[i] ??= {
-    art: tex(art.room(i)), sky: tex(art.sky(i)), far: tex(art.farRigs(i)), front: water && tex(art.sea(...water[0])), back: water && tex(art.sea(...water[1])),
+    art: tex(art.room(i)), sky: tex(art.sky(i)), far: tex(art.farRigs(i)), front: tex(art.sea(...water[0])), back: tex(art.sea(...water[1])), wet: !look || !!own, low: water[0][2],
     wheel: WHEELS[m.name] && (() => { const [x, y, r] = WHEELS[m.name], s = new Sprite(tex(wheel(r))); s.anchor.set(.5); s.position.set(x, y); return s; })(), props: m.props.map(p => new Sprite(p.drum ? drumTex : crateTex)), loads: m.loads.map(d => new Sprite(tex(art.container(d.w, d.h, d.color)))),
     lights: [...art.LAMPS[i].map(([x, y]) => { const s = new Sprite(glowTex); s.anchor.set(.5); s.position.set(x, y + 14); return s; }), ...art.FLOODS[i].map(([x, y, reach, lean]) => { const s = new Sprite(tex(art.beam(reach, lean))); s.position.set(x - 100, y + 6); return s; })],
   };
   for (const s of scene.lights) { s.blendMode = 'add'; if (look) s.tint = look.glow; }
   sky.texture = scene.sky; rigs.texture = scene.far; weather = look ?? STORM; storm = 4;
-  frontSea.visible = backSea.visible = !!scene.front; if (scene.front) { frontSea.texture = scene.front; backSea.texture = scene.back!; }
+  frontSea.texture = scene.front; backSea.texture = scene.back;
   roomArt.texture = scene.art; for (const [box, all] of [[propBox, scene.props], [hung, scene.wheel ? [...scene.loads, scene.wheel] : scene.loads], [lights, scene.lights]] as const) { box.removeChildren(); for (const s of all) box.addChild(s); }
   backSea.position.set(-880, m.sea - 22); frontSea.position.set(-880, m.sea);
+  deep.clear().rect(-880, 88, 2600, 1400).fill(scene.low);
   broken = [...world.broken]; hadCrate = []; hadLoad = []; cam.x = NaN;
   $('place').textContent = m.name; document.querySelectorAll('#maps button').forEach(b => b.setAttribute('aria-pressed', String(b.textContent === m.name)));
 }
@@ -184,9 +203,15 @@ const tags = heroes.map(() => { const t = new Text({ text: '', style: { fontFami
 
 const labels = [0, 1].map(() => { const t = new Text({ text: '', style: { fontFamily: 'Rubik, sans-serif', fontSize: 14, fontWeight: '600', fill: '#ffcf98', stroke: { color: '#0a1519', width: 4 } } }); t.anchor.set(.5, 0); t.visible = false; app.stage.addChild(t); return t; });
 
+let seenRound = 0;
 function tick() {
   if (link) { link.game.tick(readInput(0)); if (link.game.world) world = link.game.world; }
-  else { prev = world.fighters.map(o => ({ x: o.x, y: o.y })); step(world, [readInput(0), readInput(1)], tuning); }
+  else if (playing === 'menu' || paused) { readInput(0); readInput(1); }
+  else {
+    prev = world.fighters.map(o => ({ x: o.x, y: o.y })); const keys = [readInput(0), readInput(1)];
+    if (world.match) step(world, world.fighters.map((_, i) => brains.has(i) ? botInput(world, i, brains.get(i)!) : keys[i] ?? 0)); else step(world, keys, tuning);
+  }
+  const round = world.match?.round ?? 0; if (round !== seenRound) { seenRound = round; prev = world.fighters.map(o => ({ x: o.x, y: o.y })); memory.clear(); broken = [...world.broken]; hadCrate = []; hadLoad = []; bits = []; cam.x = NaN; }
   for (const b of bits) { b.life -= DT; b.vy += b.g * DT; b.x += b.vx * DT; b.y += b.vy * DT; }
   bits = bits.filter(b => b.life > 0).slice(-300);
 }
@@ -194,9 +219,10 @@ function tick() {
 /** Everyone to draw, from this computer's room or from the server. */
 function everyone(now: number, alpha: number): Shown[] {
   if (link) return link.game.frame(now, alpha);
-  return world.fighters.map((f, i) => {
+  return world.fighters.flatMap((f, i) => {
+    if (!f.active) return [];
     const p = Math.hypot(f.x - prev[i].x, f.y - prev[i].y) > 40 ? f : prev[i];
-    return { slot: i, f, x: p.x + (f.x - p.x) * alpha, y: p.y + (f.y - p.y) * alpha, crew: (crew + i) % CREW.length, me: i === 0 };
+    return { slot: i, f, x: p.x + (f.x - p.x) * alpha, y: p.y + (f.y - p.y) * alpha, crew: world.match ? seats[i].crew : (crew + i) % CREW.length, me: i === 0 };
   });
 }
 
@@ -214,6 +240,7 @@ function muzzle(f: Fighter, x: number, y: number, gun: number) {
 
 /** Bombs, flames, pickups, crates and drums. */
 const seenBooms = new Set<number>(), rings: { x: number; y: number; r: number; t: number }[] = [];
+let boltAt = NaN;
 function drawThings(t: Things, dt: number, now: number, shown: Shown[], near: Shown[]) {
   used = 0;
   for (const b of t.booms) if (!seenBooms.has(b.id)) {
@@ -259,7 +286,7 @@ function effects(shown: Shown[], dt: number) {
   for (const slot of memory.keys()) if (!shown.some(s => s.slot === slot)) memory.delete(slot);
   for (const { slot, f, x, y } of shown) {
     const m = memory.get(slot) ?? { mode: f.mode, health: f.health, grounded: f.grounded, vy: 0, splashes: f.splashes, guarded: f.guarded, shotN: f.shotN, fired: 0, gun: f.gun, x, hurt: 0 };
-    if (f.splashes > m.splashes) spray(34, m.x, MAPS[here].sea, ['#8fd6cf', '#e9fbf5', '#2a8188'], 260, 520, 16);
+    if (f.splashes > m.splashes) spray(34, m.x, seaOf(world), ['#8fd6cf', '#e9fbf5', '#2a8188'], 260, 520, 16);
     if (f.health < m.health) { const big = m.health - f.health >= 8; m.hurt = big ? .4 : .22; spray(big ? 16 : m.health - f.health < 3 ? 3 : 9, x + f.face * 5, y - 15, ['#fff', '#ffd48a', '#ff6b57'], big ? 230 : 150, 400); if (big) shake = .16; }
     if (f.guarded > m.guarded) spray(8, x + f.face * 9, y - 17, ['#8ce0d2', '#fff'], 170, 200, 3);
     if (f.shotN > m.shotN && f.mode !== 'attack') { muzzle(f, x, y, f.gun || m.gun); m.fired = .22; if (f.gun) m.gun = f.gun; }
@@ -282,7 +309,7 @@ function effects(shown: Shown[], dt: number) {
     const d = MAPS[here].loads[i], was = hadLoad[i] ?? s.hp, b = loadAt(world, i);
     if (b && s.hp < was) spray(14, b.x + b.w / 2, b.y - 14, ['#fff', '#ffe27a', '#ff9d3b'], 230, 400, 4);
     if (s.hp < 0 && was >= 0) {
-      if (s.y >= MAPS[here].sea) spray(60, s.x + d.w / 2, MAPS[here].sea, ['#8fd6cf', '#e9fbf5', '#2a8188'], 380, 520, d.w);
+      if (s.y >= seaOf(world)) spray(60, s.x + d.w / 2, seaOf(world), ['#8fd6cf', '#e9fbf5', '#2a8188'], 380, 520, d.w);
       else { shake = .4; spray(46, s.x + d.w / 2, s.y + d.h - 4, [...art.loadColors(d.color), '#d8cdb4'], 330, 600, d.w); }
     }
     hadLoad[i] = s.hp;
@@ -295,7 +322,7 @@ const faces = CREW.map(c => { const cv = document.createElement('canvas'); cv.wi
 const icons = GEAR.map(a => a && a.cv.toDataURL());
 const cards = heroes.map((_, slot) => {
   const el = document.createElement('div'); el.className = 'card'; el.hidden = true;
-  el.innerHTML = '<img class="face" alt=""><div class="info"><div class="top"><b></b><span class="gear tool"><img alt=""><i></i></span></div><div class="held"><span class="gear gun"><img alt=""><i></i></span><span class="gear can"><img alt=""><i></i></span></div></div><div class="bars"><div class="bar"><i></i></div><div class="bar run"><i></i></div></div>';
+  el.innerHTML = '<img class="face" alt=""><div class="info"><div class="top"><b></b><span class="wins"></span><span class="gear tool"><img alt=""><i></i></span></div><div class="held"><span class="gear gun"><img alt=""><i></i></span><span class="gear can"><img alt=""><i></i></span></div></div><div class="bars"><div class="bar"><i></i></div><div class="bar run"><i></i></div></div>';
   const q = <T extends HTMLElement = HTMLElement>(s: string) => el.querySelector<T>(s)!, was: Record<string, unknown> = {}; $('hud').append(el);
   const set = (key: string, value: unknown, apply: () => void) => { if (was[key] !== value) { was[key] = value; apply(); } };
   const gear = (id: string, kind: number, left: number) => {
@@ -303,7 +330,9 @@ const cards = heroes.map((_, slot) => {
     set(id + 'n', left, () => { box.querySelector('i')!.textContent = String(left); });
   };
   return (s: Shown | undefined) => {
-    set('here', !!s, () => { el.hidden = !s; }); if (!s) return; const f = s.f, name = CREW[s.crew].name;
+    set('here', !!s, () => { el.hidden = !s; }); if (!s) return; const f = s.f, name = CREW[s.crew].name, mt = world.match, won = mt?.wins[slot] ?? 0;
+    set('team', mt?.teams[slot] ?? 0, () => el.style.setProperty('--team', TEAM_COLORS[mt?.teams[slot] ?? 0] || 'var(--line)'));
+    set('wins', mt ? won * 10 + mt.goal : -1, () => { q('.wins').replaceChildren(...Array.from({ length: mt?.goal ?? 0 }, (_, k) => { const i = document.createElement('i'); if (k < won) i.className = 'won'; return i; })); });
     set('crew', s.crew, () => { q<HTMLImageElement>('.face').src = faces[s.crew]; q('b').textContent = name; el.setAttribute('role', 'group'); el.setAttribute('aria-label', `Player ${slot + 1}, ${name}`); });
     set('me', s.me, () => el.classList.toggle('me', s.me)); set('ko', f.mode === 'ko', () => el.classList.toggle('ko', f.mode === 'ko'));
     set('hp', Math.round(f.health * 2), () => { const b = q('.bar i'); b.style.width = f.health + '%'; b.style.background = f.health > 35 ? '#5fd38a' : '#ff6b57'; });
@@ -316,7 +345,7 @@ const cards = heroes.map((_, slot) => {
 const caps = [0, 1].map(() => { const el = document.createElement('div'); el.className = 'keys'; el.hidden = true; $('stage').append(el); return el; }), capKey = ['', ''];
 const NAMES = [['A', 'D', 'W', 'S', 'F', 'G'], ['4', '6', '8', '5', '7', '9']];
 function showKeys(shown: Shown[], z: number) {
-  const who = shown.filter(s => s.f.mode === 'held' && s.f.code && s.f.codeT <= ESCAPE.show && (link ? s.me : s.slot < 2));
+  const who = shown.filter(s => s.f.mode === 'held' && s.f.code && s.f.codeT <= ESCAPE.show && (human(s.slot) || (!link && !world.match && s.slot < 2)));
   caps.forEach((el, i) => {
     const s = who[i]; el.hidden = !s; if (!s) return;
     const live = world.fighters[s.slot], done = live?.code === s.f.code ? live.codeN : live?.mode === 'held' && !live.code ? 0 : s.f.codeN, key = `${s.slot} ${s.f.code} ${done}`;
@@ -325,6 +354,15 @@ function showKeys(shown: Shown[], z: number) {
   });
 }
 
+/** In a match: the people, and as many of the nearest others as fit without everyone getting tiny. */
+function inView(shown: Shown[]) {
+  const alive = shown.filter(s => standing(s.f)), people = alive.filter(s => link ? link.game.seats[s.slot]?.kind === PERSON : human(s.slot)); if (!alive.length) return shown;
+  const mine = people.filter(s => human(s.slot)), all = mine.length ? [...people] : [...alive.slice(0, 1)], c = all[0]; let left = Math.min(...all.map(s => s.x)), right = Math.max(...all.map(s => s.x));
+  for (const s of alive.filter(s => !all.includes(s)).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))) {
+    const l = Math.min(left, s.x), q = Math.max(right, s.x); if (q - l > 620 && all.length > 1) continue; if (q - l > 900) continue; left = l; right = q; all.push(s);
+  }
+  return all;
+}
 function render(now: number, alpha: number, dt: number) {
   showMap(world.map); const map = MAPS[here];
   const W = app.screen.width, H = app.screen.height;
@@ -343,7 +381,7 @@ function render(now: number, alpha: number, dt: number) {
   // Camera: close when everyone is together, wide enough for all of them when they spread out
   const x = self?.x ?? (cam.x || map.w / 2), y = self?.y ?? cam.y + 34, f = self?.f, aspect = W / H;
   const want = 380 + Math.min(1, Math.hypot(f?.vx ?? 0, f?.vy ?? 0) / 330) * 90 + Math.max(0, map.sea - 144 - y) * .5;
-  const near = Math.max(300, Math.min(want, 330 * aspect)), group = link || two ? shown : shown.slice(0, 1);
+  const near = Math.max(300, Math.min(want, 330 * aspect)), group = world.match ? inView(shown) : link || two ? shown : shown.slice(0, 1);
   if (Number.isNaN(cam.x)) Object.assign(cam, { x, y: y - 34, wide: near }); // a new map: start at our fighter
   const goal = group.length > 1 ? frameAll(group, near, aspect, map) : { x: x + (f?.face ?? 0) * 26, y: y - 34, wide: near };
   const ease = (r: number) => 1 - Math.exp(-dt * r);
@@ -367,25 +405,35 @@ function render(now: number, alpha: number, dt: number) {
   scene.lights.forEach((s, i) => { s.alpha = !still && i % 5 === 3 && Math.sin(now / 90) + Math.sin(now / 37) > 1.5 ? .35 : 1; }); // one old lamp in five flickers
   panes.clear();
   map.glass.forEach((g, n) => { if (world.broken[n]) return; panes.rect(g.x, g.y, g.w, g.h).fill({ color: '#7fe3e0', alpha: .55 }).rect(g.x, g.y, g.w > g.h ? g.w : 1, g.w > g.h ? 1 : g.h).fill('#e9fffb'); if (g.w > g.h) panes.rect(g.x + g.w - 1, g.y - 1, 2, g.h + 2).fill('#e9e6da'); });
-  fx.clear(); for (const b of bits) fx.rect(Math.round(b.x), Math.round(b.y), b.size, b.size).fill(b.color);
+  fx.clear();
+  const z0 = world.match?.bolt; // lightning: a flicker first, then the strike
+  if (z0) {
+    if (z0.t > 0) { if (still || Math.floor(now / 60) % 3) for (let i = 0; i < 9; i++) { const h = (now / 9 + i * 17) % 60; fx.rect(z0.x + Math.sin(i * 7 + now / 70) * 13, z0.y - h, 2, 5).fill({ color: '#d9fff4', alpha: .9 - h / 80 }); } fx.rect(z0.x - 16, z0.y - 2, 32, 2).fill({ color: '#ffe27a', alpha: .55 }); }
+    else { if (boltAt !== z0.x) { boltAt = z0.x; flashA = still ? 0 : .4; } let bx = z0.x, by = z0.y; while (by > -260) { const nx = z0.x + (Math.sin(by * 12.9 + z0.x) * 43758 % 1) * 16, ny = by - 22; fx.moveTo(bx, by).lineTo(nx, ny).stroke({ width: 5, color: '#8fd6ff', alpha: 1 + z0.t / 15 }).moveTo(bx, by).lineTo(nx, ny).stroke({ width: 2, color: '#ffffff', alpha: 1 + z0.t / 15 }); bx = nx; by = ny; } }
+  } else boltAt = NaN;
+  for (const b of bits) fx.rect(Math.round(b.x), Math.round(b.y), b.size, b.size).fill(b.color);
   const alphaNow = alpha - 1, seen: Things | undefined = link ? (shown.length ? link.game.things(alpha) : undefined) : { ...world, shots: world.shots.map(s => along(s, alphaNow)), props: world.props.map(p => glide(p, alphaNow)), items: world.items.filter((q, i) => i >= map.spots.length || !q.t) };
-  if (seen) drawThings(seen, dt, now, shown, link ? shown.filter(s => s.me) : two ? shown : shown.slice(0, 1));
+  if (seen) drawThings(seen, dt, now, shown, shown.filter(s => human(s.slot)));
   // Where the shot or throw will go. Online you only see your own
-  for (const s of shown) if (s.me || !link) {
+  for (const s of shown) if (human(s.slot) || (!link && !world.match)) {
     const g = s.f, a = g.aim * Math.PI / 180, ux = Math.cos(a) * g.face, uy = -Math.sin(a), my = s.y + muzzleY(g) - g.y;
     if (g.mode === 'aim' && g.burst <= 0) for (let i = 0, d = AIM_HAND + barrel(g.gun) + 5; i < 12; i++, d += 8) fx.rect(Math.round(s.x + ux * d) - 1, Math.round(my + uy * d) - 1, 2, 2).fill({ color: '#ffe27a', alpha: .95 - i * .07 });
     if (g.mode === 'toss') { const v = throwSpeed(g.modeT), fall = SHOTS[S_FUSE].gravity; for (let i = 1; i < 13; i++) { const q = i * .05; fx.rect(Math.round(s.x + (ux * v + g.vx * .5) * q) - 1, Math.round(my - 3 + uy * v * q + fall * q * q / 2) - 1, 2, 2).fill({ color: '#ffe27a', alpha: .95 - i * .06 }); } }
   }
   for (const s of shown) {
     const up = ['move', 'climb', 'aim', 'toss', 'attack', 'block', 'grab', 'hurt'].includes(s.f.mode) ? 36 : s.f.mode === 'hold' ? 60 : 24, mx = Math.round(s.x) - 9, my = Math.round(s.y) - up;
+    if (s.f.mode === 'ko' && world.match) continue;
     if (!s.me) {
       fx.rect(mx - 1, my - 1, 20, 4).fill('#0a1519').rect(mx, my, 18 * s.f.health / 100, 2).fill(s.f.health > 35 ? '#5fd38a' : '#ff6b57');
       if (two && !link) fx.rect(mx - 1, my + 2, 20, 3).fill('#0a1519').rect(mx, my + 3, 18 * s.f.energy / 100, 1).fill('#ffa24a');
     }
-    if (link) { const t = tags[s.slot]; t.visible = true; t.text = s.me ? 'You' : `Player ${s.slot + 1}`; t.position.set(Math.round(view.x + s.x * z), Math.round(view.y + (s.y - up - (s.me ? -4 : 2)) * z)); }
+    if (link || world.match) {
+      const t = tags[s.slot], seat = (link ? link.game.seats : seats)[s.slot], color = TEAM_COLORS[world.match?.teams[s.slot] ?? 0] || (s.me ? '#ffcf98' : '#e6f6ef'); t.visible = true; t.text = seat ? seatName(seat, s.slot, link ? link.game.me : 0, !!link) : ''; if (t.style.fill !== color) t.style.fill = color; t.position.set(Math.round(view.x + s.x * z), Math.round(view.y + (s.y - up - (s.me ? -4 : 2)) * z));
+    }
   }
   const t = still ? 0 : world.tick;
-  backSea.tilePosition.x = -t * .22; frontSea.tilePosition.x = t * .4; frontSea.y = map.sea + Math.sin(t / 50) * 2;
+  backSea.tilePosition.x = -t * .22; frontSea.tilePosition.x = t * .4; frontSea.y = seaOf(world) + Math.sin(t / 50) * 2; backSea.y = seaOf(world) - 22;
+  const tide = world.match?.tide ?? 0; deep.y = frontSea.y; frontSea.visible = deep.visible = backSea.visible = scene.wet || tide > 0; frontSea.alpha = deep.alpha = tide > 2 ? .84 : 1;
   rain.clear();
   if (!still && weather.weather !== 'none') drops.forEach((d, i) => {
     const kind = weather.weather, snow = kind === 'snow', dust = kind === 'dust'; if (dust && i % 3) return;
@@ -397,7 +445,41 @@ function render(now: number, alpha: number, dt: number) {
   flash.clear(); if (flashA) flash.rect(0, 0, W, H).fill({ color: '#d9fff4', alpha: flashA });
   showKeys(shown, z);
   cards.forEach((show, i) => show(shown.find(s => s.slot === i)));
+  overlay();
 }
+
+// ---------- menu, results and calls ----------
+const state = (): MenuState => link ? { seats: link.game.seats, goal: link.game.goal, map: arenaFor(world.map), me: link.game.me, online: true, running: !!world.match } : { seats, goal, map: arenaFor(arena), me: 0, online: false, running: playing === 'match' };
+function chooseMap(i: number) { if (link) { if (world.map !== i) link.say({ t: 'map', m: i }); } else { arena = i; store.set('stormdock-map', String(i)); const was = playing; goLocal(); playing = was === 'practice' ? was : 'menu'; } }
+function startMatch() {
+  if (link) { link.say({ t: 'start' }); return; } if (notReady(seats)) return;
+  arena = arenaFor(arena); world = newMatch(arena, seats.map(s => s.kind ? s.team : -1), goal); here = -1; seenRound = 0; playing = 'match'; paused = false; two = false; menuKey = ''; down.clear();
+  brains.clear(); seats.forEach((s, i) => { if (s.kind >= BOT) brains.set(i, newBrain(s.kind - BOT)); }); $('hint').hidden = true;
+}
+function toMenu() { if (link) { if (world.match) link.say({ t: 'stop' }); lobby = true; } else { goLocal(); playing = 'menu'; } menuKey = ''; }
+/** Shows the right screen over the game, and only touches the page when something changed. */
+function overlay() {
+  $('fresh').hidden = !!link || playing !== 'practice';
+  const box = $('menu'), m = world.match, st = state(), open = link ? lobby && !m : playing === 'menu', ready = !link || (link.game.me >= 0 && st.seats.length > 0);
+  const key = m?.phase === MATCH_OVER ? 'over' + m.winner + JSON.stringify(st.seats) : paused ? 'pause' : open && ready ? 'menu' + st.map + st.goal + st.online + st.me + JSON.stringify(st.seats) : 'none';
+  if (key !== menuKey) {
+    menuKey = key;
+    if (key === 'none') { box.hidden = true; box.replaceChildren(); }
+    else if (key === 'pause') drawPause(box, () => { paused = false; menuKey = ''; }, startMatch, toMenu);
+    else if (m?.phase === MATCH_OVER) drawResults(box, m, st, startMatch, toMenu);
+    else drawMenu(box, st, {
+      seat: (i, s) => { if (link) { link.say({ t: 'seat', i, s }); if (i === link.game.me && s.crew !== undefined) pickCrew(s.crew); return; } Object.assign(seats[i], s); saveSeats(); if (!i && s.crew !== undefined) pickCrew(s.crew); menuKey = ''; },
+      goal: n => { if (link) link.say({ t: 'goal', n }); else { goal = n; saveSeats(); menuKey = ''; } }, map: chooseMap, start: startMatch,
+      walk: () => { if (link) lobby = false; else { goLocal(); playing = 'practice'; } menuKey = ''; $('hint').hidden = false; }, leave: toMenu,
+    });
+  }
+  let big = '', small = '';
+  if (m?.phase === READY) { big = `Round ${m.round}`; small = m.goal === 1 ? 'One round' : `First to win ${m.goal}`; }
+  else if (m?.phase === FIGHT) { if (m.t < 50) big = 'Fight!'; else if (m.t > TIDE_WARN && m.t < TIDE_AT + 90) { big = 'The water is rising'; small = 'Climb!'; } }
+  else if (m?.phase === ROUND_OVER) { const who = m.winner && winnerName(m, m.winner, st.seats, st.me, st.online); big = !who ? 'Nobody wins this round' : who === 'You' ? 'You win the round' : `${who} wins the round`; }
+  if (callKey !== big) { callKey = big; const s = document.createElement('small'); s.textContent = small; $('call').replaceChildren(...(big ? [big, s] : [])); $('call').style.color = m?.phase === ROUND_OVER && m.winner < 10 ? TEAM_COLORS[m.winner] ?? '' : ''; }
+}
+let callKey = '';
 
 app.ticker.add(() => {
   const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now; acc += dt;
@@ -414,11 +496,10 @@ function showMode() {
   document.body.classList.toggle('online', !!link);
   $('go-online').setAttribute('aria-pressed', String(!!link)); $('go-local').setAttribute('aria-pressed', String(!link));
   $('hint').textContent = link ? 'Click here. Move: W A S D or the arrows. F attack, G block, H shoot, J throw' : 'Click here. Player 1: W A S D, F G fight, H shoot, J throw. Player 2: 8 4 5 6, 7 9 fight, 1 shoot, 3 throw';
-  $('hint').hidden = false;
 }
-function goLocal() { link?.close(); link = undefined; world = newWorld(arena); here = -1; prev = world.fighters.map(o => ({ x: o.x, y: o.y })); memory.clear(); broken = [...world.broken]; two = false; showMode(); }
+function goLocal() { link?.close(); link = undefined; paused = false; brains.clear(); menuKey = ''; if (playing === 'match') playing = 'menu'; world = newWorld(arena); here = -1; prev = world.fighters.map(o => ({ x: o.x, y: o.y })); memory.clear(); broken = [...world.broken]; two = false; showMode(); }
 function goOnline() {
-  if (link) return;
+  if (link) return; lobby = true; menuKey = '';
   let ws: WebSocket, stop = false, beat = 0;
   const open = () => {
     const say = (m: ToServer) => slow.pass(0, () => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); });
@@ -435,7 +516,7 @@ function goOnline() {
     beat = window.setInterval(() => {
       if (ws.readyState !== ws.OPEN || game.me < 0) return;
       say({ t: 'ping', n: performance.now() });
-      const n = game.crews.size, bumps = game.fixes - fixes; fixes = game.fixes;
+      const n = game.seats.filter(s => s.kind === PERSON).length, bumps = game.fixes - fixes; fixes = game.fixes;
       note(`You are player ${game.me + 1}. ${n} ${n === 1 ? 'player' : 'players'} here. Delay ${Math.round(game.ping)} ms${bumps ? `, ${bumps} small corrections` : ''}`);
     }, 1000);
     ws.onclose = () => { clearInterval(beat); if (stop) return; note(refused || 'Connection lost. Trying again...'); if (!refused) setTimeout(() => { if (!stop) open(); }, 1500); };
@@ -444,9 +525,10 @@ function goOnline() {
 }
 $('maps').replaceChildren(...[1, 2, 3, 4, 5, 6, 7, 8, 0].map(i => {
   const b = document.createElement('button'), name = document.createElement('b'); name.textContent = MAPS[i].name; b.append(art.thumb(i), name);
-  b.onclick = () => { b.blur(); if (link) { if (world.map !== i) link.say({ t: 'map', m: i }); } else { arena = i; store.set('stormdock-map', String(i)); goLocal(); } $('stage').scrollIntoView({ block: 'nearest' }); }; return b;
+  b.onclick = () => { b.blur(); chooseMap(i); $('stage').scrollIntoView({ block: 'nearest' }); }; return b;
 }));
-$('fresh').onclick = e => { goLocal(); (e.currentTarget as HTMLElement).blur(); };
+$('to-menu').onclick = e => { toMenu(); (e.currentTarget as HTMLElement).blur(); };
+$('fresh').onclick = e => { goLocal(); playing = 'practice'; (e.currentTarget as HTMLElement).blur(); };
 $('go-online').onclick = e => { goOnline(); (e.currentTarget as HTMLElement).blur(); };
 $('go-local').onclick = e => { goLocal(); (e.currentTarget as HTMLElement).blur(); };
 for (const [id, set] of [['delay', (n: number) => { slow.delay = n; }], ['loss', (n: number) => { slow.loss = n / 100; }]] as const)

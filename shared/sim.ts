@@ -2,6 +2,7 @@
 import { MAPS, SPAWN, type Box } from './map.ts';
 import { chance, damageProp, freshRoom, loadAt, loads, mapOf, pickUp, ridden, shoot, stepArms, stepLoads, toss, walls, type Room, HELD, liftable, lifted, putDown, stepHeld, throwProp } from './arms.ts';
 import { AIM_MAX, AIM_STEP, GUNS, TOSS_ANGLE, WRENCH } from './weapons.ts';
+import { READY, mates, seaOf, stepMatch, type Match } from './match.ts';
 import { AIR, BLOCK_COST, COMBO_TICKS, ESCAPE, GRAB, GUARD_BREAK, HOLD_SECONDS, HOLD_SPEED, HOLD_UP, KICK, SAFE_TICKS, STRIKES, SWEEP, THROW, THROWN } from './melee.ts';
 
 export const DT = 1 / 60;
@@ -98,7 +99,7 @@ export interface Fighter {
   home: { x: number; y: number };
 }
 /** `broken` marks smashed panes. They stay broken for the whole round. */
-export interface World extends Room { tick: number; fighters: Fighter[] }
+export interface World extends Room { tick: number; fighters: Fighter[]; match?: Match }
 
 export const HALF = 5;
 export const TALL = 25;
@@ -150,6 +151,7 @@ export function isFalling(w: World, f: Fighter) {
 export function step(w: World, inputs: number[], t: Tuning = DEFAULT_TUNING, only?: Set<number>) {
   const runs = (f: Fighter, i: number) => f.active && (!only || only.has(i));
   w.tick++;
+  if (w.match?.phase === READY) inputs = []; // nobody moves before the start
   stepLoads(w, !only);
   w.fighters.forEach((f, i) => { if (runs(f, i)) stepFighter(w, f, i, inputs[i] ?? 0, t, !only); });
   stepArms(w, only);
@@ -157,6 +159,7 @@ export function step(w: World, inputs: number[], t: Tuning = DEFAULT_TUNING, onl
   fight(w, runs, !only);
   w.fighters.forEach((f, i) => { if (runs(f, i)) keepHold(w, f); });
   stepHeld(w, only);
+  if (w.match && !only) stepMatch(w);
   // Whoever was carrying or holding is gone (fell in the sea, knocked out): let go
   w.fighters.forEach((f, i) => {
     if (!runs(f, i)) return;
@@ -186,11 +189,11 @@ function fight(w: World, runs: (f: Fighter, i: number) => boolean, full: boolean
       });
       if (full) mapOf(w).props.forEach((p, k) => { if (!(f.struck & 256 << k) && inFront(f, { x: w.props[k].x + p.w / 2 } as Fighter, reach + 5) && f.y - s.top < w.props[k].y + p.h && f.y - s.bottom > w.props[k].y) { f.struck |= 256 << k; damageProp(w, k, s.damage); } });
       w.fighters.forEach((o, j) => {
-        if (j === i || !o.active || f.struck & 1 << j || o.safeT || ['roll', 'tuck', 'carried', 'down', 'held', 'ko'].includes(o.mode)) return;
+        if (j === i || !o.active || f.struck & 1 << j || o.safeT || mates(w, i, j) || ['roll', 'tuck', 'carried', 'down', 'held', 'ko'].includes(o.mode)) return;
         if (inFront(f, o, reach) && f.y - s.top < o.y && f.y - s.bottom > o.y - heightOf(o)) { f.struck |= 1 << j; hitList.push([f, o]); }
       });
     } else if (f.mode === 'grab' && f.modeT >= GRAB.start && f.modeT <= GRAB.active) {
-      const j = w.fighters.findIndex((o, j) => j !== i && o.active && !o.safeT && ['move', 'block', 'hurt', 'aim', 'toss'].includes(o.mode)
+      const j = w.fighters.findIndex((o, j) => j !== i && o.active && !o.safeT && !mates(w, i, j) && ['move', 'block', 'hurt', 'aim', 'toss'].includes(o.mode)
         && o.grounded && heightOf(o) === TALL && Math.abs(o.y - f.y) < 6 && inFront(f, o, GRAB.reach));
       if (j >= 0) grabs.push([f, j]);
       else lifts.push([f, i]);
@@ -270,7 +273,7 @@ function tackle(w: World, f: Fighter, i: number) {
   if (f.carrying >= 0 && w.fighters[f.carrying].mode !== 'carried') f.carrying = -1; // shot or blown out of our arms
   if (f.mode === 'dive' && f.carrying < 0) {
     const safe: Mode[] = ['roll', 'dive', 'carried', 'down', 'ko', 'held', 'hold', 'ride'];
-    f.carrying = w.fighters.findIndex((o, j) => j !== i && o.active && !safe.includes(o.mode)
+    f.carrying = w.fighters.findIndex((o, j) => j !== i && o.active && !mates(w, i, j) && !safe.includes(o.mode)
       && Math.abs(o.x - (f.x + f.face * 4)) < 12 && !o.safeT && f.y > o.y - heightOf(o) - GRAB_REACH && f.y - LOW < o.y);
     if (f.carrying >= 0) { const o = w.fighters[f.carrying]; setMode(o, 'carried'); o.sprint = 0; o.crouch = false; }
   }
@@ -303,6 +306,7 @@ const smother = (f: Fighter) => { f.burn = Math.max(0, f.burn - 1); };
 export function setMode(f: Fighter, m: Mode) { f.mode = m; f.modeT = 0; }
 
 function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, full: boolean) {
+  if (w.match && f.mode === 'ko' && f.y > seaOf(w) + 24) { f.modeT += DT; return; } // under water
   const held = (b: number) => (input & b) !== 0;
   const pressed = (b: number) => held(b) && !(f.prevInput & b);
   const dir = (held(Btn.right) ? 1 : 0) - (held(Btn.left) ? 1 : 0);
@@ -457,7 +461,7 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
       break;
     case 'ko':
       f.vx = approach(f.vx, 0, 500 * DT);
-      if (f.modeT > KO_SECONDS) { respawn(f); return; }
+      if (f.modeT > KO_SECONDS && !w.match) { respawn(f); return; }
       break;
     case 'down':
       if (f.grounded) f.vx = approach(f.vx, 0, 420 * DT);
@@ -534,6 +538,7 @@ function move(w: World, f: Fighter) {
   if (smashing) smashGlass(w, nx, f.y - 0.01, h);
   // A hair shorter than the fighter, so that a head against a ceiling is not taken for a wall
   for (const b of walls(w)) if (hits(nx, f.y - 0.01, h - 0.02, b)) {
+    if (f.vy >= 0 && b.y > f.y - 2.5 && b.y < f.y && !walls(w).some(o => hits(nx, b.y - 0.01, h - 0.02, o))) { f.y = b.y; continue; } // a tiny step, as from glass onto the floor
     nx = (f.vx || b.x + b.w / 2 - f.x) > 0 ? b.x - HALF : b.x + b.w + HALF;
     f.vx = 0;
     if (f.mode === 'dive') setMode(f, 'tumble'); // hit a wall: the landing will not be clean
@@ -571,7 +576,8 @@ function move(w: World, f: Fighter) {
   f.grounded = landed;
   f.fallFrom = landed ? f.y : Math.min(f.fallFrom, f.y);
 
-  if (f.y > mapOf(w).sea + 24) {
-    respawn(f, f.splashes + 1);
+  if (f.y > seaOf(w) + 24) {
+    if (!w.match) respawn(f, f.splashes + 1);
+    else { if (f.mode !== 'ko') f.splashes++; f.health = f.burn = 0; f.vx = f.vy = 0; if (f.mode !== 'ko') setMode(f, 'ko'); } // out for this round
   }
 }

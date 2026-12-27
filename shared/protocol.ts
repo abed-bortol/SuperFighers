@@ -1,25 +1,39 @@
 // Messages between the browser and the game server.
+import type { Match } from './match.ts';
 import { MAPS } from './map.ts';
 import { mapOf, type Room } from './arms.ts';
 import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
 /** How many fighters there are to pick from. */
 export const CREWS = 9;
-export const VERSION = 22;
+export const VERSION = 23;
 export const MAX_PLAYERS = 8;
 export const SNAPSHOT_EVERY = 1; // ticks, so 60 per second
 
+/** Who sits in a place: nobody, a person, or a computer fighter (easy, normal, hard). */
+export const EMPTY = 0, PERSON = 1, BOT = 2;
+export interface Seat { kind: number; crew: number; team: number }
+export const GOALS = [1, 2, 3, 5];
+/** Why a match cannot start yet, or nothing. */
+export function notReady(seats: Seat[], people = 1) {
+  const here = seats.flatMap((s, i) => s.kind ? [s.team || 10 + i] : []);
+  if (seats.filter(s => s.kind === PERSON).length < people) return `Online needs at least ${people} people.`;
+  return here.length < 2 ? 'Add at least one opponent.' : new Set(here).size < 2 ? 'Everyone is on the same team. Change a team.' : '';
+}
 export type ToServer =
   | { t: 'join'; v: number; crew: number }
   | { t: 'in'; s: number; b: number[] } // inputs for ticks s, s+1, ...
   | { t: 'crew'; c: number }
   | { t: 'map'; m: number } // play on another map, for everyone
+  | { t: 'seat'; i: number; s: Partial<Seat> } // your own team, or a computer fighter in a free place
+  | { t: 'goal'; n: number }
+  | { t: 'start' } | { t: 'stop' } // a match, for everyone
   | { t: 'ping'; n: number };
 export type ToClient =
   | { t: 'hi'; i: number }
   | { t: 'no'; why: 'full' | 'version' }
-  | { t: 'who'; p: [slot: number, crew: number][] }
-  | { t: 's'; k: number; m: number; a: number; g: number; f: number[][]; r: number[][][] } // tick, map, last input used, broken glass bits, fighters, the rest of the room
+  | { t: 'who'; p: Seat[]; goal: number } // one seat for each place
+  | { t: 's'; k: number; m: number; a: number; b: PackedMatch | 0; g: number; f: number[][]; r: number[][][] } // tick, map, last input used, broken glass bits, fighters, the rest of the room
   | { t: 'pong'; n: number };
 
 const MODES: Mode[] = ['move', 'roll', 'dive', 'slide', 'climb', 'stagger', 'tumble', 'tuck', 'carried', 'down', 'ko', 'attack', 'block', 'grab', 'hold', 'held', 'hurt', 'aim', 'toss', 'ride'];
@@ -36,8 +50,10 @@ function unpack(a: number[]): Fighter {
   NUMS.forEach((k, i) => { (f as unknown as Record<string, number>)[k] = a[5 + i]; });
   return f;
 }
+export type PackedMatch = [phase: number, t: number, round: number, goal: number, winner: number, tide: number, teams: number[], wins: number[], bolt: [number, number, number] | 0];
+const unpackMatch = (b?: PackedMatch | 0): Match | undefined => { if (!b) return; const [phase, t, round, goal, winner, tide, teams, wins, z] = b; return { phase, t, round, goal, winner, tide, teams, wins, bolt: z ? { x: z[0], y: z[1], t: z[2] } : undefined }; };
 export const packWorld = (w: World) => ({
-  k: w.tick, m: w.map, g: w.broken.reduce((bits, b, i) => bits | +b << i, 0), f: w.fighters.flatMap((f, i) => f.active ? [pack(f, i)] : []),
+  k: w.tick, m: w.map, b: w.match ? [w.match.phase, w.match.t, w.match.round, w.match.goal, w.match.winner, round(w.match.tide), w.match.teams, w.match.wins, w.match.bolt ? [Math.round(w.match.bolt.x), w.match.bolt.y, w.match.bolt.t] : 0] as PackedMatch : 0 as const, g: w.broken.reduce((bits, b, i) => bits | +b << i, 0), f: w.fighters.flatMap((f, i) => f.active ? [pack(f, i)] : []),
   r: [
     w.shots.map(s => [s.id, s.owner, s.kind, round(s.x), round(s.y), round(s.vx), round(s.vy), s.t, s.stuck, round(s.ox), round(s.oy)]),
     w.fires.map(f => [Math.round(f.x), Math.round(f.y), f.t]),
@@ -56,8 +72,8 @@ const unpackRoom = ([shots, fires, items, props, booms, loads]: number[][][]): O
   loads: loads.map(([hp, x, y, was, vy]) => ({ hp, x, y, was, vy })),
   booms: booms.map(([id, owner, x, y, r, t]) => ({ id, owner, x, y, r, t })),
 });
-export function unpackWorld(m: { k: number; m: number; g: number; f: number[][]; r: number[][][] }): World {
+export function unpackWorld(m: { k: number; m: number; b?: PackedMatch | 0; g: number; f: number[][]; r: number[][][] }): World {
   const fighters: Fighter[] = Array.from({ length: MAX_PLAYERS }, () => ({ ...newFighter(), active: false }));
   for (const a of m.f) fighters[a[0]] = unpack(a);
-  return { tick: m.k, map: m.m, fighters, broken: MAPS[m.m].glass.map((_, i) => !!(m.g >> i & 1)), ...unpackRoom(m.r) };
+  return { match: unpackMatch(m.b), tick: m.k, map: m.m, fighters, broken: MAPS[m.m].glass.map((_, i) => !!(m.g >> i & 1)), ...unpackRoom(m.r) };
 }

@@ -124,5 +124,7 @@ const craneDeck: GameMap = {
     { x: 65, y: 220, kinds: [13] }, { x: 677, y: 430, kinds: [13] }, { x: 370, y: 325, kinds: [13] }, { x: 570, y: 115, kinds: [14] }, // healing: the medkit is out on the crane arm
   ],
 };
+/** The practice room is only for trying things out: matches need a map where everyone can reach everyone. */
+export const arenaFor = (map: number) => map === PRACTICE ? CRANE_DECK : map;
 export const PRACTICE = 0, CRANE_DECK = 1;
 export const MAPS: GameMap[] = [practice, craneDeck, windYard, billboard, pumpHall, wreckReef, frostStation, redCanyon, neonMarket];

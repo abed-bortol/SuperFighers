@@ -3,18 +3,21 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { freshRoom } from '../shared/arms.ts';
-import { CRANE_DECK, MAPS } from '../shared/map.ts';
+import { CRANE_DECK, MAPS, arenaFor } from '../shared/map.ts';
 import { DEFAULT_TUNING, leave, newFighter, step, type World } from '../shared/sim.ts';
-import { CREWS, MAX_PLAYERS, SNAPSHOT_EVERY, VERSION, packWorld, type ToClient } from '../shared/protocol.ts';
+import { botInput, newBrain, type Brain } from '../shared/bots.ts';
+import { MATCH_OVER, newMatch } from '../shared/match.ts';
+import { BOT, CREWS, EMPTY, GOALS, MAX_PLAYERS, PERSON, SNAPSHOT_EVERY, VERSION, notReady, packWorld, type Seat, type ToClient } from '../shared/protocol.ts';
 
-interface Player { ws: WebSocket; slot: number; crew: number; queue: { s: number; b: number }[]; got: number; used: number; held: number; dry: number; ready: boolean; spare: number; seen: number }
+interface Player { ws: WebSocket; slot: number; queue: { s: number; b: number }[]; got: number; used: number; held: number; dry: number; ready: boolean; spare: number; seen: number }
 
 const TICK_MS = 1000 / 60;
 const WAIT_FOR = 2; // inputs kept in hand to hide small delivery gaps
 
 export function startGame(port: number, page: string, map = CRANE_DECK) {
   let { starts } = MAPS[map], changed = 0;
-  const players = new Map<number, Player>();
+  const players = new Map<number, Player>(), brains = new Map<number, Brain>();
+  const nobody = (i: number): Seat => ({ kind: EMPTY, crew: i % CREWS, team: 0 }), seats = Array.from({ length: MAX_PLAYERS }, (_, i) => nobody(i)); let goal = 2;
   const world: World = { tick: 0, ...freshRoom(map), fighters: starts.map(p => ({ ...newFighter(p.x, p.y), active: false })) };
 
   const http = createServer(async (req, res) => {
@@ -30,7 +33,10 @@ export function startGame(port: number, page: string, map = CRANE_DECK) {
 
   const send = (ws: WebSocket, m: ToClient) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); };
   const everyone = (m: ToClient) => { for (const p of players.values()) send(p.ws, m); };
-  const who = () => everyone({ t: 'who', p: [...players.values()].map(p => [p.slot, p.crew]) });
+  const who = () => everyone({ t: 'who', p: seats, goal });
+  const range = (n: unknown, most: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= most;
+  /** Back to walking around freely, without a match. */
+  const free = () => { brains.clear(); Object.assign(world, freshRoom(map), { match: undefined, fighters: starts.map((p, i) => ({ ...newFighter(p.x, p.y), face: p.face ?? 1, active: players.has(i) })) }); };
   const crewId = (n: unknown) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < CREWS ? n as number : 0;
 
   wss.on('connection', ws => {
@@ -41,8 +47,8 @@ export function startGame(port: number, page: string, map = CRANE_DECK) {
     ws.on('close', () => {
       clearInterval(beat);
       if (!me) return;
-      players.delete(me.slot); leave(world, me.slot); who();
-      if (!players.size) Object.assign(world, freshRoom(map)); // an empty room is a fresh room
+      players.delete(me.slot); leave(world, me.slot); seats[me.slot] = nobody(me.slot); if (world.match) world.match.teams[me.slot] = -1; who();
+      if (!players.size) { free(); seats.forEach((_, i) => { seats[i] = nobody(i); }); goal = 2; } // an empty room is a fresh room
     });
     ws.on('message', raw => {
       let m: any; try { m = JSON.parse(String(raw)); } catch { return; }
@@ -50,16 +56,29 @@ export function startGame(port: number, page: string, map = CRANE_DECK) {
       if (m.t === 'ping' && Number.isFinite(m.n)) send(ws, { t: 'pong', n: m.n });
       else if (m.t === 'join' && !me) {
         if (m.v !== VERSION) { send(ws, { t: 'no', why: 'version' }); ws.close(); return; }
-        const slot = world.fighters.findIndex((_, i) => !players.has(i));
+        // A free place, or else that of a computer fighter
+        const empty = seats.findIndex(s => !s.kind), slot = empty >= 0 ? empty : seats.findIndex(s => s.kind >= BOT), taken = slot >= 0 && seats[slot].kind >= BOT;
         if (slot < 0) { send(ws, { t: 'no', why: 'full' }); ws.close(); return; }
-        me = { ws, slot, crew: crewId(m.crew), queue: [], got: 0, used: 0, held: 0, dry: 0, ready: false, spare: 99, seen: 0 };
+        me = { ws, slot, queue: [], got: 0, used: 0, held: 0, dry: 0, ready: false, spare: 99, seen: 0 };
         players.set(slot, me);
-        world.fighters[slot] = { ...newFighter(starts[slot].x, starts[slot].y), face: starts[slot].face ?? 1 };
+        seats[slot] = { kind: PERSON, crew: crewId(m.crew), team: seats[slot].team }; brains.delete(slot);
+        if (!world.match) world.fighters[slot] = { ...newFighter(starts[slot].x, starts[slot].y), face: starts[slot].face ?? 1 };
+        else if (!taken) world.match.teams[slot] = 0; // in from the next round
         send(ws, { t: 'hi', i: slot }); who();
-      } else if (m.t === 'crew' && me) { me.crew = crewId(m.c); who(); }
-      else if (m.t === 'map' && me && Number.isInteger(m.m) && MAPS[m.m] && m.m !== map && Date.now() - changed > 1000) {
-        map = m.m; changed = Date.now(); ({ starts } = MAPS[map]); Object.assign(world, freshRoom(map));
-        world.fighters = starts.map((p, i) => ({ ...newFighter(p.x, p.y), face: p.face ?? 1, active: players.has(i) }));
+      } else if (m.t === 'crew' && me) { seats[me.slot].crew = crewId(m.c); who(); }
+      else if (m.t === 'seat' && me && !world.match && range(m.i, MAX_PLAYERS - 1) && m.s && typeof m.s === 'object') {
+        // Anyone may set up the teams and the computer fighters, but nobody else's fighter
+        const s = seats[m.i], own = m.i === me.slot; if (s.kind === PERSON && !own) { if (!range(m.s.team, 4)) return; s.team = m.s.team; who(); return; }
+        if (range(m.s.team, 4)) s.team = m.s.team; if (range(m.s.crew, CREWS - 1)) s.crew = m.s.crew;
+        if (!own && range(m.s.kind, BOT + 2) && m.s.kind !== PERSON) s.kind = m.s.kind;
+        who();
+      } else if (m.t === 'goal' && me && !world.match && GOALS.includes(m.n)) { goal = m.n; who(); }
+      else if (m.t === 'start' && me && (!world.match || world.match.phase === MATCH_OVER)) {
+        if (notReady(seats, 2)) return; brains.clear(); seats.forEach((s, i) => { if (s.kind >= BOT) brains.set(i, newBrain(s.kind - BOT)); });
+        map = arenaFor(map); starts = MAPS[map].starts; const { tick } = world; Object.assign(world, newMatch(map, seats.map(s => s.kind ? s.team : -1), goal), { tick }); who();
+      } else if (m.t === 'stop' && me && world.match) { free(); who(); }
+      else if (m.t === 'map' && me && (!world.match || world.match.phase === MATCH_OVER) && Number.isInteger(m.m) && MAPS[m.m] && m.m !== map && Date.now() - changed > 300) {
+        map = m.m; changed = Date.now(); ({ starts } = MAPS[map]); free();
       }
       else if (m.t === 'in' && me && Number.isInteger(m.s) && Array.isArray(m.b) && m.b.length <= 30) {
         for (let i = 0; i < m.b.length; i++) {
@@ -93,6 +112,7 @@ export function startGame(port: number, page: string, map = CRANE_DECK) {
       if (!players.size) continue;
       const inputs = world.fighters.map(() => 0);
       for (const p of players.values()) inputs[p.slot] = nextInput(p);
+      for (const [i, b] of brains) inputs[i] = botInput(world, i, b);
       step(world, inputs, DEFAULT_TUNING);
       if (world.tick % SNAPSHOT_EVERY === 0) { const w = packWorld(world); for (const p of players.values()) send(p.ws, { t: 's', a: p.used, ...w }); }
     }

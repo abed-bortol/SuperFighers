@@ -30,6 +30,12 @@ function places(m: GameMap) {
   return { near, from };
 }
 
+it('nobody stops at the small step between a glass floor and the floor beside it', () => {
+  let n = 0; MAPS.forEach((m, id) => m.glass.forEach(g => { if (g.w < 20) return; for (const dir of [-1, 1]) {
+    const w = at(id, g.x + g.w / 2, g.y); w.props.forEach(p => { p.hp = 0; }); if (w.fighters[0].y > g.y + 1) continue; run(w, 60, dir > 0 ? R : L); n++; expect(Math.abs(w.fighters[0].x - g.x - g.w / 2), m.name + JSON.stringify(g)).toBeGreaterThan(g.w / 2 + 8);
+  } })); expect(n).toBeGreaterThan(10);
+});
+
 describe.each(MAPS.map((m, i) => [m.name, m, i] as const).slice(1))('%s', (_, m, id) => {
   it('starts, items and breakable things rest on a floor, inside the limits', () => {
     const floors = floorsOf(m), w = newWorld(id), on = (p: { x: number; y: number }) => floors.some(b => p.x - 4 > b.x && p.x + 4 < b.x + b.w && Math.abs(b.y - p.y) <= 1);

@@ -5,11 +5,13 @@ import { startGame } from '../server/game.ts';
 import { CRANE_DECK, MAPS, PRACTICE } from '../shared/map.ts';
 import { loadAt } from '../shared/arms.ts';
 import { CREW } from '../client/src/fighters.ts';
-import { CREWS, VERSION, packWorld, unpackWorld } from '../shared/protocol.ts';
+import { BOT, CREWS, PERSON, VERSION, packWorld, unpackWorld } from '../shared/protocol.ts';
+import { FIGHT, MATCH_OVER, READY, ROUND_OVER } from '../shared/match.ts';
 import { Btn, escapeKeys, newWorld, step } from '../shared/sim.ts';
 
 let closers: (() => unknown)[] = [];
 afterEach(async () => { for (const c of closers.reverse()) await c(); closers = []; });
+const people = (n: NetGame) => n.seats.filter(q => q.kind === PERSON).length;
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 async function serve(map = PRACTICE) { const g = await startGame(0, 'dist/index.html', map); closers.push(g.close); return g; }
 async function join(port: number, delay = 0, loss = 0) {
@@ -33,11 +35,11 @@ describe('online', () => {
   });
   it('two players see each other move, and a place is freed when someone leaves', async () => {
     const g = await serve(), a = await join(g.port), b = await join(g.port); await wait(100);
-    expect([a.net.me, b.net.me]).toEqual([0, 1]); expect(a.net.crews.size).toBe(2);
+    expect([a.net.me, b.net.me]).toEqual([0, 1]); expect(people(a.net)).toBe(2);
     await play(700, (n, now) => { a.net.tick(n < 20 ? Btn.right : 0); b.net.tick(0); a.net.frame(now, 1); b.net.frame(now, 1); });
     const seen = b.net.frame(performance.now(), 1).find(s => s.slot === 0)!;
     expect(seen.x).toBeGreaterThan(95); expect(Math.abs(seen.x - a.net.world!.fighters[0].x)).toBeLessThan(1);
-    a.ws.close(); await wait(100); expect(g.world.fighters[0].active).toBe(false); expect(b.net.crews.size).toBe(1);
+    a.ws.close(); await wait(100); expect(g.world.fighters[0].active).toBe(false); expect(people(b.net)).toBe(1);
   });
   it('accepts 8 players and turns away the 9th', async () => {
     const g = await serve(); for (let i = 0; i < 8; i++) await join(g.port); await wait(60);
@@ -50,7 +52,7 @@ describe('online', () => {
   });
   it('every fighter can be picked and is seen by the others', async () => {
     expect(CREW).toHaveLength(CREWS); const g = await serve(), a = await join(g.port), b = await join(g.port); await wait(100);
-    for (const c of [CREWS - 2, CREWS - 1]) { a.ws.send(JSON.stringify({ t: 'crew', c })); await wait(80); expect(b.net.crews.get(0)).toBe(c); }
+    for (const c of [CREWS - 2, CREWS - 1]) { a.ws.send(JSON.stringify({ t: 'crew', c })); await wait(80); expect(b.net.seats[0].crew).toBe(c); }
   });
   it('Crane Deck online: both see the same map, places and falling loads', async () => {
     const g = await serve(CRANE_DECK), a = await join(g.port), b = await join(g.port); await wait(120); const { starts, spots } = MAPS[CRANE_DECK];
@@ -170,4 +172,30 @@ describe('online', () => {
     expect(held).toBeGreaterThan(30); expect(seenB).toBeGreaterThan(30); expect([boomA, boomB, ghost]).toEqual([1, 1, 0]); expect(jump).toBeLessThan(16);
     expect(g.world.fighters[1].health).toBeLessThan(80); expect(a.net.world!.props[k].hp).toBe(0);
   }, 9000);
+  it('a match online: needs two people, fills up with computer fighters, and everyone sees the same result', async () => {
+    const g = await serve(), a = await join(g.port, 60), say = (o: object) => a.ws.send(JSON.stringify(o)); await wait(200);
+    say({ t: 'seat', i: 2, s: { kind: BOT + 1, crew: 4, team: 1 } }); say({ t: 'start' }); await wait(80); expect(g.world.match).toBeUndefined(); // alone with a computer is offline play
+    const b = await join(g.port, 60); await wait(200); expect(b.net.seats[2]).toEqual({ kind: BOT + 1, crew: 4, team: 1 }); expect(b.net.me).toBe(1);
+    say({ t: 'seat', i: 1, s: { kind: 0, crew: 7 } }); say({ t: 'goal', n: 1 }); say({ t: 'start' }); await wait(200); // nobody can put a person out or change their fighter
+    expect(g.world.match!.phase).toBe(READY); expect(b.net.seats[1]).toMatchObject({ kind: PERSON, crew: 2 }); expect(g.world.match!.teams.filter(t => t >= 0)).toHaveLength(3);
+    const x = b.net.world!.fighters[1].x; await play(300, () => { a.net.tick(0); b.net.tick(Btn.right); }); expect(b.net.world!.fighters[1].x).toBeCloseTo(x, 1); // no early start
+    await wait(1700); expect(b.net.world!.match!.phase).toBe(FIGHT);
+    for (const i of [0, 2]) g.world.fighters[i].health = 0; await wait(1000); expect(b.net.world!.match!.phase).toBe(ROUND_OVER); expect(b.net.world!.match!.wins[1]).toBe(1); expect(a.net.world!.match).toEqual(expect.objectContaining({ winner: 11 }));
+    await wait(3500); expect(a.net.world!.match!.phase).toBe(MATCH_OVER); say({ t: 'stop' }); await wait(200); expect(b.net.world!.match).toBeUndefined(); expect(g.world.fighters.filter(f => f.active)).toHaveLength(2);
+  });
+  it('joining in the middle of a match waits for the next round, and leaving ends it for the one who leaves', async () => {
+    const g = await serve(), a = await join(g.port), b = await join(g.port); await wait(80); a.ws.send(JSON.stringify({ t: 'start' })); await wait(80);
+    const c = await join(g.port); await wait(80); expect(g.world.fighters[2].active).toBe(false); expect(g.world.match!.teams[2]).toBe(0); expect(c.net.me).toBe(2);
+    g.world.match!.phase = ROUND_OVER; g.world.match!.t = 205; await wait(200); expect(g.world.match!.round).toBe(2); expect(g.world.fighters[2].active).toBe(true);
+    b.ws.close(); await wait(100); expect(g.world.match!.teams[1]).toBe(-1); expect(g.world.fighters[1].active).toBe(false);
+  });
+  it('a person takes the place of a computer fighter when all are taken', async () => {
+    const g = await serve(), a = await join(g.port); await wait(60); for (let i = 1; i < 8; i++) a.ws.send(JSON.stringify({ t: 'seat', i, s: { kind: BOT } })); await wait(80);
+    const b = await join(g.port); await wait(80); expect(b.net.me).toBe(1); expect(people(a.net)).toBe(2);
+  });
+  it('after everyone has left, the places are fresh and separate again', async () => {
+    const g = await serve(), a = await join(g.port); await wait(60); a.ws.send(JSON.stringify({ t: 'seat', i: 3, s: { kind: BOT, team: 2 } })); await wait(60); a.ws.close(); await wait(80);
+    const b = await join(g.port); await wait(60); expect(b.net.seats[3]).toMatchObject({ kind: 0, team: 0 }); b.ws.send(JSON.stringify({ t: 'seat', i: 1, s: { kind: BOT, team: 1 } })); await wait(60);
+    expect(b.net.seats.map(s => s.team)).toEqual([0, 1, 0, 0, 0, 0, 0, 0]);
+  });
 });
