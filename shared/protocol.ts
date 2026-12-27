@@ -3,7 +3,9 @@ import { GLASS, PROPS, SPOTS } from './map.ts';
 import type { Room } from './arms.ts';
 import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
-export const VERSION = 16;
+/** How many fighters there are to pick from. */
+export const CREWS = 8;
+export const VERSION = 17;
 export const MAX_PLAYERS = 8;
 export const SNAPSHOT_EVERY = 1; // ticks, so 60 per second
 

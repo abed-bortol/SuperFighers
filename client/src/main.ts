@@ -258,7 +258,7 @@ function effects(shown: Shown[], dt: number) {
 
 /** A picture of what the fighter holds, with how much is left. */
 // One small card for each player, above the map
-const faces = CREW.map(c => { const cv = document.createElement('canvas'); cv.width = 20; cv.height = 18; cv.getContext('2d')!.drawImage(drawFrame(c, ANIM.idle[0]), Math.round(FOOT.x * SIZE) - 10, Math.round(FOOT.y * SIZE) - 26, 20, 18, 0, 0, 20, 18); return cv.toDataURL(); });
+const faces = CREW.map(c => { const cv = document.createElement('canvas'); cv.width = 20; cv.height = 20; cv.getContext('2d')!.drawImage(drawFrame(c, ANIM.idle[0]), Math.round(FOOT.x * SIZE) - 10, Math.round(FOOT.y * SIZE) - 28, 20, 20, 0, 0, 20, 20); return cv.toDataURL(); });
 const icons = GEAR.map(a => a && a.cv.toDataURL());
 const cards = heroes.map((_, slot) => {
   const el = document.createElement('div'); el.className = 'card'; el.hidden = true;

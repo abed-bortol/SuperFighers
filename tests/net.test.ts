@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { NetGame, SlowLine } from '../client/src/net.ts';
 import { startGame } from '../server/game.ts';
-import { VERSION, packWorld, unpackWorld } from '../shared/protocol.ts';
+import { CREW } from '../client/src/fighters.ts';
+import { CREWS, VERSION, packWorld, unpackWorld } from '../shared/protocol.ts';
 import { Btn, escapeKeys, newWorld, step } from '../shared/sim.ts';
 
 let closers: (() => unknown)[] = [];
@@ -44,6 +45,10 @@ describe('online', () => {
     const g = await serve(), a = await join(g.port); await wait(60); const x = g.world.fighters[0].x;
     for (const s of ['{', 'null', '[]', '7', '{"t":"in"}', '{"t":"in","s":1,"b":["x",null,1e9]}', '{"t":"in","s":-5,"b":[2,2]}', '{"t":"crew","c":99}', '{"t":"s","k":1}']) a.ws.send(s);
     await wait(200); expect(g.world.fighters[0].active).toBe(true); expect(Math.abs(g.world.fighters[0].x - x)).toBeLessThan(5); expect(a.ws.readyState).toBe(1);
+  });
+  it('every fighter can be picked and is seen by the others', async () => {
+    expect(CREW).toHaveLength(CREWS); const g = await serve(), a = await join(g.port), b = await join(g.port); await wait(100);
+    for (const c of [CREWS - 2, CREWS - 1]) { a.ws.send(JSON.stringify({ t: 'crew', c })); await wait(80); expect(b.net.crews.get(0)).toBe(c); }
   });
   it('pages from other sites cannot connect', async () => {
     const g = await serve(); const ws = new WebSocket(`ws://localhost:${g.port}/ws`, { origin: 'http://evil.example' });

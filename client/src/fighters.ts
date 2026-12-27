@@ -1,10 +1,13 @@
 // Pixel fighters, drawn in code. Every frame is built from a small skeleton,
 // so all crew members share one set of animations.
-export interface Crew { name: string; role: string; colors: Record<string, string>; coat: 'long' | 'short' | 'cape'; head: string[]; back: string[] }
+export interface Crew { name: string; role: string; colors: Record<string, string>; coat: 'long' | 'short' | 'cape'; head: string[]; back: string[];
+  /** Where the top left of the two heads goes, for heads wider or taller than usual. */
+  headAt?: V; backAt?: V }
 
 const SKINS = { light: ['#f0b98d', '#c98662'], tan: ['#c98a5b', '#9c6240'], dark: ['#8a5636', '#643a25'] };
 const pal = (skin: keyof typeof SKINS, c: Record<string, string>) => ({ s: SKINS[skin][0], d: SKINS[skin][1], e: '#10181c', ...c });
 
+// Colors: s d skin, e eyes, c C coat, p P legs, t trim. Optional: a A arms, x X shoes, z sole. The rest is up to each head
 export const CREW: Crew[] = [
   { name: 'Marlow', role: 'Skipper', coat: 'long',
     colors: pal('light', { h: '#ffc62e', H: '#d08a14', c: '#ffc62e', C: '#d08a14', t: '#fff0c2', p: '#2f4a5a', P: '#213642', b: '#3a2a22' }),
@@ -30,6 +33,14 @@ export const CREW: Crew[] = [
     colors: pal('tan', { h: '#f4f1e4', H: '#b9b7aa', c: '#ff7a2f', C: '#bf4d17', t: '#f6ff8f', g: '#54c8e8', p: '#3a3f4a', P: '#282c35', b: '#5a2f1c' }),
     head: ['...hhhhh..', '..hhthhhh.', '.hhhthhhh.', '.HHHHHHHHH', '..btttttt.', '..bsggsgg.', '..bssssss.', '..dssdds..', '...dsss...'],
     back: ['...hhhh...', '..hhtthh..', '.hhhtthhh.', '.hhhtthhh.', 'HHHHHHHHHH', '.tttttttt.', '.bbbbbbbb.', '..bssssb..', '...dssd...'] },
+  { name: 'Aicha', role: 'Stunt pilot', coat: 'short', headAt: [-9, -9], backAt: [-7, -9],
+    colors: pal('light', { s: '#ffdcc4', d: '#e0a48c', e: '#3f94ea', k: '#1c2140', h: '#f8d25c', H: '#c8922c', r: '#d8344a', q: '#f7a3ac', c: '#33407f', C: '#222b5a', t: '#ffcf4a', p: '#33407f', P: '#222b5a', x: '#d8344a', X: '#96233a', z: '#f6e3c4' }),
+    head: ['.....hhhhhh...', '..hhhhhhhhhhh.', '.hhrhhhhhhhhhh', 'hhHrhhhhhsshhh', 'hh..hhsssssshh', 'hh..hsskssksh.', 'hH..hssessesh.', 'hh..Hsqssssqs.', 'hH...ssssrss..', '.hH...dsss....', '..h...........'],
+    back: ['....hhhhhh....', '...hhhhhhhh...', '...hhhhhhhh...', '...hhhrrhhh...', '...hhHhhHhh...', '...hhHhhHhh...', '...HhHhhHhH...', '....sHhhHs....', '.....HhhH.....', '.....HhhH.....', '......hh......', '......hH......'] },
+  { name: 'Wissam', role: 'Deck robot', coat: 'short', headAt: [-8, -9], backAt: [-5, -9],
+    colors: pal('light', { s: '#e6eaf5', d: '#2f9d90', e: '#4fe0c8', k: '#141625', y: '#ffc268', o: '#f2a03a', O: '#b8702a', w: '#dfe0f0', W: '#a3a4c0', c: '#4fd6c2', C: '#2f9d90', t: '#a4f5e6', a: '#4a4b5e', A: '#34354a', p: '#5b5c70', P: '#3d3e52', x: '#f6f6fc', X: '#b9bacb', z: '#f2a03a' }),
+    head: ['....yyyyyyyy.', '...oooooooooo', 'oooooooooooo.', '.OOOOOOOOOOO.', '...wwwwwwwwww', '...wkkkkkkkkw', '...wkeekkeekw', '...wkeekkeekw', '...WkkkkkkkkW', '....WWWWWWWW.'],
+    back: ['.yyyyyyyy.', 'oooooooooo', 'oooooooooo', 'OOOOOOOOOO', '.OOOOOOOO.', 'wwwwwwwwww', 'wwwwwwwwww', 'wwwwwwwwww', 'WwwwwwwwwW', '.WWWWWWWW.'] },
 ];
 
 type V = [number, number];
@@ -144,7 +155,7 @@ export function drawFrame(c: Crew, p: Pose): HTMLCanvasElement {
     const f = p.feet[i], ankle: V = [f[0], f[1] - 2];
     const kn = p.knees?.[i] ?? [(p.hip[0] + f[0]) / 2 + 1, (p.hip[1] + f[1]) / 2] as V;
     seg([p.hip[0] + (i ? -1 : 1), p.hip[1]], kn, col, 3); seg(kn, ankle, col, 3);
-    for (let x = -1; x < 4; x++) for (let y = -2; y < 0; y++) if (x < 3 || y === -1) put(f[0] + x - 1, f[1] + y + 1, boot);
+    for (let x = -1; x < 4; x++) for (let y = -2; y < 0; y++) if (x < 3 || y === -1) put(f[0] + x - 1, f[1] + y + 1, y === -1 ? k.z ?? boot : boot);
   };
   const arm = (i: 0 | 1, col: string, hand: string) => {
     const s: V = [p.chest[0] + (i ? -3 : 2), p.chest[1] + 2], h = p.hands[i];
@@ -155,12 +166,12 @@ export function drawFrame(c: Crew, p: Pose): HTMLCanvasElement {
   if (p.back) {
     for (const i of [0, 1] as const) {
       const side = i ? -1 : 1, s: V = [side * 4, p.chest[1] + 2], h = p.hands[i], el: V = [side * 6, (s[1] + h[1]) / 2 + 1], f = p.feet[i];
-      seg(s, el, k.c, 3); seg(el, h, i ? k.C : k.c, 3);
+      seg(s, el, k.a ?? k.c, 3); seg(el, h, i ? k.A ?? k.C : k.a ?? k.c, 3);
       for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) put(h[0] + x, h[1] + y, k.s);
       seg([side * 2, p.hip[1]], p.knees![i], i ? k.P : k.p, 3); seg(p.knees![i], [f[0], f[1] - 2], i ? k.P : k.p, 3);
-      for (let x = -1; x < 2; x++) for (let y = -1; y < 1; y++) put(f[0] + x, f[1] + y, y ? '#2b211d' : '#1a1412');
+      for (let x = -1; x < 2; x++) for (let y = -1; y < 1; y++) put(f[0] + x, f[1] + y, y ? k.x ?? '#2b211d' : k.z ?? '#1a1412');
     }
-  } else { arm(1, k.C, k.d); leg(1, k.P, '#1a1412'); leg(0, k.p, '#2b211d'); }
+  } else { arm(1, k.A ?? k.C, k.d); leg(1, k.P, k.X ?? '#1a1412'); leg(0, k.p, k.x ?? '#2b211d'); }
   // Coat, chest down past the hips
   const len = p.hip[1] - p.chest[1] + (c.coat === 'long' ? 4 : c.coat === 'cape' ? 2 : 1);
   for (let y = 0; y <= len; y++) {
@@ -173,16 +184,20 @@ export function drawFrame(c: Crew, p: Pose): HTMLCanvasElement {
       if (c.name === 'Brine' && y === Math.round(len * .6)) col = k.t;
       if (c.name === 'Sparks' && !p.back && x === 1 && y < len - 2) col = k.t;
       if (c.name === 'Rivet' && (x === 2 || x === -2) && y < len - 2) col = k.t;
+      if (c.name === 'Aicha' && (y < 2 || y === len - 1)) col = p.back || x >= -1 ? k.r : k.X;
+      if (c.name === 'Aicha' && !p.back && (y === 4 ? x >= 0 && x < 3 : (y === 3 || y === 5) && x === 1)) col = k.t; // a gold spark
+      if (c.name === 'Wissam' && !p.back && y === 1 && x > -1 && x < 3) col = k.t;
       if (c.coat === 'cape' && y === len) col = (x & 1) ? undefined! : k.t;
       put(cx + x, p.chest[1] + y, col);
     }
   }
+  const [ax, ay] = (p.back ? c.backAt : c.headAt) ?? [-5, -8];
   (p.back ? c.back : c.head).forEach((row, r) => [...row].forEach((ch, x) => {
     if (ch === '.') return;
     const blink = p.blink && ch === 'e' ? k.d : k[ch];
-    put(p.head[0] + x - 5, p.head[1] + r - 8, blink);
+    put(p.head[0] + x + ax, p.head[1] + r + ay, blink);
   }));
-  if (!p.back) arm(0, k.c, k.s);
+  if (!p.back) arm(0, k.a ?? k.c, k.r && c.name === 'Aicha' ? k.r : k.s);
   const pix = p.tilt ? tilted(grid, p.tilt, p.about ?? 7) : grid;
   const cv = document.createElement('canvas'); cv.width = cv.height = SIZE;
   const g = cv.getContext('2d')!;

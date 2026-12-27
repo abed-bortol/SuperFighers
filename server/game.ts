@@ -5,7 +5,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { freshRoom } from '../shared/arms.ts';
 import { STARTS } from '../shared/map.ts';
 import { DEFAULT_TUNING, leave, newFighter, step, type World } from '../shared/sim.ts';
-import { MAX_PLAYERS, SNAPSHOT_EVERY, VERSION, packWorld, type ToClient } from '../shared/protocol.ts';
+import { CREWS, MAX_PLAYERS, SNAPSHOT_EVERY, VERSION, packWorld, type ToClient } from '../shared/protocol.ts';
 
 interface Player { ws: WebSocket; slot: number; crew: number; queue: { s: number; b: number }[]; got: number; used: number; held: number; dry: number; ready: boolean; spare: number; seen: number }
 
@@ -30,7 +30,7 @@ export function startGame(port: number, page: string) {
   const send = (ws: WebSocket, m: ToClient) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); };
   const everyone = (m: ToClient) => { for (const p of players.values()) send(p.ws, m); };
   const who = () => everyone({ t: 'who', p: [...players.values()].map(p => [p.slot, p.crew]) });
-  const crewId = (n: unknown) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < 6 ? n as number : 0;
+  const crewId = (n: unknown) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < CREWS ? n as number : 0;
 
   wss.on('connection', ws => {
     let me: Player | undefined, alive = true;
