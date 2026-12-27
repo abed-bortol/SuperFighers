@@ -1,7 +1,7 @@
 // Pixel art for weapons and things that break or fly. Rows of letters, one letter per pixel.
 import { canvas } from './scene.ts';
 const INK = '#0a1519';
-const P: Record<string, string> = { k: '#22343b', K: '#39434a', m: '#8b979d', q: '#6f7d4a', Q: '#4c5733', s: '#5f6b72', S: '#a9b4b8', w: '#e9f1ee', o: '#ff7a2f', O: '#bf4d17', y: '#ffc62e', Y: '#d08a14', r: '#d9483b', R: '#8f2826', t: '#2fa79b', T: '#1c746e', b: '#8a5a34', B: '#5f3b22', g: '#7fe3e0', d: '#2b211d', n: '#c08b4c' };
+const P: Record<string, string> = { k: '#22343b', K: '#39434a', m: '#8b979d', q: '#6f7d4a', Q: '#4c5733', s: '#5f6b72', S: '#a9b4b8', w: '#e9f1ee', o: '#ff7a2f', O: '#bf4d17', y: '#ffc62e', Y: '#d08a14', r: '#d9483b', R: '#8f2826', t: '#2fa79b', T: '#1c746e', b: '#8a5a34', B: '#5f3b22', g: '#7fe3e0', d: '#2b211d', n: '#c08b4c', h: '#2fae62' };
 export interface Art { cv: HTMLCanvasElement; /** Where the hand holds it, 0 to 1. */ ax: number; ay: number }
 function art(rows: string[], hx: number, hy: number): Art {
   const w = Math.max(...rows.map(r => r.length)), h = rows.length, at = (x: number, y: number) => P[rows[y]?.[x] ?? '.'];
@@ -9,7 +9,7 @@ function art(rows: string[], hx: number, hy: number): Art {
     for (let y = -1; y <= h; y++) for (let x = -1; x <= w; x++) { const c = at(x, y) ?? (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1) ? INK : undefined); if (c) { g.fillStyle = c; g.fillRect(x + 1, y + 1, 1, 1); } }
   }) };
 }
-/** By item kind: 1-8 guns, 9-11 throwables, 12 the wrench. */
+/** By item kind: 1-8 guns, 9-11 throwables, 12 the wrench, 13 the bandage, 14 the medkit. */
 export const GEAR: (Art | undefined)[] = [undefined,
   art(['.mmmmmmmm', '.ssssssmK', '.KKKKK...', '.KK.K....', 'KKK......'], 1, 3),
   art(['.....mmmmmm...', 'KKKKssssssssKK', 'K..KKKKKKKKK..', 'KK.KK..mK.....', '...KK..mK.....', '.......mK.....'], 4, 3),
@@ -23,6 +23,8 @@ export const GEAR: (Art | undefined)[] = [undefined,
   art(['.kkkk.', 'kkSkkk', 'kSkkkk', 'kkkkok', 'kkkkkk', '.kkkk.'], 3, 3),
   art(['.nn.', '.ww.', '.tt.', 'tgtt', 'tgtT', 'tgtT', 'tttT', 'tTTT'], 2, 4),
   art(['.ss.........', 'ss.rrrrrrrrr', 's..rRRRRRRRR', 'ss.r........', '.ss.........'], 9, 1),
+  art(['.wwwww...', 'wSwwwSw..', 'wwwhwww..', 'wwhhhww..', 'wwwhwww..', 'wSwwwSwww', '.wwwwwSSw'], 4, 3),
+  art(['....KKKK....', '....K..K....', 'wwwwwwwwwwww', 'wwwwwhhwwwww', 'wwwhhhhhhwww', 'wwwhhhhhhwww', 'wwwwwhhwwwww', 'SSSSSSSSSSSS'], 6, 1),
 ];
 /** How far the end of the barrel is from the grip. */
 export const barrel = (kind: number) => { const a = GEAR[kind]!; return a.cv.width * (1 - a.ax) - 1; };

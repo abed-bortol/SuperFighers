@@ -244,6 +244,8 @@ function effects(shown: Shown[], dt: number) {
     if (m.gun && !f.gun && m.fired <= dt && f.mode !== 'ko') { fallen.push({ kind: m.gun, x: x + f.face * 8, y: y - 14, vx: f.face * 25, vy: -70, t: 0 }); m.gun = 0; }
     if (f.burn && Math.random() < dt * 28 * f.burn) bits.push({ x: x + (Math.random() - .5) * 9, y: y - Math.random() * 20, vx: 0, vy: -40, life: .3 + Math.random() * .3, color: ['#ffe27a', '#ff9d3b', '#ff5a2f'][Math.floor(Math.random() * 3)], size: 2, g: -60 });
     if (!m.grounded && f.grounded && m.vy > 200) spray(8, x, y, ['#d8cdb4', '#8d9a94'], 90, 120, 12);
+    // Healed: green crosses rise
+    if (f.health > m.health + 3 && m.mode !== 'ko') for (let i = 0; i < 7; i++) { const c = { x: x + (i - 3) * 4, y: y - 6 - Math.random() * 20, vx: 0, vy: -34, life: .5 + Math.random() * .4, color: '#6fe39a', g: 0 }; bits.push({ ...c, size: 2 }, { ...c, x: c.x - 2, size: 2 }, { ...c, x: c.x + 2, size: 2 }, { ...c, y: c.y - 2, size: 2 }, { ...c, y: c.y + 2, size: 2 }); }
     if (m.mode !== f.mode && f.mode === 'roll') spray(6, x, y, ['#d8cdb4'], 80, 80);
     if (m.mode !== f.mode && f.mode === 'carried') spray(10, x, y - 10, ['#fff', '#ffd48a'], 170, 300);
     if (f.sprint && f.grounded && f.mode === 'move' && Math.random() < dt * 9) spray(2, x - f.face * 5, y, ['#d8cdb4', '#8d9a94'], 50, 60, 3);

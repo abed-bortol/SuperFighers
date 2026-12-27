@@ -57,4 +57,5 @@ export const SPOTS: { x: number; y: number; kinds: number[] }[] = [
   { x: 172, y: 290, kinds: [8, 2, 4, 7] }, { x: 85, y: 235, kinds: [3, 6] }, { x: 140, y: 180, kinds: [5, 3, 8] },
   { x: 225, y: 290, kinds: [9, 10, 11] }, { x: 470, y: 243, kinds: [11, 9] }, { x: 455, y: 120, kinds: [6, 5] },
   { x: 530, y: 290, kinds: [4, 2, 8] }, { x: 600, y: 290, kinds: [7, 6, 5] }, { x: 655, y: 290, kinds: [12] }, { x: 590, y: 200, kinds: [10, 11] },
+  { x: 258, y: 290, kinds: [13] }, { x: 110, y: 180, kinds: [13] }, { x: 466, y: 290, kinds: [13] }, { x: 655, y: 200, kinds: [14] }, // bandages, and a medkit on the cabin roof
 ];

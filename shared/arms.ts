@@ -17,7 +17,7 @@ export interface Prop { y: number; vy: number; hp: number; /** Above 0: a drum a
 export interface Boom { id: number; owner: number; x: number; y: number; r: number; t: number }
 export interface Room { broken: boolean[]; shots: Shot[]; fires: Fire[]; items: Item[]; props: Prop[]; booms: Boom[] }
 
-export const fullCount = (kind: number) => kind <= W.LAST_GUN ? W.GUNS[kind]!.ammo : kind <= W.LAST_CAN ? W.CANS[kind - W.LAST_GUN]!.count : W.WRENCH.hits;
+export const fullCount = (kind: number) => kind <= W.LAST_GUN ? W.GUNS[kind]!.ammo : kind <= W.LAST_CAN ? W.CANS[kind - W.LAST_GUN]!.count : W.AID[kind] ? 1 : W.WRENCH.hits;
 export const freshRoom = (): Room => ({
   broken: GLASS.map(() => false), shots: [], fires: [], booms: [],
   items: SPOTS.map(s => ({ kind: s.kinds[0], x: s.x, y: s.y, n: fullCount(s.kinds[0]), t: 0, turn: 0 })),
@@ -287,13 +287,14 @@ export function pickUp(w: World, f: Fighter, full: boolean, free = false) {
   if (!full) return true; // the server decides; until then only skip the attack
   const q = w.items[i], got = { ...q };
   if (i >= SPOTS.length) w.items.splice(i, 1);
-  else { const kinds = SPOTS[i].kinds; q.turn++; q.kind = kinds[q.turn % kinds.length]; q.n = fullCount(q.kind); q.t = W.ITEM_BACK; }
+  else { const kinds = SPOTS[i].kinds; q.turn++; q.kind = kinds[q.turn % kinds.length]; q.n = fullCount(q.kind); q.t = W.AID[q.kind]?.back ?? W.ITEM_BACK; }
   take(f, got); return true;
 }
-const has = (f: Fighter, kind: number) => kind <= W.LAST_GUN ? f.gun : kind <= W.LAST_CAN ? f.cans : f.tool;
-/** Not if we already have as many as we can carry. */
-const wants = (f: Fighter, q: Item) => (q.kind <= W.LAST_GUN ? (q.kind === f.gun ? f.ammo : 0) : q.kind <= W.LAST_CAN ? (q.kind - W.LAST_GUN === f.can ? f.cans : 0) : f.tool) < fullCount(q.kind);
+const has = (f: Fighter, kind: number) => kind <= W.LAST_GUN ? f.gun : kind <= W.LAST_CAN ? f.cans : W.AID[kind] ? +(f.health >= 100) : f.tool;
+/** Not if we already have as many as we can carry. Healing can always be taken, even only to keep it from the others. */
+const wants = (f: Fighter, q: Item) => !!W.AID[q.kind] || (q.kind <= W.LAST_GUN ? (q.kind === f.gun ? f.ammo : 0) : q.kind <= W.LAST_CAN ? (q.kind - W.LAST_GUN === f.can ? f.cans : 0) : f.tool) < fullCount(q.kind);
 function take(f: Fighter, q: Item) {
+  if (W.AID[q.kind]) { f.health = Math.min(100, f.health + W.AID[q.kind].heal); return; }
   const add = (have: number) => Math.min(fullCount(q.kind), have + q.n);
   if (q.kind <= W.LAST_GUN) {
     if (q.kind === f.gun) { f.ammo = add(f.ammo); return; }

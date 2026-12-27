@@ -3,7 +3,7 @@ import { explode } from '../shared/arms.ts';
 import { PROPS, SPOTS, cargo } from '../shared/map.ts';
 import { packWorld, unpackWorld } from '../shared/protocol.ts';
 import { Btn, hurt, newFighter, newWorld, step, type World } from '../shared/sim.ts';
-import { FLAMER, GUNS, MAGNUM, PISTOL, RIFLE, RPG, SHOTGUN, SMG, SNIPER } from '../shared/weapons.ts';
+import { BANDAGE, FLAMER, GUNS, MAGNUM, MEDKIT, PISTOL, RIFLE, RPG, SHOTGUN, SMG, SNIPER } from '../shared/weapons.ts';
 
 const { shoot: H, toss: J, left: L, right: R, up: U, down: D, block: G, attack: F } = Btn;
 const pair = (gap = 60, gun = PISTOL, x = 100) => { const w = newWorld(); w.items = w.items.map(q => ({ ...q, t: 1e9 })); w.fighters = [{ ...newFighter(x, 290), gun, ammo: GUNS[gun]!.ammo }, { ...newFighter(x + gap, 290), face: -1 }]; run(w, 2); return w; };
@@ -177,6 +177,19 @@ describe('pickups', () => {
   it('empty hands take what they walk over: gun, throwable and wrench', () => {
     const w = room(), f = w.fighters[0]; expect([f.gun, f.ammo, f.can, f.cans]).toEqual([PISTOL, 15, 1, 3]); Object.assign(f, { gun: 0, ammo: 0, can: 0, cans: 0, x: SPOTS[0].x - 25 }); run(w, 1); expect(f.gun).toBe(0); run(w, 20, R); expect([f.gun, f.ammo]).toEqual([RIFLE, 20]);
     f.x = SPOTS[3].x; run(w, 1); expect([f.can, f.cans]).toEqual([1, 3]); f.x = 655; run(w, 1); expect(f.tool).toBe(10); f.x = 530; run(w, 5); expect(f.gun).toBe(RIFLE);
+  });
+  it('walking over a bandage or medkit heals only someone who is hurt; it comes back later', () => {
+    for (const [kind, from, to, back] of [[BANDAGE, 40, 65, 1200], [BANDAGE, 90, 100, 1200], [MEDKIT, 1, 100, 2400]]) {
+      const w = room(), f = w.fighters[0], i = SPOTS.map(s => s.kinds[0]).lastIndexOf(kind), s = SPOTS[i]; Object.assign(f, { x: s.x, y: s.y, fallFrom: s.y }); run(w, 30); expect(w.items[i].t).toBe(0); // full health: it stays
+      f.calm = 0; f.health = from; run(w, 1); expect(f.health).toBe(to); expect(w.items[i].t).toBeGreaterThan(back - 3); f.calm = 0; f.health = 50; run(w, 50); expect(f.health).toBe(50);
+      f.health = 100; run(w, back); expect(w.items[i]).toMatchObject({ t: 0, kind }); expect([f.gun, f.ammo, f.can, f.cans, f.tool]).toEqual([PISTOL, 15, 1, 3, 0]);
+    }
+  });
+  it('with full health S + F takes healing away without any effect', () => {
+    for (const kind of [BANDAGE, MEDKIT]) {
+      const w = room(), f = w.fighters[0], i = SPOTS.map(s => s.kinds[0]).lastIndexOf(kind), s = SPOTS[i]; Object.assign(f, { x: s.x, y: s.y, fallFrom: s.y }); run(w, 5); run(w, 2, D | F);
+      expect(w.items[i].t).toBeGreaterThan(0); expect([f.health, f.gun, f.cans, f.tool]).toEqual([100, PISTOL, 3, 0]); const o = w.fighters[1]; Object.assign(o, { x: s.x, y: s.y, health: 30, calm: 0 }); run(w, 30); expect(o.health).toBe(30);
+    }
   });
   it('firing the last bullet drops the gun, and the next one is taken by walking', () => {
     for (const gun of [PISTOL, SMG, RPG, FLAMER]) { const w = room(), f = w.fighters[0]; w.fighters[1].x = 700; Object.assign(f, { gun, ammo: 1 }); tap(w, H, 45); expect([f.gun, f.ammo, f.mode]).toEqual([0, 0, 'move']); expect(w.items).toHaveLength(SPOTS.length); tap(w, H, 5); expect(f.mode).toBe('move'); f.x = SPOTS[0].x; run(w, 1); expect(f.gun).toBe(RIFLE); }

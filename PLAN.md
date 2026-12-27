@@ -40,6 +40,7 @@ strikes metal, and waves wash loose objects across the deck.
 - **Guns:** hold fire to aim, W and S move the aim smoothly, let go to shoot. Limited ammo,
   recoil and a wait between shots per weapon
 - **Throwables:** grenade (timed, everyone starts with 3), tar charge (sticky), oil bottle (fire)
+- **Healing:** bandages (25%) and a medkit (100%) lie in the arena
 - **Found tool:** pipe wrench, hits harder and wears out
 - **World:** breakable crates, fuel drums, swinging crane loads, fire that spreads
 
