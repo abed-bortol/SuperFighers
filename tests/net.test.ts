@@ -147,4 +147,14 @@ describe('online', () => {
     await play(1200, (n, now) => { a.net.tick(n < 50 ? Btn.left : 0); b.net.tick(0); const s = a.net.frame(now, 1).find(q => q.me)!; b.net.frame(now, 1); const up = Math.abs(s.f.y - o.y) < 5; if (was && !up) back++; was ||= up; });
     expect(was).toBe(true); expect(back).toBe(0); for (const w of [g.world, a.net.world!, b.net.world!]) expect(Math.hypot(w.fighters[0].x - o.x, w.fighters[0].y - o.y)).toBeLessThan(10);
   }, 9000);
+  it('a dive with someone goes through a passage online, with delay', async () => {
+    const id = MAPS.findIndex(m => m.name === 'Wind Yard'), g = await serve(id), a = await join(g.port, 80), b = await join(g.port, 80); await wait(300);
+    Object.assign(g.world.fighters[0], { x: 100, y: 560 }); Object.assign(g.world.fighters[1], { x: 44, y: 560 }); await wait(300); const apart: number[] = [], modes = new Set<string>();
+    await play(2000, (n, now) => {
+      const f = a.net.world!.fighters[0]; a.net.tick(n < 2 || (n > 4 && n < 60 && f.x > 55 && f.y > 500) ? Btn.left | (f.x < 78 ? Btn.up : 0) : 0); b.net.tick(0);
+      const s = a.net.frame(now, 1), me = s.find(q => q.slot === 0)!, o = s.find(q => q.slot === 1)!; b.net.frame(now, 1); if (n > 60) modes.add(me.f.mode); if (me.f.carrying === 1 && me.f.mode === 'dive' && me.y < 450) apart.push(Math.hypot(me.x - o.x, me.y - o.y));
+    });
+    expect(apart.length).toBeGreaterThan(5); expect(Math.max(...apart)).toBeLessThan(25); expect([...modes].at(-1)).toBe('move');
+    for (const w of [g.world, a.net.world!, b.net.world!]) expect(w.fighters.slice(0, 2).map(f => [f.y, f.health, f.mode])).toEqual([[350, 100, 'move'], [350, 100, 'move']]);
+  }, 9000);
 });

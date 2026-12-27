@@ -71,3 +71,17 @@ it('rolling through a passage keeps the roll, and someone held overhead comes al
   const id = MAPS.findIndex(m => m.name === 'Wind Yard'), w = at(id, 60, 560), f = w.fighters[0]; run(w, 3, L); run(w, 3); run(w, 4, L); run(w, 30, L | D); expect(f.y).toBe(350); expect(f.x).toBeLessThan(120);
   const v = newWorld(id); v.fighters = [newFighter(70, 560), newFighter(56, 560)]; v.fighters[0].face = -1; run(v, 2); run(v, 3, Btn.block | Btn.attack); run(v, 40); expect(v.fighters[0].mode).toBe('hold'); run(v, 60, L); expect(v.fighters[0].y).toBe(350); expect(Math.abs(v.fighters[1].x - v.fighters[0].x)).toBeLessThan(12);
 });
+it('a dive flies on through a passage from any distance, lands on the other side, and takes someone along', () => {
+  for (const name of ['Wind Yard', 'Wreck Reef', 'Frost Station', 'Red Canyon', 'Neon Market']) for (const taken of [false, true]) for (let d = 20; d < 130; d += 3) {
+    const id = MAPS.findIndex(m => m.name === name), h = MAPS[id].hatches[0], o = MAPS[id].hatches[h.to], w = newWorld(id), what = `${name} ${d} ${taken}`;
+    w.props = w.props.map(() => ({ ...w.props[0], hp: 0 })); w.fighters = [newFighter(h.x + d + 45, h.y), ...(taken ? [newFighter(h.x + d - 12, h.y)] : [])];
+    const [f, g] = w.fighters, seen: string[] = []; let dived = false, flewOut = false; run(w, 1, L); run(w, 2);
+    for (let i = 0; i < 260; i++) {
+      step(w, [dived ? 0 : f.x > h.x + d ? L : L | U]); dived ||= f.mode === 'dive'; if (seen.at(-1) !== f.mode) seen.push(f.mode);
+      if (f.door && f.mode === 'dive' && !f.grounded) { flewOut = true; if (g) expect([f.carrying, Math.abs(g.x - f.x) < 12, g.y], what).toEqual([1, true, f.y]); }
+    }
+    expect(seen, what).toEqual(['move', 'dive', 'tuck', 'move']); expect([f.mode, f.y, f.health], what).toEqual(['move', o.y, 100]);
+    if (flewOut) expect((f.x - o.x) * -o.side, what).toBeGreaterThan(15); else expect(d, what).toBeGreaterThan(90); // from far away it lands first and rolls in
+    if (g && flewOut) expect([g.y, g.health, g.mode], what).toEqual([o.y, 100, 'move']);
+  }
+});

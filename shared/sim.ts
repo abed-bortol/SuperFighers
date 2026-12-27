@@ -489,8 +489,11 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
 function travel(w: World, f: Fighter, dir: number) {
   if (f.door && dir !== f.door && f.vx * f.door <= 20) f.door = 0; // only once the key is up and the last bit of speed is gone
   if (f.door || !THROUGH.includes(f.mode)) return;
-  const all = mapOf(w).hatches, h = all.find(h => (f.x - h.x) * h.side >= 0 && Math.abs(f.x - h.x) < 12 && f.y > h.y - 14 && f.y <= h.y + 1 && (dir === h.side || f.vx * h.side > 20)); if (!h) return;
-  const o = all[h.to]; f.x = o.x; f.y = f.fallFrom = o.y; f.vx = Math.abs(f.vx) * -o.side; f.vy = 0; f.face = o.side < 0 ? 1 : -1; f.grounded = true; f.onCargo = 0; f.sprint = 0; f.door = o.side;
+  const all = mapOf(w).hatches, h = all.find(h => (f.x - h.x) * h.side >= 0 && Math.abs(f.x - h.x) < 12 && f.y > h.y - 21 && f.y <= h.y + 1 && (dir === h.side || f.vx * h.side > 20)); if (!h) return;
+  const o = all[h.to], up = o.y - h.y;
+  // In the air we come out at the same height, still flying, and so does whoever we took along in a dive
+  f.x = o.x; f.y += up; f.fallFrom += up; f.vx = Math.abs(f.vx) * -o.side; f.face = o.side < 0 ? 1 : -1; f.onCargo = 0; f.sprint = 0; f.door = o.side;
+  if (f.carrying >= 0) w.fighters[f.carrying].fallFrom += up;
 }
 
 function climb(w: World, f: Fighter, held: (b: number) => boolean, pressed: (b: number) => boolean, dir: number, t: Tuning) {
@@ -510,7 +513,15 @@ function climb(w: World, f: Fighter, held: (b: number) => boolean, pressed: (b: 
 function move(w: World, f: Fighter) {
   const h = heightOf(f), smashing = f.mode === 'dive' || f.mode === 'roll';
 
+  // A dive that comes in a little high ducks under the top edge of a passage
+  if (f.mode === 'dive' && !f.door) {
+    const h = mapOf(w).hatches.find(h => f.vx * h.side > 20 && (h.x - f.x) * h.side > 0 && (h.x - f.x) * h.side < 34 && f.y > h.y - 36 && f.y <= h.y);
+    if (h) { const top = h.y - 20; if (f.y > top) f.vy = Math.max(f.vy, (top - f.y) / DT); else { f.y = Math.min(top, f.y + 3); f.vy = 0; } }
+  }
+
   let nx = f.x + f.vx * DT;
+  // Never fly past the point where a passage begins, or we would hit the back of it
+  const mouth = mapOf(w).hatches.find(h => (h.x - f.x) * h.side > 0 && (nx - h.x) * h.side > 0 && f.y > h.y - 21 && f.y <= h.y + 1); if (mouth && !f.door) nx = mouth.x;
   if (smashing) smashGlass(w, nx, f.y - 0.01, h);
   // A hair shorter than the fighter, so that a head against a ceiling is not taken for a wall
   for (const b of walls(w)) if (hits(nx, f.y - 0.01, h - 0.02, b)) {
