@@ -21,6 +21,9 @@ describe('a match', () => {
     run(w, OVER_TICKS + 1); expect(w.match).toMatchObject({ phase: READY, round: 2 }); expect(w.fighters.every(f => f.health === 100 && f.active)).toBe(true);
     run(w, READY_TICKS); w.fighters[1].health = w.fighters[2].health = 0; run(w, DECIDE + OVER_TICKS + 5); expect(w.match).toMatchObject({ phase: MATCH_OVER, winner: 10 });
   });
+  it('endless rounds never end the match, and keep counting', () => {
+    const w = fighting([0, 0], 0); for (let n = 1; n <= 12; n++) { w.fighters[1].health = 0; run(w, DECIDE + 2); expect(w.match!.wins).toEqual([n, 0]); run(w, OVER_TICKS + 1); expect(w.match).toMatchObject({ phase: READY, round: n + 1 }); run(w, READY_TICKS); }
+  });
   it('nobody wins when the last two fall together', () => {
     const w = fighting([0, 0]); w.fighters[0].health = 0; run(w, 20); w.fighters[1].health = 0; run(w, DECIDE + 2); expect(w.match).toMatchObject({ phase: ROUND_OVER, winner: 0 }); expect(w.match!.wins).toEqual([0, 0]);
   });

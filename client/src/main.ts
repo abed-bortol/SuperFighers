@@ -14,7 +14,7 @@ import { NetGame, SlowLine, along, glide, type Shown, type Things } from './net.
 import { BOT, EMPTY, GOALS, MAX_PLAYERS, PERSON, VERSION, notReady, type Seat, type ToServer } from '../../shared/protocol.ts';
 import { FIGHT, MATCH_OVER, READY, ROUND_OVER, TIDE_AT, TIDE_WARN, newMatch, seaOf, standing } from '../../shared/match.ts';
 import { botInput, newBrain, type Brain } from '../../shared/bots.ts';
-import { TEAM_COLORS, drawMenu, drawPause, drawResults, seatName, winnerName, type MenuState } from './menu.ts';
+import { TEAM_COLORS, drawBoard, goalText, drawMenu, drawPause, drawResults, seatName, winnerName, type MenuState } from './menu.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const tex = (c: HTMLCanvasElement) => { const t = Texture.from(c); t.source.scaleMode = 'nearest'; return t; };
@@ -97,6 +97,7 @@ addEventListener('keydown', e => {
   if (typing(e) || e.ctrlKey || e.metaKey) return;
   if (e.code === 'Escape' && !link && playing === 'match' && world.match?.phase !== MATCH_OVER) { paused = !paused; menuKey = ''; return; }
   if (!$('menu').hidden) return; // the menu has its own keys
+  if (e.code === 'Tab' && world.match) { down.add(e.code); e.preventDefault(); return; }
   if (e.code in KEYS2) { down.add(e.code); if (!e.repeat) tapped[1] |= KEYS2[e.code]; two = !link && !world.match; e.preventDefault(); $('hint').hidden = true; }
   if (e.code in KEYS) { if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return; down.add(e.code); if (!e.repeat) tapped[0] |= KEYS[e.code]; e.preventDefault(); $('hint').hidden = true; }
 });
@@ -333,7 +334,7 @@ const cards = heroes.map((_, slot) => {
   return (s: Shown | undefined) => {
     set('here', !!s, () => { el.hidden = !s; }); if (!s) return; const f = s.f, name = CREW[s.crew].name, mt = world.match, won = mt?.wins[slot] ?? 0;
     set('team', mt?.teams[slot] ?? 0, () => el.style.setProperty('--team', TEAM_COLORS[mt?.teams[slot] ?? 0] || 'var(--line)'));
-    set('wins', mt ? won * 10 + mt.goal : -1, () => { q('.wins').replaceChildren(...Array.from({ length: mt?.goal ?? 0 }, (_, k) => { const i = document.createElement('i'); if (k < won) i.className = 'won'; return i; })); });
+    set('wins', mt ? won * 10 + mt.goal : -1, () => { if (mt && !mt.goal) { q('.wins').textContent = String(won); return; } q('.wins').replaceChildren(...Array.from({ length: mt?.goal ?? 0 }, (_, k) => { const i = document.createElement('i'); if (k < won) i.className = 'won'; return i; })); });
     set('crew', s.crew, () => { q<HTMLImageElement>('.face').src = faces[s.crew]; q('b').textContent = name; el.setAttribute('role', 'group'); el.setAttribute('aria-label', `Player ${slot + 1}, ${name}`); });
     set('me', s.me, () => el.classList.toggle('me', s.me)); set('ko', f.mode === 'ko', () => el.classList.toggle('ko', f.mode === 'ko'));
     set('hp', Math.round(f.health * 2), () => { const b = q('.bar i'); b.style.width = f.health + '%'; b.style.background = f.health > 35 ? '#5fd38a' : '#ff6b57'; });
@@ -474,13 +475,15 @@ function overlay() {
       walk: () => { if (link) lobby = false; else { goLocal(); playing = 'practice'; } menuKey = ''; $('hint').hidden = false; }, leave: toMenu,
     });
   }
+  const board = $('board'), points = m && box.hidden && down.has('Tab') ? [m.round, m.goal, m.teams, m.wins, st.seats].join() + JSON.stringify(st.seats) : '';
+  if (points !== boardKey) { boardKey = points; board.hidden = !points; if (points) drawBoard(board, m!, st); }
   let big = '', small = '';
-  if (m?.phase === READY) { big = `Round ${m.round}`; small = m.goal === 1 ? 'One round' : `First to win ${m.goal}`; }
+  if (m?.phase === READY) { big = `Round ${m.round}`; small = goalText(m.goal); }
   else if (m?.phase === FIGHT) { if (m.t < 50) big = 'Fight!'; else if (m.t > TIDE_WARN && m.t < TIDE_AT + 90) { big = 'The water is rising'; small = 'Climb!'; } }
   else if (m?.phase === ROUND_OVER) { const who = m.winner && winnerName(m, m.winner, st.seats, st.me, st.online); big = !who ? 'Nobody wins this round' : who === 'You' ? 'You win the round' : `${who} wins the round`; }
   if (callKey !== big) { callKey = big; const s = document.createElement('small'); s.textContent = small; $('call').replaceChildren(...(big ? [big, s] : [])); $('call').style.color = m?.phase === ROUND_OVER && m.winner < 10 ? TEAM_COLORS[m.winner] ?? '' : ''; }
 }
-let callKey = '';
+let callKey = '', boardKey = '';
 
 app.ticker.add(() => {
   const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now; acc += dt;

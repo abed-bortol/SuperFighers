@@ -193,6 +193,12 @@ describe('online', () => {
     const g = await serve(), a = await join(g.port); await wait(60); for (let i = 1; i < 8; i++) a.ws.send(JSON.stringify({ t: 'seat', i, s: { kind: BOT } })); await wait(80);
     const b = await join(g.port); await wait(80); expect(b.net.me).toBe(1); expect(people(a.net)).toBe(2);
   });
+  it('endless rounds online: points start at zero for a new person, and it stops when one is left alone', async () => {
+    const g = await serve(), a = await join(g.port), b = await join(g.port); await wait(80); a.ws.send(JSON.stringify({ t: 'goal', n: 0 })); a.ws.send(JSON.stringify({ t: 'goal', n: 7 })); a.ws.send(JSON.stringify({ t: 'start' })); await wait(100);
+    expect(b.net.world!.match!.goal).toBe(0); g.world.match!.wins = [9, 4, 0, 0, 0, 0, 0, 0]; const c = await join(g.port); await wait(80); expect(c.net.world!.match!.wins).toEqual([9, 4, 0, 0, 0, 0, 0, 0]);
+    b.ws.close(); await wait(80); const d = await join(g.port); await wait(80); expect(d.net.me).toBe(1); expect(d.net.world!.match!.wins[1]).toBe(0);
+    c.ws.close(); d.ws.close(); await wait(100); expect(g.world.match).toBeUndefined(); expect(a.net.world!.match).toBeUndefined();
+  });
   it('after everyone has left, the places are fresh and separate again', async () => {
     const g = await serve(), a = await join(g.port); await wait(60); a.ws.send(JSON.stringify({ t: 'seat', i: 3, s: { kind: BOT, team: 2 } })); await wait(60); a.ws.close(); await wait(80);
     const b = await join(g.port); await wait(60); expect(b.net.seats[3]).toMatchObject({ kind: 0, team: 0 }); b.ws.send(JSON.stringify({ t: 'seat', i: 1, s: { kind: BOT, team: 1 } })); await wait(60);

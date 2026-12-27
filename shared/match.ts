@@ -10,7 +10,7 @@ export interface Match {
   /** Ticks since this phase began. */
   t: number;
   round: number;
-  /** Rounds to win. */
+  /** Rounds to win, 0 to go on without end. */
   goal: number;
   /** For each place: team 1 to 4, 0 for no team, -1 for an empty place. */
   teams: number[];
@@ -58,7 +58,7 @@ export function stepMatch(w: World) {
   if (m.phase === MATCH_OVER) return;
   if (m.phase === ROUND_OVER) {
     if (m.t < OVER_TICKS) return;
-    if (Math.max(...m.wins) >= m.goal) { m.phase = MATCH_OVER; m.t = 0; } else nextRound(w);
+    if (m.goal && Math.max(...m.wins) >= m.goal) { m.phase = MATCH_OVER; m.t = 0; } else nextRound(w);
     return;
   }
   if (m.t > TIDE_AT) m.tide += map.h / TIDE_SECONDS / 60;

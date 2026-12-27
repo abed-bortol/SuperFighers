@@ -6,7 +6,7 @@ import { freshRoom } from '../shared/arms.ts';
 import { CRANE_DECK, MAPS, arenaFor } from '../shared/map.ts';
 import { DEFAULT_TUNING, leave, newFighter, step, type World } from '../shared/sim.ts';
 import { botInput, newBrain, type Brain } from '../shared/bots.ts';
-import { MATCH_OVER, newMatch } from '../shared/match.ts';
+import { MATCH_OVER, newMatch, sideOf } from '../shared/match.ts';
 import { BOT, CREWS, EMPTY, GOALS, MAX_PLAYERS, PERSON, SNAPSHOT_EVERY, VERSION, notReady, packWorld, type Seat, type ToClient } from '../shared/protocol.ts';
 
 interface Player { ws: WebSocket; slot: number; queue: { s: number; b: number }[]; got: number; used: number; held: number; dry: number; ready: boolean; spare: number; seen: number }
@@ -47,7 +47,11 @@ export function startGame(port: number, page: string, map = CRANE_DECK) {
     ws.on('close', () => {
       clearInterval(beat);
       if (!me) return;
-      players.delete(me.slot); leave(world, me.slot); seats[me.slot] = nobody(me.slot); if (world.match) world.match.teams[me.slot] = -1; who();
+      players.delete(me.slot); leave(world, me.slot); seats[me.slot] = nobody(me.slot); if (world.match) {
+        const m = world.match; m.teams[me.slot] = -1; m.wins[me.slot] = 0; // the next one here starts from zero
+        if (!m.goal && new Set(m.teams.flatMap((t, i) => t < 0 ? [] : [sideOf(m, i)])).size < 2) free(); // nobody left to play against, and it would never end
+      }
+      who();
       if (!players.size) { free(); seats.forEach((_, i) => { seats[i] = nobody(i); }); goal = 2; } // an empty room is a fresh room
     });
     ws.on('message', raw => {
@@ -63,7 +67,7 @@ export function startGame(port: number, page: string, map = CRANE_DECK) {
         players.set(slot, me);
         seats[slot] = { kind: PERSON, crew: crewId(m.crew), team: seats[slot].team }; brains.delete(slot);
         if (!world.match) world.fighters[slot] = { ...newFighter(starts[slot].x, starts[slot].y), face: starts[slot].face ?? 1 };
-        else if (!taken) world.match.teams[slot] = 0; // in from the next round
+        else if (taken) { if (!world.match.teams[slot]) world.match.wins[slot] = 0; } else world.match.teams[slot] = 0; // in from the next round
         send(ws, { t: 'hi', i: slot }); who();
       } else if (m.t === 'crew' && me) { seats[me.slot].crew = crewId(m.c); who(); }
       else if (m.t === 'seat' && me && !world.match && range(m.i, MAX_PLAYERS - 1) && m.s && typeof m.s === 'object') {

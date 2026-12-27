@@ -6,14 +6,15 @@ import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
 /** How many fighters there are to pick from. */
 export const CREWS = 9;
-export const VERSION = 26;
+export const VERSION = 27;
 export const MAX_PLAYERS = 8;
 export const SNAPSHOT_EVERY = 1; // ticks, so 60 per second
 
 /** Who sits in a place: nobody, a person, or a computer fighter (easy, normal, hard). */
 export const EMPTY = 0, PERSON = 1, BOT = 2;
 export interface Seat { kind: number; crew: number; team: number }
-export const GOALS = [1, 2, 3, 5];
+/** Rounds to win; 0 is without end. */
+export const GOALS = [1, 2, 3, 5, 0];
 /** Why a match cannot start yet, or nothing. */
 export function notReady(seats: Seat[], people = 1) {
   const here = seats.flatMap((s, i) => s.kind ? [s.team || 10 + i] : []);

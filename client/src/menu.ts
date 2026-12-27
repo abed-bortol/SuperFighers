@@ -35,7 +35,7 @@ export function drawMenu(box: HTMLElement, st: MenuState, act: MenuActions) {
   const side = make('div', 'side'), pic = make('div', 'pic'), move = (n: number) => () => act.map((st.map - 1 + n + MAPS.length - 1) % (MAPS.length - 1) + 1); // all but the practice room
   const back = button('\u25C0', move(-1)), next = button('\u25B6', move(1)); back.setAttribute('aria-label', 'Map before'); next.setAttribute('aria-label', 'Next map'); back.dataset.key = 'b'; next.dataset.key = 'n';
   pic.append(thumbs[st.map] ??= thumb(st.map)); const bar = make('div', 'mapbar'); bar.append(back, make('b', '', MAPS[st.map].name), next);
-  const goal = choice('Rounds to win', GOALS.map(n => [n, n === 1 ? 'One round' : `First to win ${n}`]), st.goal, act.goal); goal.dataset.key = 'g';
+  const goal = choice('Rounds to win', GOALS.map(n => [n, goalText(n)]), st.goal, act.goal); goal.dataset.key = 'g';
   const why = notReady(st.seats, st.online ? 2 : 1), start = button('Start match', act.start, 'go'); start.disabled = !!why; start.dataset.key = 's';
   const walk = button(st.online ? 'Warm up together' : 'Practice', act.walk); walk.dataset.key = 'w';
   side.append(pic, bar, goal, start, make('p', 'why', why), walk);
@@ -46,11 +46,20 @@ export function drawMenu(box: HTMLElement, st: MenuState, act: MenuActions) {
 export function drawPause(box: HTMLElement, resume: () => void, again: () => void, menu: () => void) {
   const inner = make('div', 'panel'); inner.append(make('h2', '', 'Paused'), button('Go on', resume, 'go'), button('Start again', again), button('Back to the menu', menu)); box.replaceChildren(inner); box.hidden = false; inner.querySelector('button')!.focus();
 }
+export const goalText = (n: number) => n === 0 ? 'Endless rounds' : n === 1 ? 'One round' : `First to win ${n}`;
 export const winnerName = (m: Match, side: number, seats: Seat[], me: number, online: boolean) => side >= 10 ? seatName(seats[side - 10], side - 10, me, online) : TEAMS[side];
 export function drawResults(box: HTMLElement, m: Match, st: MenuState, again: () => void, menu: () => void) {
   const inner = make('div', 'panel'), side = m.winner, name = winnerName(m, side, st.seats, st.me, st.online), h = make('h2', '', name === 'You' ? 'You win the match!' : `${name} wins the match`); if (side < 10) h.style.color = TEAM_COLORS[side];
-  const list = make('ol'); m.teams.map((t, i) => ({ t, i })).filter(q => q.t >= 0 && st.seats[q.i]?.kind).sort((a, b) => m.wins[b.i] - m.wins[a.i]).forEach(({ i, t }) => {
-    const li = make('li', sideOf(m, i) === side ? 'won' : ''); li.style.setProperty('--team', TEAM_COLORS[t] || 'transparent'); li.append(face(st.seats[i].crew), make('b', '', seatName(st.seats[i], i, st.me, st.online)), make('span', '', `${m.wins[i]} ${m.wins[i] === 1 ? 'round' : 'rounds'}`)); list.append(li);
+  const row = make('div', 'row'); row.append(button('Play again', again, 'go'), button('Back to the menu', menu)); inner.append(h, ranking(m, st, side), row); box.replaceChildren(inner); box.hidden = false;
+}
+/** Everyone in the match with their points, which are the rounds they have won. The best come first, team mates together. */
+function ranking(m: Match, st: MenuState, winner = 0) {
+  const list = make('ol'); m.teams.map((t, i) => ({ t, i })).filter(q => q.t >= 0 && st.seats[q.i]?.kind).sort((a, b) => m.wins[b.i] - m.wins[a.i] || sideOf(m, a.i) - sideOf(m, b.i)).forEach(({ i, t }) => {
+    const li = make('li', sideOf(m, i) === winner ? 'won' : ''); li.style.setProperty('--team', TEAM_COLORS[t] || 'transparent'); li.append(face(st.seats[i].crew), make('b', '', seatName(st.seats[i], i, st.me, st.online)), make('span', '', `${m.wins[i]} ${m.wins[i] === 1 ? 'point' : 'points'}`)); list.append(li);
   });
-  const row = make('div', 'row'); row.append(button('Play again', again, 'go'), button('Back to the menu', menu)); inner.append(h, list, row); box.replaceChildren(inner); box.hidden = false;
+  return list;
+}
+/** The leaderboard, shown while Tab is down. */
+export function drawBoard(box: HTMLElement, m: Match, st: MenuState) {
+  const inner = make('div', 'panel'); inner.append(make('h2', '', 'Leaderboard'), make('p', '', `Round ${m.round}. ${goalText(m.goal)}`), ranking(m, st)); box.replaceChildren(inner);
 }
