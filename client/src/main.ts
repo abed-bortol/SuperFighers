@@ -2,7 +2,7 @@ import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import { CRANE_DECK, MAPS, arenaFor } from '../../shared/map.ts';
 import { ESCAPE, STRIKES } from '../../shared/melee.ts';
-import { FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, itemName } from '../../shared/weapons.ts';
+import { GUN_OUT, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, itemName } from '../../shared/weapons.ts';
 import { HELD, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
 import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type Tuning, type World } from '../../shared/sim.ts';
@@ -289,9 +289,10 @@ function effects(shown: Shown[], dt: number) {
     if (f.splashes > m.splashes) spray(34, m.x, seaOf(world), ['#8fd6cf', '#e9fbf5', '#2a8188'], 260, 520, 16);
     if (f.health < m.health) { const big = m.health - f.health >= 8; m.hurt = big ? .4 : .22; spray(big ? 16 : m.health - f.health < 3 ? 3 : 9, x + f.face * 5, y - 15, ['#fff', '#ffd48a', '#ff6b57'], big ? 230 : 150, 400); if (big) shake = .16; }
     if (f.guarded > m.guarded) spray(8, x + f.face * 9, y - 17, ['#8ce0d2', '#fff'], 170, 200, 3);
-    if (f.shotN > m.shotN && f.mode !== 'attack') { muzzle(f, x, y, f.gun || m.gun); m.fired = .22; if (f.gun) m.gun = f.gun; }
-    // Out of bullets: the gun falls from the hand
-    if (m.gun && !f.gun && m.fired <= dt && f.mode !== 'ko') { fallen.push({ kind: m.gun, x: x + f.face * 8, y: y - 14, vx: f.face * 25, vy: -70, t: 0 }); m.gun = 0; }
+    if (f.shotN > m.shotN && f.mode !== 'attack') { muzzle(f, x, y, f.gun || m.gun); m.fired = GUN_OUT / 60; if (f.gun) m.gun = f.gun; }
+    // Out of bullets, or punched out of the hand: the gun falls and is gone. After a knock-out it may lie on the floor instead
+    const lies = f.mode === 'ko' && world.items.some(q => q.kind === m.gun && Math.abs(q.x - x) < 40 && Math.abs(q.y - y) < 60); if (lies) m.gun = 0;
+    if (m.gun && !f.gun && (m.fired <= dt || ['hurt', 'down', 'ko'].includes(f.mode))) { fallen.push({ kind: m.gun, x: x + f.face * 8, y: y - 14, vx: f.face * 25, vy: -70, t: 0 }); m.gun = 0; }
     if (f.burn && Math.random() < dt * 28 * f.burn) bits.push({ x: x + (Math.random() - .5) * 9, y: y - Math.random() * 20, vx: 0, vy: -40, life: .3 + Math.random() * .3, color: ['#ffe27a', '#ff9d3b', '#ff5a2f'][Math.floor(Math.random() * 3)], size: 2, g: -60 });
     if (!m.grounded && f.grounded && m.vy > 200) spray(8, x, y, ['#d8cdb4', '#8d9a94'], 90, 120, 12);
     // Healed: green crosses rise

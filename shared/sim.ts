@@ -1,6 +1,6 @@
 // Game rules with no drawing, so the browser and a server can run the same code.
 import { MAPS, SPAWN, type Box } from './map.ts';
-import { chance, damageProp, freshRoom, loadAt, loads, mapOf, pickUp, ridden, shoot, stepArms, stepLoads, toss, walls, type Room, HELD, liftable, lifted, putDown, stepHeld, throwProp } from './arms.ts';
+import { gunOut, chance, damageProp, freshRoom, loadAt, loads, mapOf, pickUp, ridden, shoot, stepArms, stepLoads, toss, walls, type Room, HELD, liftable, lifted, putDown, stepHeld, throwProp } from './arms.ts';
 import { AIM_MAX, AIM_STEP, GUNS, TOSS_ANGLE, WRENCH } from './weapons.ts';
 import { READY, mates, seaOf, stepMatch, type Match } from './match.ts';
 import { AIR, BLOCK_COST, COMBO_TICKS, ESCAPE, GRAB, GUARD_BREAK, HOLD_SECONDS, HOLD_SPEED, HOLD_UP, KICK, SAFE_TICKS, STRIKES, SWEEP, THROW, THROWN } from './melee.ts';
@@ -220,6 +220,7 @@ function strike(w: World, f: Fighter, o: Fighter) {
     if (!o.energy) flinch(w, o, GUARD_BREAK);
     return;
   }
+  if (gunOut(o)) { o.gun = o.ammo = o.aimT = 0; o.burst = CANCELLED; } // knocked out of the hand, and gone
   hurt(w, o, s.damage, f.face, s.knock, s.stun);
 }
 

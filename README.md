@@ -27,7 +27,7 @@ After a minute the water rises. Esc pauses when you play on one computer.
 | Keys | Move |
 |---|---|
 | A / D or arrows | Run; tap twice and hold to sprint |
-| W | Jump, climb; while sprinting, dive |
+| W | Jump, climb; while sprinting, dive. Guns cannot hit you in a dive |
 | S | Crouch; while sprinting, roll. Tap twice to drop through a thin floor |
 | F | Punch, punch, kick; flying kick in the air; S + F sweeps |
 | G | Block; G + F lifts someone: walk with them, F throws, G puts them down. Carried yourself? Press the keys shown, in order |

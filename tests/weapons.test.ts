@@ -13,6 +13,14 @@ const drum = PROPS.findIndex(p => p.drum && p.x === 290), roof = PROPS.findIndex
 
 describe('guns', () => {
   it('nothing fires while the button is held; letting go fires once', () => { const w = pair(), [f, o] = w.fighters; run(w, 90, H); expect([f.ammo, w.shots.length, f.mode]).toEqual([15, 0, 'aim']); run(w, 30); expect([f.ammo, o.health, f.mode]).toEqual([14, 93, 'move']); });
+  it('no gun hurts someone in a dive, but an explosion does', () => {
+    for (const gun of [PISTOL, SMG, MAGNUM, SHOTGUN, SNIPER, RIFLE, FLAMER, RPG]) for (const mode of ['move', 'dive'] as const) {
+      const w = pair(gun === FLAMER ? 26 : 60, gun), o = w.fighters[1]; run(w, 5, H); let low = 100;
+      for (let i = 0; i < 26; i++) { if (mode === 'dive' && o.mode !== 'ko') Object.assign(o, { mode, modeT: 0, x: gun === FLAMER ? 126 : 160, y: 279, vx: 0, vy: 0, burn: 0 }); step(w, [0, 0]); low = Math.min(low, o.mode === 'ride' ? 0 : o.health); } // a rocket takes them along before it explodes
+      if (mode === 'dive') expect(low, GUNS[gun]!.name).toBe(100); else expect(low, GUNS[gun]!.name).toBeLessThan(100);
+    }
+    const w = pair(), o = w.fighters[1]; Object.assign(o, { mode: 'dive', y: 270 }); explode(w, 1, 0, o.x, 280, 40, 40, true); expect(o.health).toBeLessThan(100);
+  });
   it('W and S move the aim smoothly, and the shot goes where it points', () => {
     const w = pair(300, SNIPER, 130), f = w.fighters[0]; run(w, 5, H); run(w, 10, H | U); expect(f.aim).toBe(20); run(w, 5, H); expect(f.aim).toBe(20); run(w, 25, H | D); expect(f.aim).toBe(-30); run(w, 200, H | U); expect(f.aim).toBe(90);
     run(w, 25, H | D); expect(f.aim).toBe(40); step(w, [0, 0]); const s = w.shots[0]; expect(Math.atan2(-s.vy, s.vx) * 180 / Math.PI).toBeCloseTo(40, 3); expect(f.y).toBe(290);

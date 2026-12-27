@@ -35,6 +35,10 @@ export const freshRoom = (map = 0): Room => ({
 });
 
 const crate = (w: World, i: number): Box => ({ ...mapOf(w).props[i], x: w.props[i].x, y: w.props[i].y });
+/** The aim is kept this long after a shot; for slow guns it counts from when they can fire again. */
+const keepAim = (g: W.Gun) => W.AIM_KEEP + (g.cool < W.AIM_KEEP ? 0 : g.cool);
+/** The gun is in the hand: while aiming, and for a moment after a shot. */
+export const gunOut = (f: Fighter) => { const g = W.GUNS[f.gun]; return !!g && (f.mode === 'aim' || ((f.mode === 'move' || f.mode === 'climb') && f.aimT > keepAim(g) - W.GUN_OUT)); };
 export const walls = (w: World): Box[] => [...mapOf(w).solids, ...mapOf(w).glass.filter((_, i) => !w.broken[i]), ...mapOf(w).props.flatMap((p, i) => !p.drum && w.props[i].hp > 0 && !w.props[i].go ? [crate(w, i)] : [])];
 /** Where a crane load is, also a little before the current tick. Nothing once it is gone. */
 export function loadAt(w: World, i: number, tick = w.tick): Box | undefined {
@@ -74,6 +78,8 @@ export function stepLoads(w: World, full: boolean) {
 const inside = (x: number, y: number, b: Box, pad = 0) => x > b.x - pad && x < b.x + b.w + pad && y > b.y - pad && y < b.y + b.h + pad;
 const DODGE: Mode[] = ['roll', 'tuck', 'down', 'ko'];
 const canHit = (o: Fighter) => o.active && !o.safeT && !DODGE.includes(o.mode);
+/** Bullets, flames and a rocket itself miss someone in a dive. Explosions, boxes and burning floors do not. */
+const canShoot = (o: Fighter) => canHit(o) && o.mode !== 'dive';
 const middle = (o: Fighter) => o.y - heightOf(o) / 2;
 /** Nothing solid between two points. */
 function clear(w: World, x0: number, y0: number, x1: number, y1: number) {
@@ -92,7 +98,7 @@ export const throwSpeed = (seconds: number) => W.TOSS.min + (W.TOSS.max - W.TOSS
 export function shoot(w: World, f: Fighter, i: number, full: boolean) {
   const g = W.GUNS[f.gun], paid = !!g?.use && f.burst < g.burst!; if (!g || (f.ammo <= 0 && !paid) || f.coolT) return;
   if (!paid) f.ammo = Math.max(0, f.ammo - (g.use ?? 1)); f.shotN++; f.coolT = g.cool;
-  f.aimT = W.AIM_KEEP + (g.cool < W.AIM_KEEP ? 0 : g.cool); // slow guns: counted from when they can fire again
+  f.aimT = keepAim(g);
   const y = muzzleY(f), way = (deg: number) => { const a = deg * Math.PI / 180; return [Math.cos(a) * f.face, -Math.sin(a)]; };
   const [ux, uy] = way(f.aim + (chance(f.shotN, i) - 0.5) * 2 * (g.spread ?? 0));
   f.vx -= ux * g.kick; if (!f.grounded) f.vy -= uy * g.kick;
@@ -109,7 +115,7 @@ export function shoot(w: World, f: Fighter, i: number, full: boolean) {
   // Flamethrower: everything close in front
   const wide = Math.cos(W.FLAME.angle * Math.PI / 180);
   const reach = (x: number, yy: number, size: number) => { const dx = x - f.x, dy = yy - y, d = Math.hypot(dx, dy); return d < W.FLAME.range + size && (d < 14 ? dx * ux + dy * uy > -4 : (dx * ux + dy * uy) / d > wide - size / d * 0.5) && clear(w, f.x, y, x, yy); };
-  w.fighters.forEach((o, j) => { if (j !== i && canHit(o) && reach(o.x, middle(o), 8)) { wound(w, o, W.FLAME.damage, ux * 10); o.burn = W.BURN_ROLLS; } });
+  w.fighters.forEach((o, j) => { if (j !== i && canShoot(o) && reach(o.x, middle(o), 8)) { wound(w, o, W.FLAME.damage, ux * 10); o.burn = W.BURN_ROLLS; } });
   mapOf(w).props.forEach((p, k) => { if (reach(w.props[k].x + p.w / 2, w.props[k].y + p.h / 2, 8)) damageProp(w, k, 2); });
   // Everything the flame touches catches fire: floors, walls, crates and the crane load
   for (const off of [-1, -0.5, 0.5, 1]) { const [vx, vy] = way(f.aim + off * W.FLAME.angle); lick(w, f.x, y, vx, vy, W.FLAME.range); }
@@ -159,7 +165,7 @@ function ride(w: World, s: Shot, full: boolean): boolean {
   for (let n = 0; n < 2 && !crash; n++) {
     s.x += s.vx * DT / 2; s.y += s.vy * DT / 2; const x = s.x + ux * 8, y = s.y + uy * 8;
     mapOf(w).glass.forEach((b, q) => { if (!w.broken[q] && inside(x, y, b, 2)) w.broken[q] = true; });
-    met = w.fighters.find((q, j) => j !== s.stuck && canHit(q) && (j !== s.owner || s.t < W.RIDE.life - 12) && Math.abs(x - q.x) < HALF + 5 && y < q.y + 3 && y > q.y - heightOf(q) - 4);
+    met = w.fighters.find((q, j) => j !== s.stuck && canShoot(q) && (j !== s.owner || s.t < W.RIDE.life - 12) && Math.abs(x - q.x) < HALF + 5 && y < q.y + 3 && y > q.y - heightOf(q) - 4);
     // Thin floors and glass let it through; only solid things and fighters stop it
     crash = !!met || x < 2 || x > mapOf(w).w - 2 || y < 0 || y > seaOf(w) || loadHere(w, x, y) >= 0 || mapOf(w).solids.some(b => inside(x, y, b)) || mapOf(w).props.some((_, q) => w.props[q].hp > 0 && inside(x, y, crate(w, q)));
   }
@@ -188,7 +194,7 @@ function stepShot(w: World, s: Shot, full: boolean, pellets: number[]): boolean 
   for (let i = 0; i < n; i++) {
     // Fighters. Grenades roll past them
     if (s.kind !== W.S_FUSE) {
-      const j = w.fighters.findIndex((o, j) => j !== s.owner && canHit(o) && Math.abs(s.x - o.x) < HALF + 2 && s.y < o.y && s.y > o.y - heightOf(o) - 1);
+      const j = w.fighters.findIndex((o, j) => j !== s.owner && (s.kind === W.S_TAR ? canHit(o) : canShoot(o)) && Math.abs(s.x - o.x) < HALF + 2 && s.y < o.y && s.y > o.y - heightOf(o) - 1);
       if (j >= 0) { if (s.kind === W.S_PELLET && s.t > k.life - W.PELLETS.within) pellets[j] += Math.sign(s.vx) || 1; return meet(w, s, j, full); }
     }
     // Crates and drums

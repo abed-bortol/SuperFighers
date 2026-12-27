@@ -54,6 +54,8 @@ export const PELLETS = { count: 7, angle: 9, knock: 4, within: 10 };
 export const FLAME = { range: 64, angle: 13, damage: 1 };
 /** Fire again within this many ticks and the aim stays where it was; later it starts straight ahead. */
 export const AIM_KEEP = 30;
+/** Ticks the gun stays visible in the hand after a shot. */
+export const GUN_OUT = 13;
 /** Aiming: degrees per tick while W or S is held, and where a throw starts. */
 export const AIM_STEP = 2, AIM_MAX = 90, TOSS_ANGLE = 38;
 export const TOSS = { min: 150, max: 380, charge: 0.55 };

@@ -79,6 +79,14 @@ describe('melee', () => {
     const w = pair(), o = w.fighters[1]; o.mode = 'roll'; o.modeT = 0; o.face = 1; run(w, 6, F); expect(o.health).toBe(100);
     const v = pair(), q = v.fighters[1]; q.safeT = 30; tap(v, F); expect(q.health).toBe(100);
   });
+  it('F knocks a gun out of the hand, and it is gone', () => {
+    const H = Btn.shoot, hit = (before: (w: World) => void, key = 0) => { const w = pair(), o = w.fighters[1]; w.items = []; Object.assign(o, { gun: 8, ammo: 20 }); before(w); run(w, 12, F, key); expect(w.items).toHaveLength(0); return o; };
+    const o = hit(w => run(w, 5, 0, H), H); expect([o.gun, o.ammo, o.health, o.mode]).toEqual([0, 0, 95, 'hurt']); // while aiming
+    expect(hit(() => {}).gun).toBe(8); // put away: kept
+    expect(hit(w => run(w, 4, 0, G), G).gun).toBe(8); // a blocked punch
+    expect(hit(w => { Object.assign(w.fighters[1], { gun: 3, ammo: 5, aimT: 1 }); }).gun).toBe(3); // some time after a shot: put away again
+    const w = pair(), q = w.fighters[1]; w.items = []; Object.assign(q, { gun: 5, ammo: 5, health: 4 }); run(w, 5, 0, H); run(w, 12, F, H); expect([q.mode, q.gun]).toEqual(['ko', 0]); expect(w.items).toHaveLength(0);
+  });
   it('two punches at the same moment both land', () => { const w = pair(); run(w, 8, F, F); expect(w.fighters.map(f => f.health)).toEqual([95, 95]); });
   it('knocks out at zero health and returns', () => { const w = pair(), o = w.fighters[1]; o.health = 4; tap(w, F); expect(o.mode).toBe('ko'); run(w, 120); expect([o.mode, o.health]).toEqual(['move', 100]); });
   it('random fighting never leaves anyone stuck, and survives the network format', () => {

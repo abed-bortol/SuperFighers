@@ -38,6 +38,7 @@ describe('a match', () => {
     { const w = pair(); explode(w, 1, 0, 160, 285, 40, 40, true); run(w, 2); expect(b(w).health).toBeLessThan(100); }
     { const w = pair(); step(w, [Btn.block]); run(w, 30, [Btn.block | Btn.attack]); expect(b(w).mode).toBe('held'); run(w, 25); step(w, [Btn.attack]); run(w, 60); expect(b(w).health).toBeLessThan(100); }
   });
+  it('F from a team mate does not knock the gun away', () => { const w = fighting([1, 1, 2]); beside(w); for (let i = 0; i < 20; i++) step(w, [i > 4 ? Btn.attack : 0, Btn.shoot]); expect(w.fighters[1].gun).toBe(1); });
   it('a dive takes a team mate along, and the landing never hurts them', () => {
     for (const [teams, hurt] of [[[1, 1, 2], false], [[1, 2, 2], true]] as const) {
       const w = fighting([...teams]); w.items = []; const [f, o] = w.fighters;
