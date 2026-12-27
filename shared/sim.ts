@@ -99,6 +99,10 @@ export function step(w: World, inputs: number[], t: Tuning = DEFAULT_TUNING, onl
   w.tick++;
   w.fighters.forEach((f, i) => { if (runs(f, i)) stepFighter(w, f, inputs[i] ?? 0, t); });
   w.fighters.forEach((f, i) => { if (runs(f, i)) tackle(w, f, i); });
+  // Whoever was carrying is gone (fell in the sea, knocked out): let go
+  w.fighters.forEach((f, i) => {
+    if (runs(f, i) && f.mode === 'carried' && !w.fighters.some(o => o.active && o.carrying === i)) setMode(f, 'down');
+  });
 }
 
 /** A dive grabs the first fighter it meets and takes them along until it lands. Rolling dodges it. */

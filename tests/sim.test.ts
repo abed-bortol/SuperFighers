@@ -91,6 +91,14 @@ describe('movement', () => {
     for (let gap = 15; gap <= 115; gap += 5) { const w = pair(75, 75 + gap), [f, o] = w.fighters; Object.assign(f, { mode: 'dive', grounded: false, vx: 225, vy: -235 }); let hit = false; for (let i = 0; i < 40; i++) { step(w, [0, 0]); hit ||= o.mode === 'carried'; } expect([gap, hit]).toEqual([gap, true]); }
     const w = pair(75, 135), [f, o] = w.fighters; run(w, 0); step(w, [0, Btn.down]); Object.assign(f, { mode: 'dive', grounded: false, vx: 225, vy: -235 }); for (let i = 0; i < 40; i++) step(w, [0, Btn.down]); expect(o.mode).toBe('move');
   });
+  it('diving into the sea with someone brings both back, wherever the dive started', () => {
+    for (let x = 70; x <= 130; x += 6) {
+      const w = pair(x, x - 14), [a, b] = w.fighters; a.home = { x: 200, y: 290 }; b.home = { x: 150, y: 290 };
+      Object.assign(a, { mode: 'dive', grounded: false, face: -1, vx: -225, vy: -235 }); let carried = false;
+      for (let i = 0; i < 240; i++) { step(w, [0, 0]); carried ||= b.mode === 'carried'; }
+      expect([x, carried, a.mode, b.mode, a.grounded && b.grounded]).toEqual([x, true, 'move', 'move', true]);
+    }
+  });
   it('rolling dodges the dive', () => {
     const w = pair(100, 112), [a, b] = w.fighters; a.mode = 'dive'; a.grounded = false; a.vx = 225; a.vy = -100; b.mode = 'roll'; b.modeT = 0; run(w, 3); expect(b.mode).toBe('roll');
   });

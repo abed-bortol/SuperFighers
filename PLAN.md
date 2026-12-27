@@ -162,6 +162,6 @@ Networking comes second because it is the biggest risk.
 
 A gameplay recording was used to understand pace, camera and match flow only. Exact
 speeds and jump heights will be tuned by playing step 1.
-- **Step 2, network proof:** ready to try on two computers. Up to 8 players share one room.
+- **Step 2, network proof:** works on two computers over Wi-Fi. Up to 8 players share one room.
   The server runs the match; each browser predicts its own fighter and smooths the others.
   Tested with simulated 100 ms delay and 2% loss. Rooms, codes, QR and bots are later steps.

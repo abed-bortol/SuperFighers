@@ -4,7 +4,7 @@ import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
 export const VERSION = 1;
 export const MAX_PLAYERS = 8;
-export const SNAPSHOT_EVERY = 2; // ticks, so 30 per second
+export const SNAPSHOT_EVERY = 1; // ticks, so 60 per second
 
 export type ToServer =
   | { t: 'join'; v: number; crew: number }

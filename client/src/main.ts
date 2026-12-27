@@ -4,6 +4,7 @@ import { GLASS, ROOM, cargo } from '../../shared/map.ts';
 import { Btn, DEFAULT_TUNING, DT, TUCK, isFalling, newWorld, step, type Fighter, type Tuning, type World } from '../../shared/sim.ts';
 import { ANIM, CREW, DIVE_TILTS, FOOT, drawFrame } from './fighters.ts';
 import * as art from './scene.ts';
+import { frameAll, settle } from './camera.ts';
 import { NetGame, SlowLine, type Shown } from './net.ts';
 import { MAX_PLAYERS, VERSION, type ToServer } from '../../shared/protocol.ts';
 
@@ -181,16 +182,15 @@ function render(now: number, alpha: number, dt: number) {
     h.scale.x = s.f.mode === 'climb' ? 1 : s.f.face; h.tint = hurt && Math.floor(hurt * 16) % 2 === 0 ? '#ff6b57' : '#ffffff'; h.zIndex = s.me ? 1 : 0;
   }
 
-  const x = self?.x ?? cam.x, y = self?.y ?? cam.y + 34, f = self?.f, q = two && !link ? shown[1] : undefined;
-  // Camera: close when calm, wider when fast or high above the deck
+  // Camera: close when everyone is together, wide enough for all of them when they spread out
+  const x = self?.x ?? cam.x, y = self?.y ?? cam.y + 34, f = self?.f, aspect = W / H;
   const want = 380 + Math.min(1, Math.hypot(f?.vx ?? 0, f?.vy ?? 0) / 330) * 90 + Math.max(0, 200 - y) * .5;
+  const near = Math.max(300, Math.min(want, 330 * aspect)), group = link || two ? shown : shown.slice(0, 1);
+  const goal = group.length > 1 ? frameAll(group, near, aspect) : { x: x + (f?.face ?? 0) * 26, y: y - 34, wide: near };
   const ease = (r: number) => 1 - Math.exp(-dt * r);
-  // With two players on one screen the view keeps both of them in sight
-  const goal = q ? Math.min(900, Math.max(want, Math.abs(q.x - x) + 150, (Math.abs(q.y - y) + 150) * W / H)) : Math.max(300, Math.min(want, 330 * W / H));
-  cam.wide += (goal - cam.wide) * ease(q ? 3 : 1.6);
-  cam.x += ((q ? (x + q.x) / 2 : x + (f?.face ?? 0) * 26) - cam.x) * ease(4); cam.y += ((q ? (y + q.y) / 2 : y) - 34 - cam.y) * ease(5);
-  const z = W / cam.wide, halfW = W / z / 2, halfH = H / z / 2;
-  const cx = halfW * 2 > ROOM.w ? ROOM.w / 2 : Math.max(halfW, Math.min(ROOM.w - halfW, cam.x)), cy = Math.min(ROOM.h - halfH, cam.y);
+  cam.wide += (goal.wide - cam.wide) * ease(goal.wide > cam.wide ? 5 : 1.6);
+  cam.x += (goal.x - cam.x) * ease(4); cam.y += (goal.y - cam.y) * ease(5);
+  const z = W / cam.wide, { halfW, halfH, cx, cy } = settle(cam, aspect);
   view.scale.set(z); view.position.set(Math.round(W / 2 - cx * z), Math.round(H / 2 - cy * z));
   const k = H / 380 * 1.15;
   for (const [s, p] of [[sky, .1], [rigs, .3]] as const) { s.width = W / k + 2; s.scale.set(k); s.tilePosition.x = -cx * p; s.y = -cy * p * .35 * k; }

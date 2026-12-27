@@ -6,7 +6,7 @@ import { GLASS, STARTS } from '../shared/map.ts';
 import { DEFAULT_TUNING, leave, newFighter, step, type World } from '../shared/sim.ts';
 import { MAX_PLAYERS, SNAPSHOT_EVERY, VERSION, packWorld, type ToClient } from '../shared/protocol.ts';
 
-interface Player { ws: WebSocket; slot: number; crew: number; queue: { s: number; b: number }[]; got: number; used: number; held: number; dry: number; ready: boolean }
+interface Player { ws: WebSocket; slot: number; crew: number; queue: { s: number; b: number }[]; got: number; used: number; held: number; dry: number; ready: boolean; spare: number; seen: number }
 
 const TICK_MS = 1000 / 60;
 const WAIT_FOR = 2; // inputs kept in hand to hide small delivery gaps
@@ -50,7 +50,7 @@ export function startGame(port: number, page: string) {
         if (m.v !== VERSION) { send(ws, { t: 'no', why: 'version' }); ws.close(); return; }
         const slot = world.fighters.findIndex((_, i) => !players.has(i));
         if (slot < 0) { send(ws, { t: 'no', why: 'full' }); ws.close(); return; }
-        me = { ws, slot, crew: crewId(m.crew), queue: [], got: 0, used: 0, held: 0, dry: 0, ready: false };
+        me = { ws, slot, crew: crewId(m.crew), queue: [], got: 0, used: 0, held: 0, dry: 0, ready: false, spare: 99, seen: 0 };
         players.set(slot, me);
         world.fighters[slot] = { ...newFighter(STARTS[slot].x, STARTS[slot].y), face: STARTS[slot].x === 130 ? -1 : 1 };
         send(ws, { t: 'hi', i: slot }); who();
@@ -71,7 +71,11 @@ export function startGame(port: number, page: string) {
     const first = p.ready ? p.queue.shift() : undefined;
     if (!first) { p.ready = false; if (++p.dry > 20) p.held = 0; return p.held; }
     p.dry = 0; p.used = first.s; p.held = first.b;
-    if (p.queue.length > 6) { const extra = p.queue.shift()!; p.used = extra.s; p.held = extra.b; return first.b | extra.b; }
+    // Inputs that always sit waiting are pure delay, left over from an earlier hiccup: use one up
+    p.spare = Math.min(p.spare, p.queue.length);
+    const late = ++p.seen >= 45 && p.spare >= WAIT_FOR;
+    if (p.seen >= 45) { p.seen = 0; p.spare = 99; }
+    if (late || p.queue.length > 6) { const extra = p.queue.shift()!; p.used = extra.s; p.held = extra.b; return first.b | extra.b; }
     return p.held;
   }
 

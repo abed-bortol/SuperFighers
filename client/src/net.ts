@@ -25,7 +25,7 @@ export class NetGame {
   private traces = new Map<number, Trace>();
   /** Someone we grabbed in a dive: predicted together with us. */
   private mine = -1;
-  private lag = 100;
+  private lag = 60;
   private lastFrame = 0;
   private playhead = 0;
   constructor(private send: (m: ToServer) => void) {}
@@ -36,7 +36,7 @@ export class NetGame {
     else if (m.t === 'pong') { const p = now - m.n; this.ping = this.ping ? mix(this.ping, p, 0.3) : p; }
     else if (m.t === 's' && this.me >= 0) {
       const world = unpackWorld(m);
-      this.snaps.push({ world, at: now }); if (this.snaps.length > 60) this.snaps.shift();
+      this.snaps.push({ world, at: now }); if (this.snaps.length > 120) this.snaps.shift();
       this.correct(world, m.a);
     }
   }
@@ -74,14 +74,14 @@ export class NetGame {
     if (!this.world || this.me < 0 || this.pending.length > 120) return; // stalled: wait for the server
     this.pending.push({ s: ++this.seq, b }); this.unsent.push(b);
     this.predict(b);
-    if (this.unsent.length >= 2) { this.send({ t: 'in', s: this.seq - this.unsent.length + 1, b: this.unsent }); this.unsent = []; }
+    if (this.unsent.length) { this.send({ t: 'in', s: this.seq - this.unsent.length + 1, b: this.unsent }); this.unsent = []; }
   }
 
   /** Which moment of the past to draw the others at, in server ticks. */
   private pastTick(now: number, dt: number) {
     const lead = this.snaps.map(s => s.world.tick * TICK_MS - s.at).sort((a, b) => b - a);
     const uneven = lead[0] - lead[Math.floor(lead.length * 0.95)];
-    this.lag = mix(this.lag, Math.min(250, 55 + uneven), 1 - Math.exp(-dt * 1.5));
+    this.lag = mix(this.lag, Math.min(250, 28 + uneven), 1 - Math.exp(-dt * 1.5));
     const goal = (now + lead[0] - this.lag) / TICK_MS, gap = goal - this.playhead, by = dt * 60;
     // Never jump: after a gap in delivery, play a little faster until we have caught up
     this.playhead = Math.abs(gap) > 45 ? goal : this.playhead + Math.max(by * 0.6, Math.min(by * 1.5, gap));
