@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Btn, isFalling, newWorld, newFighter, step, type World } from '../shared/sim.ts';
+import { Btn, isFalling, newWorld, newFighter, step, wound, type World } from '../shared/sim.ts';
 
 const run = (w: World, n: number, input = 0) => { for (let i = 0; i < n; i++) step(w, [input]); return w.fighters[0]; };
 const sprint = (w: World, d: number, hold = 14) => { run(w, 3, d); run(w, 3); return run(w, hold, d); };
@@ -143,4 +143,20 @@ describe('movement', () => {
     const play = () => { const w = newWorld(); let s = 5; for (let i = 0; i < 20000; i++) { if (i % 9 === 0) s = (s * 16807) % 2147483647; step(w, [s & 15, (s >> 5) & 15]); const f = w.fighters[0]; expect(Number.isFinite(f.x + f.y)).toBe(true); } return JSON.stringify(w); };
     expect(play()).toBe(play());
   });
+});
+
+describe('health comes back', () => {
+  const hurtBy = (health: number) => { const w = newWorld(), f = w.fighters[0]; w.fighters[1].x = 700; f.x = 60; f.health = health; f.calm = 0; return { w, f }; };
+  const run = (w: World, n: number, keys = 0) => { for (let i = 0; i < n; i++) step(w, [keys, 0]); };
+  it('waits 6 seconds after the last damage, then rises slowly and stops at full', () => {
+    const { w, f } = hurtBy(50); run(w, 359); expect(f.health).toBe(50); run(w, 301); expect(f.health).toBeCloseTo(60, 0);
+    wound(w, f, 5, 0); const now = f.health; run(w, 350); expect(f.health).toBe(now); run(w, 3000); expect(f.health).toBe(100);
+  });
+  it('using the whole sprint bar gives exactly half the health, and nothing within 6 seconds of damage', () => {
+    for (const [calm, gain] of [[360, 50], [0, 0]]) {
+      const { w, f } = hurtBy(20); run(w, 2, Btn.right); run(w, 3); f.calm = calm; f.health = 20; run(w, 1, Btn.right); expect(f.sprint).toBe(1);
+      for (let i = 0; i < 400 && f.energy; i++) { f.x = 60; run(w, 1, Btn.right); } expect(f.energy).toBe(0); expect(f.health).toBeCloseTo(20 + gain, 0);
+    }
+  });
+  it('a knocked out fighter does not heal', () => { const { w, f } = hurtBy(5); wound(w, f, 5, 0); f.calm = 360; run(w, 5); expect([f.health, f.mode]).toEqual([0, 'ko']); });
 });

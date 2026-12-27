@@ -6,7 +6,7 @@ import { FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, i
 import { muzzleY, throwSpeed } from '../../shared/arms.ts';
 import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, TUCK, isFalling, newWorld, step, type Fighter, type Tuning, type World } from '../../shared/sim.ts';
-import { AIM_HAND, ANIM, CREW, DIVE_TILTS, FOOT, drawFrame } from './fighters.ts';
+import { AIM_HAND, ANIM, CREW, DIVE_TILTS, FOOT, SIZE, drawFrame } from './fighters.ts';
 import * as art from './scene.ts';
 import { frameAll, settle } from './camera.ts';
 import { NetGame, SlowLine, along, type Shown, type Things } from './net.ts';
@@ -252,13 +252,27 @@ function effects(shown: Shown[], dt: number) {
 }
 
 /** A picture of what the fighter holds, with how much is left. */
-const shownGear: Record<string, string> = {};
-function showGear(id: string, kind: number, left: number, size: number) {
-  const key = kind + ':' + left; if (shownGear[id] === key) return; const fresh = shownGear[id]?.split(':')[0] !== String(kind); shownGear[id] = key;
-  const box = $(id), img = box.querySelector('img')!; box.hidden = !kind; if (!kind) return;
-  if (fresh) { const c = GEAR[kind]!.cv; img.src = c.toDataURL(); img.width = c.width * size; img.height = c.height * size; img.alt = itemName(kind); img.title = itemName(kind); }
-  box.querySelector('b')!.textContent = String(left); box.classList.toggle('empty', !left);
-}
+// One small card for each player, above the map
+const faces = CREW.map(c => { const cv = document.createElement('canvas'); cv.width = 20; cv.height = 18; cv.getContext('2d')!.drawImage(drawFrame(c, ANIM.idle[0]), Math.round(FOOT.x * SIZE) - 10, Math.round(FOOT.y * SIZE) - 26, 20, 18, 0, 0, 20, 18); return cv.toDataURL(); });
+const icons = GEAR.map(a => a && a.cv.toDataURL());
+const cards = heroes.map((_, slot) => {
+  const el = document.createElement('div'); el.className = 'card'; el.hidden = true;
+  el.innerHTML = '<img class="face" alt=""><div class="info"><div class="top"><b></b><span class="gear tool"><img alt=""><i></i></span></div><div class="held"><span class="gear gun"><img alt=""><i></i></span><span class="gear can"><img alt=""><i></i></span></div></div><div class="bars"><div class="bar"><i></i></div><div class="bar run"><i></i></div></div>';
+  const q = <T extends HTMLElement = HTMLElement>(s: string) => el.querySelector<T>(s)!, was: Record<string, unknown> = {}; $('hud').append(el);
+  const set = (key: string, value: unknown, apply: () => void) => { if (was[key] !== value) { was[key] = value; apply(); } };
+  const gear = (id: string, kind: number, left: number) => {
+    const box = q('.' + id), img = box.querySelector('img')!; set(id, kind, () => { box.hidden = !kind; if (kind) { const c = GEAR[kind]!.cv; img.src = icons[kind]!; img.width = c.width * 2; img.height = c.height * 2; img.alt = img.title = itemName(kind); } });
+    set(id + 'n', left, () => { box.querySelector('i')!.textContent = String(left); });
+  };
+  return (s: Shown | undefined) => {
+    set('here', !!s, () => { el.hidden = !s; }); if (!s) return; const f = s.f, name = CREW[s.crew].name;
+    set('crew', s.crew, () => { q<HTMLImageElement>('.face').src = faces[s.crew]; q('b').textContent = name; el.setAttribute('role', 'group'); el.setAttribute('aria-label', `Player ${slot + 1}, ${name}`); });
+    set('me', s.me, () => el.classList.toggle('me', s.me)); set('ko', f.mode === 'ko', () => el.classList.toggle('ko', f.mode === 'ko'));
+    set('hp', Math.round(f.health * 2), () => { const b = q('.bar i'); b.style.width = f.health + '%'; b.style.background = f.health > 35 ? '#5fd38a' : '#ff6b57'; });
+    set('run', Math.round(f.energy * 2), () => { q('.run i').style.width = f.energy + '%'; });
+    gear('gun', f.gun, f.ammo); gear('can', f.cans ? f.can + LAST_GUN : 0, f.cans); gear('tool', f.tool ? LAST_GUN + 4 : 0, f.tool);
+  };
+});
 
 function render(now: number, alpha: number, dt: number) {
   const W = app.screen.width, H = app.screen.height;
@@ -318,12 +332,7 @@ function render(now: number, alpha: number, dt: number) {
   if (!still && (storm -= dt) < 0) { storm = 6 + Math.random() * 8; flashA = .28; }
   flashA = Math.max(0, flashA - dt * .7);
   flash.clear(); if (flashA) flash.rect(0, 0, W, H).fill({ color: '#d9fff4', alpha: flashA });
-  if (f) {
-    $('health').style.width = f.health + '%'; $('health').style.background = f.health > 35 ? '#5fd38a' : '#ff6b57';
-    $('energy').style.width = f.energy + '%';
-    showGear('gun', f.gun, f.ammo, 5); showGear('can', f.cans ? f.can + LAST_GUN : 0, f.cans, 3); showGear('tool', f.tool ? LAST_GUN + 4 : 0, f.tool, 3);
-  }
-  $('who').textContent = CREW[crew].name;
+  cards.forEach((show, i) => show(shown.find(s => s.slot === i)));
 }
 
 app.ticker.add(() => {

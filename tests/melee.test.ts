@@ -19,7 +19,7 @@ describe('melee', () => {
     expect(at(465, 1)[2]).toBe(false); expect(at(485, -1)[2]).toBe(false);
   });
   it('S + F on glass breaks the pane underfoot and drops you; a punch there does not', () => {
-    const on = (x: number, key: number, y = 201) => { const w = pair(16, 700), f = w.fighters[0]; Object.assign(f, { x, y, fallFrom: y }); run(w, 5); tap(w, key, 0, 60); return w; };
+    const on = (x: number, key: number, y = 201) => { const w = pair(16, 700), f = w.fighters[0]; Object.assign(f, { x, y, fallFrom: y }); w.items = []; run(w, 5); tap(w, key, 0, 60); return w; };
     let w = on(570, F); expect(w.broken).toEqual([false, false, false]); expect(w.fighters[0].y).toBe(201);
     w = on(570, D | F); expect(w.broken).toEqual([true, false, false]); expect(w.fighters[0].y).toBe(290);
     w = on(590, D | F); expect(w.broken).toEqual([true, true, false]); expect(w.fighters[0].y).toBe(290); // across two panes

@@ -38,7 +38,7 @@ strikes metal, and waves wash loose objects across the deck.
   jumpers, grabs beat blocks, rolls dodge everything. Found tools come with the weapons
 - **Guns:** hold fire to aim, W and S move the aim smoothly, let go to shoot. Limited ammo,
   recoil and a wait between shots per weapon
-- **Throwables:** fuse can (timed), tar charge (sticky), oil bottle (fire)
+- **Throwables:** grenade (timed, everyone starts with 3), tar charge (sticky), oil bottle (fire)
 - **Found tool:** pipe wrench, hits harder and wears out
 - **World:** breakable crates, fuel drums, swinging crane loads, fire that spreads
 

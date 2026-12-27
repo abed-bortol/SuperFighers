@@ -110,7 +110,7 @@ describe('guns', () => {
 describe('throwables', () => {
   const armed = (can: number, gap = 60) => { const w = pair(gap); w.fighters[0].can = can; w.fighters[0].cans = 2; return w; };
   it('holding longer throws further', () => { const far = (n: number) => { const w = armed(1, 600); run(w, n, J); run(w, 60); return w.shots[0].x; }; expect(far(30)).toBeGreaterThan(far(3) + 40); });
-  it('a fuse can explodes after a while', () => { const w = armed(1, 50); tap(w, J, 80); expect(w.fighters[1].health).toBe(100); run(w, 40); expect(w.fighters[1].health).toBeLessThan(90); expect(w.fighters[0].cans).toBe(1); });
+  it('a grenade explodes after a while', () => { const w = armed(1, 50); tap(w, J, 80); expect(w.fighters[1].health).toBe(100); run(w, 40); expect(w.fighters[1].health).toBeLessThan(90); expect(w.fighters[0].cans).toBe(1); });
   it('a tar charge sticks to a fighter and goes along', () => { const w = armed(2, 40), o = w.fighters[1]; run(w, 4, D); run(w, 6, J | D); w.fighters[0].aim = 5; run(w, 14, D | J); run(w, 12, D); expect(w.shots[0].stuck).toBe(1); run(w, 30, 0, R); expect(Math.abs(w.shots[0].x - o.x)).toBeLessThan(9); run(w, 80); expect(o.health).toBeLessThan(65); });
   it('an oil bottle leaves fire that burns whoever stands in it', () => {
     const w = armed(3, 60), o = w.fighters[1]; run(w, 12, J); run(w, 70); expect(w.fires.length).toBeGreaterThan(2); expect(o.burn).toBeGreaterThan(0);
@@ -153,7 +153,7 @@ describe('pickups', () => {
     const w = room(), f = w.fighters[0]; f.x = SPOTS[0].x - 30; run(w, 3, R); run(w, 3); run(w, 2, R); run(w, 14, R | D); expect(f.gun).toBe(PISTOL);
   });
   it('empty hands take what they walk over: gun, throwable and wrench', () => {
-    const w = room(), f = w.fighters[0]; Object.assign(f, { gun: 0, ammo: 0, x: SPOTS[0].x - 25 }); run(w, 1); expect(f.gun).toBe(0); run(w, 20, R); expect([f.gun, f.ammo]).toEqual([RIFLE, 20]);
+    const w = room(), f = w.fighters[0]; expect([f.gun, f.ammo, f.can, f.cans]).toEqual([PISTOL, 15, 1, 3]); Object.assign(f, { gun: 0, ammo: 0, can: 0, cans: 0, x: SPOTS[0].x - 25 }); run(w, 1); expect(f.gun).toBe(0); run(w, 20, R); expect([f.gun, f.ammo]).toEqual([RIFLE, 20]);
     f.x = SPOTS[3].x; run(w, 1); expect([f.can, f.cans]).toEqual([1, 3]); f.x = 655; run(w, 1); expect(f.tool).toBe(10); f.x = 530; run(w, 5); expect(f.gun).toBe(RIFLE);
   });
   it('firing the last bullet drops the gun, and the next one is taken by walking', () => {

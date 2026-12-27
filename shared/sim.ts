@@ -84,6 +84,8 @@ export interface Fighter {
   shotN: number;
   /** On fire: how many more rolls it takes to put it out. */
   burn: number;
+  /** Ticks since the last damage, up to HEAL_WAIT. */
+  calm: number;
   home: { x: number; y: number };
 }
 /** `broken` marks smashed panes. They stay broken for the whole round. */
@@ -94,6 +96,8 @@ export const TALL = 25;
 export const LOW = 14;
 const SPRINT_SECONDS = 5;
 const REFILL_SECONDS = 10;
+/** After this long without damage health comes back slowly, per second. Sprinting turns the energy it uses into health instead. */
+const HEAL_WAIT = 360, HEAL = 2, RUN_HEAL = 0.5;
 const SAFE_FALL = 115; // stepping off a roof (110) is safe, jumping off it is not
 /** The small roll that ends a dive. */
 export const TUCK = { time: 0.15, speed: 120 };
@@ -104,7 +108,7 @@ const DOUBLE_TAP = 16; // ticks allowed between two taps
 
 export const newFighter = (x = SPAWN.x, y = SPAWN.y): Fighter => ({
   active: true, x, y, vx: 0, vy: 0, face: 1, mode: 'move', modeT: 0, grounded: false, onCargo: false, crouch: false,
-  energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, holding: -1, strike: 0, struck: 0, combo: 0, comboT: 0, attackBuf: 0, stun: 0, safeT: 0, guarded: 0, gun: 1, ammo: 15, can: 0, cans: 0, tool: 0, aim: 0, aimLock: 0, burst: 0, coolT: 0, shotN: 0, burn: 0, home: { x, y },
+  energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, holding: -1, strike: 0, struck: 0, combo: 0, comboT: 0, attackBuf: 0, stun: 0, safeT: 0, guarded: 0, gun: 1, ammo: 15, can: 1, cans: 3, tool: 0, aim: 0, aimLock: 0, burst: 0, coolT: 0, shotN: 0, burn: 0, calm: 0, home: { x, y },
 });
 export const newWorld = (): World => ({ tick: 0, fighters: [newFighter(), { ...newFighter(PARTNER.x, PARTNER.y), face: -1 }], ...freshRoom() });
 
@@ -197,11 +201,12 @@ function strike(w: World, f: Fighter, o: Fighter) {
 export function wound(w: World, o: Fighter, damage: number, push: number) {
   if (o.mode === 'ko') return;
   if (o.health <= damage) { hurt(w, o, damage, Math.sign(push) || -o.face); return; }
-  o.health -= damage; o.vx += push;
+  o.health -= damage; o.vx += push; if (damage) o.calm = 0;
 }
 
 export function hurt(w: World, o: Fighter, damage: number, dir: number, knock?: { x: number; y: number }, stun = 0) {
   if (o.mode === 'ko') return;
+  if (damage) o.calm = 0;
   o.health = Math.max(0, o.health - damage); o.face = -dir as 1 | -1; o.sprint = 0; o.combo = 0; o.comboT = 0;
   if (!o.health) { setMode(o, 'ko'); o.vx = dir * Math.max(120, Math.abs(knock?.x ?? 0)); o.vy = Math.min(-120, knock?.y ?? 0); o.grounded = false; }
   else if (knock) { setMode(o, 'down'); o.vx = dir * knock.x; o.vy = knock.y; o.grounded = false; }
@@ -260,7 +265,7 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
   const held = (b: number) => (input & b) !== 0;
   const pressed = (b: number) => held(b) && !(f.prevInput & b);
   const dir = (held(Btn.right) ? 1 : 0) - (held(Btn.left) ? 1 : 0);
-  f.modeT += DT;
+  f.modeT += DT; f.calm = Math.min(HEAL_WAIT, f.calm + 1);
   f.safeT = Math.max(0, f.safeT - 1);
   f.comboT = Math.max(0, f.comboT - 1);
   f.coolT = Math.max(0, f.coolT - 1);
@@ -279,7 +284,9 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
   }
   if (dir !== f.sprint || ['ko', 'down', 'hurt', 'block', 'hold', 'aim', 'toss'].includes(f.mode)) f.sprint = 0;
   // Sprinting drains the bar; it refills at any other time and works even when part full
+  const energy = f.energy;
   if (f.mode !== 'block') f.energy = f.sprint ? Math.max(0, f.energy - 100 / SPRINT_SECONDS * DT) : Math.min(100, f.energy + 100 / REFILL_SECONDS * DT);
+  if (f.calm >= HEAL_WAIT && f.health > 0) f.health = Math.min(100, f.health + (f.sprint ? (energy - f.energy) * RUN_HEAL : HEAL * DT));
   if (!f.energy) f.sprint = 0;
 
   const now = cargo(w.tick), before = cargo(w.tick - 1);
@@ -482,7 +489,7 @@ function move(w: World, f: Fighter, now: Box, before: Box) {
     if (f.mode === 'dive') { setMode(f, 'tuck'); f.struck = 0; smother(f); } // a clean dive is safe from any height
     else if (f.mode !== 'ko') {
       if (fell > SAFE_FALL) {
-        f.health = Math.max(0, f.health - Math.round(10 + (fell - SAFE_FALL) * 0.4));
+        f.calm = 0; f.health = Math.max(0, f.health - Math.round(10 + (fell - SAFE_FALL) * 0.4));
         if (!f.health || f.mode !== 'down') setMode(f, !f.health ? 'ko' : roomToStand(w, f) ? 'stagger' : 'slide');
       } else if (f.mode === 'tumble') { setMode(f, 'move'); f.crouch = true; }
     }

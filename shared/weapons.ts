@@ -18,7 +18,7 @@ export const GUNS: (Gun | undefined)[] = [undefined,
   { name: 'Flamethrower', ammo: 45, cool: 4, burst: 10, use: 5, kick: 0, long: true },
   { name: 'Assault rifle', ammo: 20, cool: 6, burst: 4, kick: 14, spread: 1.5, shot: 9, long: true },
 ];
-export const CANS = [undefined, { name: 'Fuse can', count: 3 }, { name: 'Tar charge', count: 2 }, { name: 'Oil bottle', count: 2 }] as const;
+export const CANS = [undefined, { name: 'Grenade', count: 3 }, { name: 'Tar charge', count: 2 }, { name: 'Oil bottle', count: 2 }] as const;
 export const WRENCH = { name: 'Pipe wrench', hits: 10, damage: 6, reach: 5 };
 /** Things lying around: 1-8 guns, 9-11 throwables, 12 the wrench. */
 export const LAST_GUN = 8, LAST_CAN = 11;

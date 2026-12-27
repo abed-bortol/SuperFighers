@@ -139,7 +139,7 @@ function stepShot(w: World, s: Shot, full: boolean, pellets: number[]): boolean 
   s.vy += k.gravity * DT;
   const n = Math.max(1, Math.ceil(Math.hypot(s.vx, s.vy) * DT / 5)), load = cargo(w.tick);
   for (let i = 0; i < n; i++) {
-    // Fighters. Fuse cans roll past them
+    // Fighters. Grenades roll past them
     if (s.kind !== W.S_FUSE) {
       const j = w.fighters.findIndex((o, j) => j !== s.owner && canHit(o) && Math.abs(s.x - o.x) < HALF + 2 && s.y < o.y && s.y > o.y - heightOf(o) - 1);
       if (j >= 0) { if (s.kind === W.S_PELLET && s.t > k.life - W.PELLETS.within) pellets[j] += Math.sign(s.vx) || 1; return meet(w, s, j, full); }
