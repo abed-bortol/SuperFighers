@@ -20,7 +20,7 @@ each other.
 |---|---|
 | A / D or arrows | Run; tap twice and hold to sprint |
 | W | Jump, climb; while sprinting, dive |
-| S | Crouch; while sprinting, roll |
+| S | Crouch; while sprinting, roll. Tap twice to drop through a thin floor |
 | 4 6 8 5 | Second player, in "This computer only" |
 
 ## Work on it

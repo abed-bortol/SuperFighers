@@ -119,6 +119,17 @@ describe('movement', () => {
   it('drops through thin platforms with crouch + jump', () => {
     const w = at(85, 235); run(w, 5, Btn.down); expect(run(w, 40, Btn.down | Btn.up).y).toBe(290);
   });
+  it('double tap down drops through a thin floor, one floor at a time', () => {
+    const w = at(100, 180), f = w.fighters[0]; const twice = () => { run(w, 3, Btn.down); run(w, 4); run(w, 3, Btn.down); return run(w, 60); };
+    expect(twice().y).toBe(235); expect(twice().y).toBe(290); expect(twice().y).toBe(290); expect([f.mode, f.health]).toEqual(['move', 100]);
+  });
+  it('one tap, slow taps or holding down only crouch', () => {
+    const w = at(100, 180), f = w.fighters[0]; run(w, 3, Btn.down); run(w, 40); run(w, 3, Btn.down); run(w, 40); expect(f.y).toBe(180);
+    run(w, 90, Btn.down); expect([f.y, f.crouch]).toEqual([180, true]);
+  });
+  it('can jump back up through the floor after dropping', () => {
+    const w = at(85, 235), f = w.fighters[0]; run(w, 3, Btn.down); run(w, 4); run(w, 3, Btn.down); run(w, 60); expect(f.y).toBe(290); run(w, 40, Btn.up); run(w, 40); expect(f.y).toBe(235);
+  });
   it('walks on glass, a dive breaks it, and it never comes back', () => {
     expect(run(at(575, 201), 30).y).toBe(201);
     const w = at(502, 200); sprint(w, Btn.right, 2); run(w, 1, Btn.right | Btn.up); run(w, 60);

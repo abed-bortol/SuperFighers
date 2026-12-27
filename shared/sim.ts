@@ -45,6 +45,8 @@ export interface Fighter {
   sprint: number;
   tapDir: number;
   tapT: number;
+  /** Time left for a second tap on down. */
+  downT: number;
   splashes: number;
   /** Index of the fighter this one is carrying in a dive, or -1. */
   carrying: number;
@@ -68,7 +70,7 @@ const DOUBLE_TAP = 16; // ticks allowed between two taps
 
 export const newFighter = (x = SPAWN.x, y = SPAWN.y): Fighter => ({
   active: true, x, y, vx: 0, vy: 0, face: 1, mode: 'move', modeT: 0, grounded: false, onCargo: false, crouch: false,
-  energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, splashes: 0, carrying: -1, home: { x, y },
+  energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, home: { x, y },
 });
 export const newWorld = (): World => ({ tick: 0, fighters: [newFighter(), { ...newFighter(PARTNER.x, PARTNER.y), face: -1 }], broken: GLASS.map(() => false) });
 
@@ -148,6 +150,7 @@ function stepFighter(w: World, f: Fighter, input: number, t: Tuning) {
   f.coyote = f.grounded ? 6 : Math.max(0, f.coyote - 1);
   f.jumpBuf = pressed(Btn.up) ? 7 : Math.max(0, f.jumpBuf - 1);
   f.dropT = Math.max(0, f.dropT - 1);
+  f.downT = Math.max(0, f.downT - 1);
   f.climbLock = Math.max(0, f.climbLock - 1);
 
   // Tap a direction twice and keep holding it to sprint
@@ -213,13 +216,15 @@ function stepFighter(w: World, f: Fighter, input: number, t: Tuning) {
       break;
     case 'move': {
       if (dir) f.face = dir as 1 | -1;
+      const onThin = f.onCargo || PLATFORMS.some(p => Math.abs(p.y - f.y) < 1 && f.x + HALF > p.x && f.x - HALF < p.x + p.w);
+      const drop = () => { f.dropT = 12; f.y += 1; f.downT = 0; f.jumpBuf = 0; f.coyote = 0; f.grounded = false; f.onCargo = false; };
+      if (pressed(Btn.down)) { if (f.downT && f.grounded && onThin) drop(); else f.downT = DOUBLE_TAP; }
       const wantsLow = f.grounded && held(Btn.down);
       f.crouch = wantsLow || (f.crouch && !roomToStand(w, f));
       const speed = f.crouch && f.grounded ? 48 : f.sprint ? t.sprintSpeed : t.runSpeed;
       f.vx = approach(f.vx, dir * speed, (f.grounded ? t.acceleration : t.airControl) * DT);
       if (f.jumpBuf && f.coyote) {
-        const onThin = f.onCargo || PLATFORMS.some(p => Math.abs(p.y - f.y) < 1 && f.x + HALF > p.x && f.x - HALF < p.x + p.w);
-        if (held(Btn.down) && onThin) { f.dropT = 12; f.y += 1; }
+        if (held(Btn.down) && onThin) drop();
         else if (roomToStand(w, f)) { f.vy = -t.jumpPower; f.crouch = false; }
         f.jumpBuf = 0; f.coyote = 0; f.grounded = false; f.onCargo = false;
       }

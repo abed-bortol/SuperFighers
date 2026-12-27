@@ -27,7 +27,7 @@ strikes metal, and waves wash loose objects across the deck.
 | Run / jump | Quick start and stop, variable jump height, some air control |
 | Crouch / roll | Low profile; crouch while sprinting rolls. A roll dodges shots briefly, then a short recovery |
 | Climb | Ladders, ropes and ledges |
-| Drop | Fall through thin platforms |
+| Drop | Tap down twice to fall through a floor you can jump up through |
 | Dive | Jump while sprinting, from the floor or in the air. A curved leap, up and then down, ending in a small roll. Takes along the first fighter it hits, who lands knocked down; rolling dodges it: knocks fighters down, breaks glass |
 | Falls | Stepping off a one-storey roof is safe, jumping off it is not. The fighter leans back and waves their arms when a fall will hurt; a clean dive landing is safe, hitting a wall mid-dive is not |
 | Knockdown | Heavy hits and blasts throw fighters; they land, slide and get up |
