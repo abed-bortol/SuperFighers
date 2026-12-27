@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { walls } from '../shared/arms.ts';
+import { MAPS, type Box, type GameMap } from '../shared/map.ts';
+import { Btn, newFighter, newWorld, step, type World } from '../shared/sim.ts';
+
+const { left: L, right: R, up: U, down: D } = Btn;
+const run = (w: World, n: number, a = 0) => { for (let i = 0; i < n; i++) step(w, [a]); };
+const at = (map: number, x: number, y: number) => { const w = newWorld(map); w.fighters = [newFighter(x, y)]; w.items.forEach(q => { q.t = 1e9; }); run(w, 2); return w; };
+const floorsOf = (m: GameMap) => [...m.solids, ...m.platforms, ...m.glass];
+const blocked = (bs: Box[], x: number, y: number, tall = 25) => bs.some(b => x + 5 > b.x && x - 5 < b.x + b.w && y > b.y + 0.01 && y - tall < b.y + b.h);
+
+/** Everywhere a fighter can stand, and where they can go from there with ladders, falls, jumps and passages. */
+function places(m: GameMap) {
+  const spots: { x: number; y: number; go: number[] }[] = [], ys = [...new Set(floorsOf(m).map(b => b.y))], find = new Map<string, number>();
+  const solid = m.solids, floors = floorsOf(m);
+  for (const y of ys) for (let x = 6; x < m.w; x += 6) if (floors.some(b => b.y === y && x > b.x - 3 && x < b.x + b.w + 3) && !blocked(solid, x, y, 14)) { find.set(`${x},${y}`, spots.length); spots.push({ x, y, go: [] }); }
+  const near = (x: number, y: number) => { let best = -1, d = 14; spots.forEach((p, i) => { const e = Math.hypot(p.x - x, p.y - y); if (e < d) { d = e; best = i; } }); return best; };
+  const free = (x0: number, y0: number, x1: number, y1: number) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 4); for (let i = 0; i <= n; i++) if (blocked(solid, x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, 14)) return false; return true; };
+  const link = (a: number, b: number) => { if (a >= 0 && b >= 0) spots[a].go.push(b); };
+  spots.forEach((p, i) => spots.forEach((q, j) => {
+    const dx = Math.abs(p.x - q.x), up = p.y - q.y; if (i === j) return;
+    if (Math.abs(up) <= 1 && dx <= 12) link(i, j); // walk
+    else if (up > 1 && up <= 55 && dx <= 50 && free(p.x, p.y, p.x, q.y - 2) && free(p.x, q.y - 2, q.x, q.y - 2)) link(i, j); // jump up
+    else if (up <= 1 && up > -115 && dx <= 85 && dx > 12 && free(p.x, p.y, p.x, p.y - 40) && free(p.x, p.y - 40, q.x, p.y - 40) && free(q.x, p.y - 40, q.x, q.y)) link(i, j); // jump across or down
+    else if (up < 0 && dx <= 12 && free(q.x, p.y - 2, q.x, q.y - 1)) link(i, j); // step off, or drop through
+  }));
+  for (const l of m.ladders) { const a = near(l.x + 6, l.y), b = near(l.x + 6, l.y + l.h); link(a, b); link(b, a); }
+  for (const h of m.hatches) link(near(h.x, h.y), near(m.hatches[h.to].x, m.hatches[h.to].y));
+  const from = (i: number) => { const seen = new Set([i]), todo = [i]; while (todo.length) for (const j of spots[todo.pop()!].go) if (!seen.has(j)) { seen.add(j); todo.push(j); } return seen; };
+  return { near, from };
+}
+
+describe.each(MAPS.map((m, i) => [m.name, m, i] as const).slice(1))('%s', (_, m, id) => {
+  it('starts, items and breakable things rest on a floor, inside the limits', () => {
+    const floors = floorsOf(m), w = newWorld(id), on = (p: { x: number; y: number }) => floors.some(b => p.x - 4 > b.x && p.x + 4 < b.x + b.w && Math.abs(b.y - p.y) <= 1);
+    expect(m.starts).toHaveLength(8); expect(m.props.length).toBeLessThanOrEqual(22); expect(m.glass.length).toBeLessThanOrEqual(30);
+    for (const p of [...m.starts, m.partner, ...m.spots]) expect(on(p), JSON.stringify(p)).toBe(true);
+    for (const p of [...m.starts, m.partner]) expect(blocked(walls(w), p.x, p.y), JSON.stringify(p)).toBe(false);
+    for (const p of m.spots) expect(walls(w).some(b => p.x > b.x && p.x < b.x + b.w && p.y > b.y + 2 && p.y - 6 < b.y + b.h), JSON.stringify(p)).toBe(false);
+    for (const p of m.props) { expect(m.solids.some(b => p.x + 1 < b.x + b.w && p.x + p.w - 1 > b.x && p.y + 1 < b.y + b.h && p.y + p.h - 1 > b.y), 'in a wall ' + JSON.stringify(p)).toBe(false); expect(on({ x: p.x + p.w / 2, y: p.y + p.h }) || m.props.some(q => q !== p && !q.drum && Math.abs(q.y - p.y - p.h) < 1 && q.x < p.x + p.w && q.x + q.w > p.x), 'floating ' + JSON.stringify(p)).toBe(true); }
+    for (const l of m.ladders) for (const p of m.props) if (!p.drum) expect(p.x < l.x + 9 && p.x + p.w > l.x + 3 && p.y < l.y + l.h && p.y + p.h > l.y - 10, 'crate on a ladder ' + JSON.stringify([l, p])).toBe(false);
+  });
+  it('every ladder works in both directions', () => {
+    for (const l of m.ladders) {
+      const w = at(id, l.x + 6, l.y + l.h), f = w.fighters[0]; expect(f.grounded, 'no floor below ' + JSON.stringify(l)).toBe(true);
+      run(w, 240, U); expect([f.y, f.grounded, f.health], JSON.stringify(l)).toEqual([l.y, true, 100]); run(w, 20); run(w, 3, D); expect(f.mode).toBe('climb'); run(w, 240, D); expect(f.y, JSON.stringify(l)).toBe(l.y + l.h);
+    }
+  });
+  it('every passage leads to its partner and back', () => {
+    m.hatches.forEach((h, i) => {
+      const o = m.hatches[h.to], into = h.side < 0 ? L : R, w = at(id, h.x - h.side * 24, h.y), f = w.fighters[0]; expect(o.to).toBe(i);
+      for (let k = 0; k < 40 && f.x === f.x && Math.hypot(f.x - o.x, f.y - o.y) > 2; k++) step(w, [into]); expect(Math.hypot(f.x - o.x, f.y - o.y), JSON.stringify(h)).toBeLessThan(3); expect(f.face).toBe(-o.side);
+      if (o.side === h.side) { run(w, 40, into); expect(Math.hypot(f.x - o.x, f.y - o.y)).toBeLessThan(8); } // still holding the key: stays out here
+      if (o.side === h.side) { run(w, 40); expect(Math.hypot(f.x - o.x, f.y - o.y)).toBeLessThan(8); } // letting go does not slide back in
+      run(w, 3); run(w, 9, o.side < 0 ? R : L); expect((f.x - o.x) * -o.side).toBeGreaterThan(5); for (let k = 0; k < 40 && Math.hypot(f.x - h.x, f.y - h.y) > 2; k++) step(w, [o.side < 0 ? L : R]); expect(Math.hypot(f.x - h.x, f.y - h.y)).toBeLessThan(3);
+    });
+  });
+  it('every item and start can be reached, and nobody gets trapped', () => {
+    const { near, from } = places(m), home = near(m.starts[0].x, m.starts[0].y), all = from(home); expect(home).toBeGreaterThanOrEqual(0);
+    for (const p of [...m.starts, ...m.spots]) { const i = near(p.x, p.y); expect(all.has(i), 'cannot reach ' + JSON.stringify(p)).toBe(true); expect(from(i).has(home), 'no way out of ' + JSON.stringify(p)).toBe(true); }
+  });
+  it('eight fighters pressing anything never end up inside walls', () => {
+    const w = newWorld(id); w.fighters = m.starts.map(p => newFighter(p.x, p.y)); let s = 9; const rnd = () => (s = (s * 16807) % 2147483647); let keys = w.fighters.map(() => 0), through = 0;
+    for (let i = 0; i < 5000; i++) {
+      if (i % 12 === 0) keys = keys.map(() => rnd() & rnd() & 255); step(w, keys);
+      for (const f of w.fighters) { if (f.door) through++; if (!Number.isFinite(f.x + f.y + f.health)) throw new Error('not a number'); if (f.mode === 'move' && blocked(m.solids.map(b => ({ x: b.x + 1, y: b.y + 1, w: b.w - 2, h: b.h - 2 })), f.x, f.y, 13)) throw new Error('inside a wall at ' + [f.x, f.y]); }
+    }
+  });
+});
+it('rolling through a passage keeps the roll, and someone held overhead comes along', () => {
+  const id = MAPS.findIndex(m => m.name === 'Wind Yard'), w = at(id, 60, 560), f = w.fighters[0]; run(w, 3, L); run(w, 3); run(w, 4, L); run(w, 30, L | D); expect(f.y).toBe(350); expect(f.x).toBeLessThan(120);
+  const v = newWorld(id); v.fighters = [newFighter(70, 560), newFighter(56, 560)]; v.fighters[0].face = -1; run(v, 2); run(v, 3, Btn.block | Btn.attack); run(v, 40); expect(v.fighters[0].mode).toBe('hold'); run(v, 60, L); expect(v.fighters[0].y).toBe(350); expect(Math.abs(v.fighters[1].x - v.fighters[0].x)).toBeLessThan(12);
+});

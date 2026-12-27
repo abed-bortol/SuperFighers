@@ -73,8 +73,15 @@ strikes metal, and waves wash loose objects across the deck.
 
 ### Original maps
 1. **Crane Deck:** two docks and a tower crane, eight ladders, four levels, three swinging loads whose cables can be cut
-2. **Pump Hall:** tight indoor corridors, steam vents
-3. **Wreck Reef:** broken ship halves joined by ropes, early tide
+2. **Wind Yard:** a jail, a wide yard with a wind pump, and a shed; the biggest map
+3. **Billboard Heights:** two city blocks, a deadly alley and a lit sign
+4. **Pump Hall:** small and indoors, over green water
+5. **Wreck Reef:** two halves of a ship at sunset, joined by a mast and rocks
+6. **Frost Station:** a snow base, a radio mast and an ice cliff
+7. **Red Canyon:** a mine, a water tower and a saloon, with rope bridges
+8. **Neon Market:** a small night market, everything close together
+
+All but Crane Deck have wall passages: walk into one opening, come out of its partner.
 
 ### Default keys
 | | Player 1 | Player 2 (same keyboard) |
@@ -178,6 +185,6 @@ speeds and jump heights will be tuned by playing step 1.
   server sees the fighters; allowing for long-distance delay comes with step 8.
 - **Step 4, weapons and explosions:** ready to try, on one computer and online. Eight guns, three
   throwables, a wrench, fire, breakable crates and exploding drums. Messages must get smaller before internet play (step 8).
-- **Step 5, Crane Deck and final art style:** ready to try, on one computer and online. Online
-  play uses this map; on one computer the practice room can still be chosen. The rising tide
+- **Step 5, maps and final art style:** ready to try, on one computer and online. Eight maps and
+  the practice room; online, any player can move everyone to another map. The rising tide
   and lightning strikes come with rounds in step 6.

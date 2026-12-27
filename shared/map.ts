@@ -1,19 +1,23 @@
 // The arenas. Units are art pixels; y grows downwards.
+import { billboard, frostStation, neonMarket, pumpHall, redCanyon, windYard, wreckReef } from './arenas.ts';
+
 export interface Box { x: number; y: number; w: number; h: number }
-export type Solid = Box & { look?: 'deck' | 'pipe' | 'container' };
+export type Solid = Box & { look?: 'deck' | 'pipe' | 'container' | 'ground' | 'block' | 'brick' | 'wood' | 'rock' };
+/** A passage in a wall. Going in (towards `side`) leads out of number `to`. x is its middle, y its floor. */
+export interface Hatch { x: number; y: number; side: -1 | 1; to: number }
 /** Something hanging from the crane. x and y are its place in the middle of a swing, `top` is where its cable starts. */
 export type Load = Box & { top: number; swing: number; speed: number; phase?: number; loot?: number; color?: string };
 /** Things that break. Crates are solid; fighters walk past drums, which explode. Loot is an item kind. */
 export type Breakable = Box & { drum?: boolean; loot?: number };
 export interface Start { x: number; y: number; face?: 1 | -1 }
 export interface GameMap {
-  name: string; w: number; h: number; sea: number;
+  name: string; theme: 'storm' | 'yard' | 'city' | 'pump' | 'reef' | 'frost' | 'canyon' | 'neon'; w: number; h: number; sea: number;
   /** Online places, one for each of the 8 players. */
   starts: Start[];
   /** Where the second fighter stands when playing on one computer. */
   partner: Start;
   /** `platforms` are thin: stand on top, jump up through, tap down twice to drop. `glass` breaks and stays broken. */
-  solids: Solid[]; platforms: Box[]; ladders: Box[]; glass: Box[]; loads: Load[]; props: Breakable[];
+  solids: Solid[]; platforms: Box[]; ladders: Box[]; glass: Box[]; hatches: Hatch[]; loads: Load[]; props: Breakable[];
   /** Where things to pick up appear, and what appears there in turn. Kinds are listed in weapons.ts. */
   spots: { x: number; y: number; kinds: number[] }[];
 }
@@ -79,12 +83,12 @@ export const SPOTS: GameMap['spots'] = [
   { x: 258, y: 290, kinds: [13] }, { x: 110, y: 180, kinds: [13] }, { x: 466, y: 290, kinds: [13] }, { x: 655, y: 200, kinds: [14] }, // bandages, and a medkit on the cabin roof
 ];
 
-const practice: GameMap = { name: 'Practice room', ...ROOM, starts: STARTS, partner: { ...PARTNER, face: -1 }, solids: SOLIDS, platforms: PLATFORMS, ladders: LADDERS, glass: GLASS, loads: LOADS, props: PROPS, spots: SPOTS };
+const practice: GameMap = { name: 'Practice room', theme: 'storm', ...ROOM, hatches: [], starts: STARTS, partner: { ...PARTNER, face: -1 }, solids: SOLIDS, platforms: PLATFORMS, ladders: LADDERS, glass: GLASS, loads: LOADS, props: PROPS, spots: SPOTS };
 
 // ---------- Crane Deck ----------
 // Two docks and a tower crane between them. Storeys are 105 apart: stepping off one is safe, two are not.
 const craneDeck: GameMap = {
-  name: 'Crane Deck', w: 840, h: 520, sea: 484,
+  name: 'Crane Deck', theme: 'storm', hatches: [], w: 840, h: 520, sea: 484,
   starts: [{ x: 130, y: 430 }, { x: 745, y: 430, face: -1 }, { x: 80, y: 325 }, { x: 750, y: 325, face: -1 }, { x: 425, y: 430 }, { x: 110, y: 220 }, { x: 725, y: 220, face: -1 }, { x: 425, y: 220, face: -1 }],
   partner: { x: 190, y: 430, face: -1 },
   solids: [
@@ -121,4 +125,4 @@ const craneDeck: GameMap = {
   ],
 };
 export const PRACTICE = 0, CRANE_DECK = 1;
-export const MAPS = [practice, craneDeck];
+export const MAPS: GameMap[] = [practice, craneDeck, windYard, billboard, pumpHall, wreckReef, frostStation, redCanyon, neonMarket];

@@ -13,7 +13,7 @@ const TICK_MS = 1000 / 60;
 const WAIT_FOR = 2; // inputs kept in hand to hide small delivery gaps
 
 export function startGame(port: number, page: string, map = CRANE_DECK) {
-  const { starts } = MAPS[map];
+  let { starts } = MAPS[map], changed = 0;
   const players = new Map<number, Player>();
   const world: World = { tick: 0, ...freshRoom(map), fighters: starts.map(p => ({ ...newFighter(p.x, p.y), active: false })) };
 
@@ -57,6 +57,10 @@ export function startGame(port: number, page: string, map = CRANE_DECK) {
         world.fighters[slot] = { ...newFighter(starts[slot].x, starts[slot].y), face: starts[slot].face ?? 1 };
         send(ws, { t: 'hi', i: slot }); who();
       } else if (m.t === 'crew' && me) { me.crew = crewId(m.c); who(); }
+      else if (m.t === 'map' && me && Number.isInteger(m.m) && MAPS[m.m] && m.m !== map && Date.now() - changed > 1000) {
+        map = m.m; changed = Date.now(); ({ starts } = MAPS[map]); Object.assign(world, freshRoom(map));
+        world.fighters = starts.map((p, i) => ({ ...newFighter(p.x, p.y), face: p.face ?? 1, active: players.has(i) }));
+      }
       else if (m.t === 'in' && me && Number.isInteger(m.s) && Array.isArray(m.b) && m.b.length <= 30) {
         for (let i = 0; i < m.b.length; i++) {
           const s = m.s + i, b = m.b[i];

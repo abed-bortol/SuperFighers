@@ -8,6 +8,7 @@ import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type Tuning, type World } from '../../shared/sim.ts';
 import { AIM_HAND, ANIM, CREW, DIVE_TILTS, FOOT, PERCH, SIZE, drawFrame } from './fighters.ts';
 import * as art from './scene.ts';
+import { WHEELS, wheel } from './themes.ts';
 import { frameAll, settle } from './camera.ts';
 import { NetGame, SlowLine, along, type Shown, type Things } from './net.ts';
 import { MAX_PLAYERS, VERSION, type ToServer } from '../../shared/protocol.ts';
@@ -95,10 +96,10 @@ await app.init({ resizeTo: $('stage'), background: '#071a21', antialias: false, 
 $('stage').prepend(app.canvas);
 
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const sky = new TilingSprite({ texture: tex(art.sky()), width: 10, height: 380 });
-const rigs = new TilingSprite({ texture: tex(art.farRigs()), width: 10, height: 380 });
-const flash = new Graphics(), view = new Container(), backSea = new TilingSprite({ texture: tex(art.sea('#3a8c8f', '#1b5f68', '#113f49')), width: 2600, height: 90 });
-const frontSea = new TilingSprite({ texture: tex(art.sea('#8fd6cf', '#2a8188', '#0f4a55')), width: 2600, height: 400 });
+const sky = new TilingSprite({ texture: Texture.EMPTY, width: 10, height: 380 });
+const rigs = new TilingSprite({ texture: Texture.EMPTY, width: 10, height: 380 });
+const flash = new Graphics(), view = new Container(), backSea = new TilingSprite({ texture: Texture.EMPTY, width: 2600, height: 90 });
+const frontSea = new TilingSprite({ texture: Texture.EMPTY, width: 2600, height: 400 });
 app.stage.addChild(sky, rigs, flash, view);
 const cable = new Graphics(), roomArt = new Sprite(), hung = new Container(), lights = new Container(), panes = new Graphics(), fx = new Graphics(), heroes = Array.from({ length: MAX_PLAYERS }, () => new Sprite()), rain = new Graphics();
 for (const h of heroes) h.anchor.set(FOOT.x, FOOT.y);
@@ -115,17 +116,21 @@ const flames = new Graphics();
 view.addChild(propBox, things, crowd, flames, fx, frontSea, rain);
 
 /** What a map looks like: painted the first time it is shown. */
-interface Scene { art: Texture; props: Sprite[]; loads: Sprite[]; lights: Sprite[] }
+interface Scene { art: Texture; sky: Texture; far: Texture; front?: Texture; back?: Texture; wheel?: Sprite; props: Sprite[]; loads: Sprite[]; lights: Sprite[] }
 const scenes: Scene[] = [];
-let scene: Scene, here = -1;
+const STORM = { weather: 'rain', drop: '#b9ece8', storm: true };
+let scene: Scene, here = -1, weather: { weather: string; drop: string; storm?: boolean } = STORM;
 function showMap(i: number) {
-  if (i === here) return; here = i; const m = MAPS[i];
+  if (i === here) return; here = i; const m = MAPS[i], look = art.themeOf(i), water: [string, string, string][] | undefined = look ? look.water : [['#8fd6cf', '#2a8188', '#0f4a55'], ['#3a8c8f', '#1b5f68', '#113f49']];
   scene = scenes[i] ??= {
-    art: tex(art.room(i)), props: m.props.map(p => new Sprite(p.drum ? drumTex : crateTex)), loads: m.loads.map(d => new Sprite(tex(art.container(d.w, d.h, d.color)))),
+    art: tex(art.room(i)), sky: tex(art.sky(i)), far: tex(art.farRigs(i)), front: water && tex(art.sea(...water[0])), back: water && tex(art.sea(...water[1])),
+    wheel: WHEELS[m.name] && (() => { const [x, y, r] = WHEELS[m.name], s = new Sprite(tex(wheel(r))); s.anchor.set(.5); s.position.set(x, y); return s; })(), props: m.props.map(p => new Sprite(p.drum ? drumTex : crateTex)), loads: m.loads.map(d => new Sprite(tex(art.container(d.w, d.h, d.color)))),
     lights: [...art.LAMPS[i].map(([x, y]) => { const s = new Sprite(glowTex); s.anchor.set(.5); s.position.set(x, y + 14); return s; }), ...art.FLOODS[i].map(([x, y, reach, lean]) => { const s = new Sprite(tex(art.beam(reach, lean))); s.position.set(x - 100, y + 6); return s; })],
   };
-  for (const s of scene.lights) s.blendMode = 'add';
-  roomArt.texture = scene.art; propBox.removeChildren(); propBox.addChild(...scene.props); hung.removeChildren(); hung.addChild(...scene.loads); lights.removeChildren(); lights.addChild(...scene.lights);
+  for (const s of scene.lights) { s.blendMode = 'add'; if (look) s.tint = look.glow; }
+  sky.texture = scene.sky; rigs.texture = scene.far; weather = look ?? STORM; storm = 4;
+  frontSea.visible = backSea.visible = !!scene.front; if (scene.front) { frontSea.texture = scene.front; backSea.texture = scene.back!; }
+  roomArt.texture = scene.art; for (const [box, all] of [[propBox, scene.props], [hung, scene.wheel ? [...scene.loads, scene.wheel] : scene.loads], [lights, scene.lights]] as const) { box.removeChildren(); for (const s of all) box.addChild(s); }
   backSea.position.set(-880, m.sea - 22); frontSea.position.set(-880, m.sea);
   broken = [...world.broken]; hadCrate = []; hadLoad = []; cam.x = NaN;
   $('place').textContent = m.name; document.querySelectorAll('#maps button').forEach(b => b.setAttribute('aria-pressed', String(b.textContent === m.name)));
@@ -348,7 +353,8 @@ function render(now: number, alpha: number, dt: number) {
   const rattle = () => still || !shake ? 0 : (Math.random() - .5) * shake * 28 * z / 2;
   view.scale.set(z); view.position.set(Math.round(W / 2 - cx * z + rattle()), Math.round(H / 2 - cy * z + rattle()));
   const k = H / 380 * 1.15;
-  for (const [s, p] of [[sky, .1], [rigs, .3]] as const) { s.width = W / k + 2; s.scale.set(k); s.tilePosition.x = -cx * p; s.y = -cy * p * .35 * k; }
+  for (const [s, p] of [[sky, .1], [rigs, .3]] as const) { s.width = W / k + 2; s.scale.set(k); s.tilePosition.x = -cx * p; s.y = Math.max(H - 379 * k, -cy * p * .35 * k); }
+  if (scene.wheel) scene.wheel.rotation = still ? 0 : now / 900;
 
   cable.clear();
   map.loads.forEach((d, i) => {
@@ -380,8 +386,12 @@ function render(now: number, alpha: number, dt: number) {
   const t = still ? 0 : world.tick;
   backSea.tilePosition.x = -t * .22; frontSea.tilePosition.x = t * .4; frontSea.y = map.sea + Math.sin(t / 50) * 2;
   rain.clear();
-  if (!still) for (const d of drops) { d.y += dt * d.v * 1.5; d.x -= dt * .16; if (d.y > 1) d.y -= 1; if (d.x < 0) d.x += 1; const rx = cx - halfW + d.x * halfW * 2, ry = cy - halfH + d.y * halfH * 2; rain.rect(rx, ry, 1, 7).fill({ color: '#b9ece8', alpha: .34 }); }
-  if (!still && (storm -= dt) < 0) { storm = 6 + Math.random() * 8; flashA = .28; }
+  if (!still && weather.weather !== 'none') drops.forEach((d, i) => {
+    const kind = weather.weather, snow = kind === 'snow', dust = kind === 'dust'; if (dust && i % 3) return;
+    d.y += dt * d.v * (snow ? .16 : dust ? .03 : 1.5); d.x -= dt * (snow ? .03 + Math.sin(now / 900 + i) * .03 : dust ? .3 * d.v : .16); if (d.y > 1) d.y -= 1; if (d.x < 0) d.x += 1;
+    rain.rect(cx - halfW + d.x * halfW * 2, cy - halfH + d.y * halfH * 2, snow ? 1 + i % 2 : dust ? 5 : 1, snow ? 1 + i % 2 : dust ? 1 : 7).fill({ color: weather.drop, alpha: snow ? .8 : .34 });
+  });
+  if (!still && weather.storm && (storm -= dt) < 0) { storm = 6 + Math.random() * 8; flashA = .28; }
   flashA = Math.max(0, flashA - dt * .7);
   flash.clear(); if (flashA) flash.rect(0, 0, W, H).fill({ color: '#d9fff4', alpha: flashA });
   showKeys(shown, z);
@@ -431,7 +441,10 @@ function goOnline() {
   };
   open(); showMode();
 }
-$('maps').replaceChildren(...MAPS.map((m, i) => { const b = document.createElement('button'); b.textContent = m.name; b.onclick = () => { arena = i; store.set('stormdock-map', String(i)); goLocal(); b.blur(); }; return b; }).reverse());
+$('maps').replaceChildren(...[1, 2, 3, 4, 5, 6, 7, 8, 0].map(i => {
+  const b = document.createElement('button'), name = document.createElement('b'); name.textContent = MAPS[i].name; b.append(art.thumb(i), name);
+  b.onclick = () => { b.blur(); if (link) { if (world.map !== i) link.say({ t: 'map', m: i }); } else { arena = i; store.set('stormdock-map', String(i)); goLocal(); } $('stage').scrollIntoView({ block: 'nearest' }); }; return b;
+}));
 $('fresh').onclick = e => { goLocal(); (e.currentTarget as HTMLElement).blur(); };
 $('go-online').onclick = e => { goOnline(); (e.currentTarget as HTMLElement).blur(); };
 $('go-local').onclick = e => { goLocal(); (e.currentTarget as HTMLElement).blur(); };

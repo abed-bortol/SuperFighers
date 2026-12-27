@@ -135,6 +135,9 @@ describe('movement', () => {
     const w = at(502, 200); sprint(w, Btn.right, 2); run(w, 1, Btn.right | Btn.up); run(w, 60);
     expect(w.broken.some(Boolean)).toBe(true); const after = [...w.broken]; run(w, 60 * 60); expect(w.broken).toEqual(after);
   });
+  it('bumping the head in a doorway does not throw the fighter through the wall', () => {
+    for (const x of [494.5, 495.5, 500, 512.5, 513.5]) { const w = at(x, 290); w.broken[2] = true; const f = w.fighters[0]; run(w, 40, Btn.up); expect(Math.abs(f.x - x)).toBeLessThan(6); }
+  });
   it('rides the swinging cargo', () => {
     const w = at(380, 250); const f = run(w, 400); expect(f.onCargo).toBe(1); expect(f.splashes).toBe(0);
   });

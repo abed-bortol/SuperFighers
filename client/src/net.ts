@@ -43,6 +43,7 @@ export class NetGame {
     else if (m.t === 'pong') { const p = now - m.n; this.ping = this.ping ? mix(this.ping, p, 0.3) : p; }
     else if (m.t === 's' && this.me >= 0) {
       const world = unpackWorld(m);
+      if (this.world && this.world.map !== world.map) { this.snaps = []; this.traces.clear(); this.mine = -1; this.world = undefined; } // everyone moved to another map
       this.snaps.push({ world, at: now }); if (this.snaps.length > 120) this.snaps.shift();
       this.correct(world, m.a);
     }

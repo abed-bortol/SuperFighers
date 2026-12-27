@@ -1,23 +1,26 @@
 // Pixel art for the storm platform. Everything is painted once into small canvases.
 import { MAPS, PRACTICE, type Box, type GameMap } from '../../shared/map.ts';
+import { BACKS, MAP_LAMPS, THEMES, drawHatches, drawSolid, thinFloor, type Theme } from './themes.ts';
 
 export const canvas = (w: number, h: number, paint: (g: CanvasRenderingContext2D) => void) => {
   const c = document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d')!); return c;
 };
 let seed = 11;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const R = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+export const R = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
 
-export const sky = () => canvas(480, 380, g => {
-  const bands = ['#071a21', '#0a232c', '#0e2f39', '#134049', '#1a545c', '#236a6e'];
+export const themeOf = (map: number): Theme | undefined => { const t = MAPS[map].theme; return t === 'storm' ? undefined : THEMES[t]; };
+export const sky = (map: number) => canvas(480, 380, g => {
+  const t = themeOf(map), bands = t?.sky ?? ['#071a21', '#0a232c', '#0e2f39', '#134049', '#1a545c', '#236a6e'], c1 = t ? t.cloud : '#061419', c2 = bands[1];
   bands.forEach((c, i) => {
     const y = i * 58; R(g, 0, y, 480, 100, c);
     if (i) for (let r = 0; r < 4; r++) for (let x = (r % 2) * 2; x < 480; x += 4 * (r > 1 ? 1 : 2)) R(g, x, y - 2 - r * -1 * 2, 2, 1, bands[i - 1]);
   });
-  for (let i = 0; i < 26; i++) { const x = rnd() * 480, y = rnd() * 80, w = 40 + rnd() * 70; for (const o of [0, -480]) { R(g, x + o, y, w, 9, '#061419'); R(g, x + o + 8, y - 5, w - 22, 6, '#061419'); R(g, x + o + 5, y + 9, w - 14, 3, '#0a232c'); } }
+  if (c1) for (let i = 0; i < 26; i++) { const x = rnd() * 480, y = rnd() * (t ? 150 : 80), w = 40 + rnd() * 70; for (const o of [0, -480]) { R(g, x + o, y, w, 9, c1); R(g, x + o + 8, y - 5, w - 22, 6, c1); R(g, x + o + 5, y + 9, w - 14, 3, c2); } }
 });
 
-export const farRigs = () => canvas(480, 380, g => {
+export const farRigs = (map: number) => canvas(480, 380, g => {
+  const t = themeOf(map); if (t) { t.far(g); return; }
   const c = '#0f343d', l = '#ff9f43';
   for (const [x, y, w] of [[30, 262, 80], [210, 238, 96], [380, 270, 70]]) {
     R(g, x, y, w, 9, c); for (const p of [8, w - 14]) R(g, x + p, y, 6, 150, c);
@@ -40,12 +43,12 @@ function deck(g: CanvasRenderingContext2D, b: Box) {
   R(g, b.x, b.y, b.w, b.h, '#8f4a24'); R(g, b.x, b.y, b.w, 4, '#f08a3c'); R(g, b.x, b.y, b.w, 1, '#ffc27a'); R(g, b.x, b.y + b.h - 3, b.w, 3, '#4d2618');
   for (let x = b.x + 6; x < b.x + b.w; x += 18) { R(g, x, b.y + 6, 2, 2, '#ffc27a'); R(g, x + 9, b.y + 4, 1, b.h - 7, '#6e3519'); }
 }
-const lamp = (g: CanvasRenderingContext2D, x: number, y: number) => { R(g, x, y, 1, 8, '#0a1519'); R(g, x - 4, y + 8, 9, 3, '#d8dcd4'); R(g, x - 3, y + 11, 7, 2, '#fff0b8'); };
+export const lamp = (g: CanvasRenderingContext2D, x: number, y: number) => { R(g, x, y, 1, 8, '#0a1519'); R(g, x - 4, y + 8, 9, 3, '#d8dcd4'); R(g, x - 3, y + 11, 7, 2, '#fff0b8'); };
 type P = [number, number];
 /** Hanging lamps, by map. */
-export const LAMPS: P[][] = [[[80, 184], [150, 184], [535, 210], [645, 210], [480, 124]], [[82, 335], [196, 335], [70, 225], [130, 225], [372, 330], [468, 330], [690, 330], [752, 330], [728, 225], [615, 275]]];
+export const LAMPS: P[][] = MAPS.map((m, i) => MAP_LAMPS[m.name] ?? [[[80, 184], [150, 184], [535, 210], [645, 210], [480, 124]], [[82, 335], [196, 335], [70, 225], [130, 225], [372, 330], [468, 330], [690, 330], [752, 330], [728, 225], [615, 275]]][i]);
 /** Floodlights with a beam: x, y, how far it reaches, and how much it leans. */
-export const FLOODS: [number, number, number, number][][] = [[], [[356, 121, 200, -50], [490, 121, 200, 50]]];
+export const FLOODS: [number, number, number, number][][] = MAPS.map((_, i) => i === 1 ? [[356, 121, 200, -50], [490, 121, 200, 50]] : []);
 
 function practiceBack(g: CanvasRenderingContext2D) {
   // legs under the decks
@@ -77,13 +80,13 @@ function lattice(g: CanvasRenderingContext2D, x: number, y: number, w: number, h
   for (let s = 0; s < long; s += step) put(s, 0, 2, size, '#d9971a');
   put(0, 0, long, 3, '#ffc62e'); put(0, 0, long, 1, '#ffe27a'); put(0, size - 3, long, 3, '#c98a14');
 }
-const windowAt = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, lit = false) => {
+export const windowAt = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, lit = false) => {
   R(g, x, y, w, h, '#0a1519'); R(g, x + 2, y + 2, w - 4, h - 4, lit ? '#e0a94e' : '#1f5f69'); R(g, x + w / 2 - 1, y + 2, 2, h - 4, '#0a1519');
   R(g, x + 4, y + 4, 6, 2, lit ? '#fff0b8' : '#7fd0cf'); R(g, x + 4, y + 7, 3, 1, lit ? '#fff0b8' : '#7fd0cf');
 };
-const stripes = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => { R(g, x, y, w, h, '#ffc62e'); for (let i = 0; i < w; i++) for (let k = 0; k < h; k++) if ((i + k) % 8 < 4) R(g, x + i, y + k, 1, 1, '#1a1412'); };
+export const stripes = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => { R(g, x, y, w, h, '#ffc62e'); for (let i = 0; i < w; i++) for (let k = 0; k < h; k++) if ((i + k) % 8 < 4) R(g, x + i, y + k, 1, 1, '#1a1412'); };
 const barrelAt = (g: CanvasRenderingContext2D, x: number, y: number, c: string, d: string) => { R(g, x, y - 17, 11, 17, d); R(g, x + 1, y - 17, 5, 17, c); for (const k of [17, 11, 5]) R(g, x, y - k, 11, 1, '#0a1519'); };
-const rail = (g: CanvasRenderingContext2D, x: number, y: number, w: number) => { for (let k = 0; k <= w; k += 14) R(g, x + k, y - 13, 1, 13, '#31565c'); R(g, x, y - 13, w + 1, 1, '#5f9296'); R(g, x, y - 7, w + 1, 1, '#31565c'); };
+export const rail = (g: CanvasRenderingContext2D, x: number, y: number, w: number) => { for (let k = 0; k <= w; k += 14) R(g, x + k, y - 13, 1, 13, '#31565c'); R(g, x, y - 13, w + 1, 1, '#5f9296'); R(g, x, y - 7, w + 1, 1, '#31565c'); };
 
 function craneBack(g: CanvasRenderingContext2D, m: GameMap) {
   // Legs and braces under the docks, with weed at the waterline
@@ -128,14 +131,15 @@ function craneBack(g: CanvasRenderingContext2D, m: GameMap) {
   for (let i = 0; i < 34; i++) R(g, 562 + i, 424 + Math.sin(i / 34 * Math.PI) * 4, 1, 1, '#b79a6a');
 }
 /** A big cargo container with ribs. */
-function freight(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c: string, hi: string, lo: string) {
+export function freight(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c: string, hi: string, lo: string) {
   R(g, x, y, w, h, '#0a1519'); R(g, x + 1, y + 1, w - 2, h - 2, c); R(g, x + 1, y + 1, w - 2, 2, hi); R(g, x + 1, y + h - 3, w - 2, 2, lo);
   for (let k = x + 5; k < x + w - 3; k += 5) { R(g, k, y + 5, 2, h - 9, lo); R(g, k + 2, y + 5, 1, h - 9, hi); }
 }
 
 export const room = (map: number) => canvas(MAPS[map].w, MAPS[map].h, g => {
-  const m = MAPS[map]; if (map === PRACTICE) practiceBack(g); else craneBack(g, m);
+  const m = MAPS[map], t = themeOf(map); if (t) BACKS[m.name](g, m); else if (map === PRACTICE) practiceBack(g); else craneBack(g, m);
   for (const b of m.ladders) { R(g, b.x, b.y - 8, 2, b.h + 8, '#ffc62e'); R(g, b.x + b.w - 2, b.y - 8, 2, b.h + 8, '#d08a14'); for (let y = b.y + 2; y < b.y + b.h; y += 6) { R(g, b.x + 2, y, b.w - 4, 2, '#ffc62e'); R(g, b.x + 2, y + 2, b.w - 4, 1, '#7a4f0a'); } }
+  if (t) { for (const b of m.solids) drawSolid(g, b, m, t); for (const b of m.platforms) thinFloor(g, b, t); drawHatches(g, m); for (const [x, y] of LAMPS[map]) lamp(g, x, y); return; }
   for (const b of m.platforms) { R(g, b.x, b.y, b.w, b.h, '#6f7f7d'); R(g, b.x, b.y, b.w, 2, '#e9e6da'); for (let x = b.x + 4; x < b.x + b.w; x += 6) R(g, x, b.y + 3, 3, 1, '#0a1519'); }
   for (const b of m.solids) {
     if (b.look === 'deck') { deck(g, b); if (map !== PRACTICE) for (const x of [b.x, b.x + b.w - 22]) stripes(g, x, b.y + 4, 22, 5); }
@@ -154,10 +158,16 @@ export const glow = () => canvas(96, 96, g => {
 export const beam = (reach: number, lean: number) => canvas(200, reach, g => {
   for (let y = 0; y < reach; y += 2) { const k = y / reach, w = 8 + k * 62, x = 100 + lean * k; for (const f of [1, .6]) { g.fillStyle = `rgba(255,214,140,${.11 * (1 - k)})`; g.fillRect(Math.round(x - w * f / 2), y, Math.round(w * f), 2); } }
 });
-const PAINT: Record<string, [string, string, string]> = { red: ['#c43a35', '#ff8d7e', '#7a211f'], blue: ['#2b6f9c', '#7cc0e6', '#1b4668'], green: ['#4b8f4a', '#97d488', '#2a5a2f'] };
+const PAINT: Record<string, [string, string, string]> = { red: ['#c43a35', '#ff8d7e', '#7a211f'], blue: ['#2b6f9c', '#7cc0e6', '#1b4668'], green: ['#4b8f4a', '#97d488', '#2a5a2f'], yellow: ['#d9971a', '#ffe27a', '#8a5a0c'] };
 export const container = (w: number, h: number, color = 'red') => canvas(w, h, g => {
   const [c, hi, lo] = PAINT[color]; R(g, 0, 0, w, h, lo); R(g, 1, 1, w - 2, h - 2, c);
   for (let x = 5; x < w - 4; x += 5) { R(g, x, 4, 2, h - 7, lo); R(g, x + 2, 4, 1, h - 7, hi); }
   R(g, 0, 0, w, 2, hi); for (const x of [0, w - 3]) { R(g, x, 0, 3, 3, '#e9e6da'); R(g, x, h - 3, 3, 3, '#4c5a5a'); }
 });
 export const loadColors = (color = 'red') => PAINT[color];
+/** A small picture of a map for the buttons. */
+export const thumb = (map: number) => canvas(192, 108, g => {
+  const m = MAPS[map], k = Math.min(192 / m.w, 108 / (m.h - 40)), w = m.w * k, h = m.h * k; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.drawImage(sky(map), 0, 0, 480, 270, 0, 0, 192, 108); g.drawImage(farRigs(map), 0, 60, 480, 270, 0, 0, 192, 108);
+  const water = themeOf(map) ? themeOf(map)!.water?.[0] : ['#8fd6cf', '#2a8188', '#0f4a55']; g.drawImage(room(map), (192 - w) / 2, 108 - h + 6, w, h); if (water) { const y = 108 - h + 6 + m.sea * k; R(g, 0, y, 192, 30, water[1]); R(g, 0, y, 192, 1, water[0]); }
+});

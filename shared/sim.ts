@@ -82,6 +82,8 @@ export interface Fighter {
   aimT: number;
   /** 1 while aiming from a ladder, holding on with the other hand. */
   perch: number;
+  /** After coming out of a passage: the way back in, blocked until that key is let go. */
+  door: number;
   /** Shots still to come after letting go; -1 when done. */
   burst: number;
   coolT: number;
@@ -111,12 +113,13 @@ export const TUCK = { time: 0.15, speed: 120 };
 const KO_SECONDS = 1.4;
 const DOWN_SECONDS = 0.9;
 const GRAB_REACH = 8; // the top of a dive still catches a standing fighter; a crouching one ducks it
+const THROUGH: Mode[] = ['move', 'roll', 'dive', 'slide', 'tumble', 'tuck', 'hold']; // what fits through a passage
 const CANCELLED = -2; // value of `burst` after cancelling, until the button is let go
 const DOUBLE_TAP = 16; // ticks allowed between two taps
 
 export const newFighter = (x = SPAWN.x, y = SPAWN.y): Fighter => ({
   active: true, x, y, vx: 0, vy: 0, face: 1, mode: 'move', modeT: 0, grounded: false, onCargo: 0, crouch: false,
-  energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, holding: -1, strike: 0, struck: 0, combo: 0, comboT: 0, attackBuf: 0, stun: 0, safeT: 0, guarded: 0, gun: 1, ammo: 15, can: 1, cans: 3, tool: 0, aim: 0, aimLock: 0, burst: 0, coolT: 0, shotN: 0, burn: 0, calm: 0, code: 0, codeN: 0, codeT: 0, aimT: 0, perch: 0, home: { x, y },
+  energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, holding: -1, strike: 0, struck: 0, combo: 0, comboT: 0, attackBuf: 0, stun: 0, safeT: 0, guarded: 0, gun: 1, ammo: 15, can: 1, cans: 3, tool: 0, aim: 0, aimLock: 0, burst: 0, coolT: 0, shotN: 0, burn: 0, calm: 0, code: 0, codeN: 0, codeT: 0, aimT: 0, perch: 0, door: 0, home: { x, y },
 });
 export const newWorld = (map = 0): World => {
   const { starts: [a], partner: b } = MAPS[map];
@@ -478,7 +481,16 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
   if (f.perch && ['aim', 'climb'].includes(f.mode)) { f.vx = f.vy = 0; f.fallFrom = f.y; f.prevInput = input; return; } // hanging on
   f.vy = Math.min(620, f.vy + t.gravity * DT);
   move(w, f);
+  travel(w, f, dir);
   f.prevInput = input;
+}
+
+/** Into a passage in the wall, and out of the one it leads to. */
+function travel(w: World, f: Fighter, dir: number) {
+  if (f.door && dir !== f.door && f.vx * f.door <= 20) f.door = 0; // only once the key is up and the last bit of speed is gone
+  if (f.door || !THROUGH.includes(f.mode)) return;
+  const all = mapOf(w).hatches, h = all.find(h => (f.x - h.x) * h.side >= 0 && Math.abs(f.x - h.x) < 12 && f.y > h.y - 14 && f.y <= h.y + 1 && (dir === h.side || f.vx * h.side > 20)); if (!h) return;
+  const o = all[h.to]; f.x = o.x; f.y = f.fallFrom = o.y; f.vx = Math.abs(f.vx) * -o.side; f.vy = 0; f.face = o.side < 0 ? 1 : -1; f.grounded = true; f.onCargo = 0; f.sprint = 0; f.door = o.side;
 }
 
 function climb(w: World, f: Fighter, held: (b: number) => boolean, pressed: (b: number) => boolean, dir: number, t: Tuning) {
@@ -500,8 +512,9 @@ function move(w: World, f: Fighter) {
 
   let nx = f.x + f.vx * DT;
   if (smashing) smashGlass(w, nx, f.y - 0.01, h);
-  for (const b of walls(w)) if (hits(nx, f.y - 0.01, h, b)) {
-    nx = f.vx > 0 ? b.x - HALF : b.x + b.w + HALF;
+  // A hair shorter than the fighter, so that a head against a ceiling is not taken for a wall
+  for (const b of walls(w)) if (hits(nx, f.y - 0.01, h - 0.02, b)) {
+    nx = (f.vx || b.x + b.w / 2 - f.x) > 0 ? b.x - HALF : b.x + b.w + HALF;
     f.vx = 0;
     if (f.mode === 'dive') setMode(f, 'tumble'); // hit a wall: the landing will not be clean
   }

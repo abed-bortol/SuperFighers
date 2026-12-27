@@ -5,7 +5,7 @@ import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
 /** How many fighters there are to pick from. */
 export const CREWS = 9;
-export const VERSION = 19;
+export const VERSION = 20;
 export const MAX_PLAYERS = 8;
 export const SNAPSHOT_EVERY = 1; // ticks, so 60 per second
 
@@ -13,6 +13,7 @@ export type ToServer =
   | { t: 'join'; v: number; crew: number }
   | { t: 'in'; s: number; b: number[] } // inputs for ticks s, s+1, ...
   | { t: 'crew'; c: number }
+  | { t: 'map'; m: number } // play on another map, for everyone
   | { t: 'ping'; n: number };
 export type ToClient =
   | { t: 'hi'; i: number }
@@ -24,7 +25,7 @@ export type ToClient =
 const MODES: Mode[] = ['move', 'roll', 'dive', 'slide', 'climb', 'stagger', 'tumble', 'tuck', 'carried', 'down', 'ko', 'attack', 'block', 'grab', 'hold', 'held', 'hurt', 'aim', 'toss', 'ride'];
 const NUMS = ['x', 'y', 'vx', 'vy', 'face', 'modeT', 'energy', 'health', 'fallFrom', 'coyote', 'jumpBuf', 'dropT', 'climbLock', 'prevInput', 'sprint', 'tapDir', 'tapT', 'downT', 'splashes', 'carrying',
   'holding', 'strike', 'struck', 'combo', 'comboT', 'attackBuf', 'stun', 'safeT', 'guarded',
-  'gun', 'ammo', 'can', 'cans', 'tool', 'aim', 'aimLock', 'burst', 'coolT', 'shotN', 'burn', 'calm', 'code', 'codeN', 'codeT', 'aimT', 'perch'] as const;
+  'gun', 'ammo', 'can', 'cans', 'tool', 'aim', 'aimLock', 'burst', 'coolT', 'shotN', 'burn', 'calm', 'code', 'codeN', 'codeT', 'aimT', 'perch', 'door'] as const;
 const round = (n: number) => Math.round(n * 1e4) / 1e4;
 
 const pack = (f: Fighter, slot: number) =>

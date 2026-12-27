@@ -139,4 +139,12 @@ describe('online', () => {
     });
     expect(rode).toBeGreaterThan(15); expect(sawA).toBeGreaterThan(10); expect(up).toBeGreaterThan(20); expect(jump).toBeLessThan(12); expect(doubled).toBe(0);
   }, 9000);
+  it('a player can move everyone to another map, and passages work there with delay', async () => {
+    const id = MAPS.findIndex(m => m.name === 'Wind Yard'), m = MAPS[id], g = await serve(), a = await join(g.port, 80), b = await join(g.port, 80); await wait(300);
+    a.ws.send(JSON.stringify({ t: 'map', m: 99 })); a.ws.send(JSON.stringify({ t: 'map', m: id })); await wait(400);
+    for (const p of [a, b]) { expect(p.net.world!.map).toBe(id); expect(p.net.world!.fighters.filter(f => f.active).map(f => f.x)).toEqual(m.starts.slice(0, 2).map(q => q.x)); }
+    const h = m.hatches[0], o = m.hatches[h.to]; Object.assign(g.world.fighters[0], { x: h.x + 40, y: h.y }); await wait(300); let back = 0, was = false;
+    await play(1200, (n, now) => { a.net.tick(n < 50 ? Btn.left : 0); b.net.tick(0); const s = a.net.frame(now, 1).find(q => q.me)!; b.net.frame(now, 1); const up = Math.abs(s.f.y - o.y) < 5; if (was && !up) back++; was ||= up; });
+    expect(was).toBe(true); expect(back).toBe(0); for (const w of [g.world, a.net.world!, b.net.world!]) expect(Math.hypot(w.fighters[0].x - o.x, w.fighters[0].y - o.y)).toBeLessThan(10);
+  }, 9000);
 });
