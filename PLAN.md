@@ -156,9 +156,12 @@ Networking comes second because it is the biggest risk.
 
 ## 7. Progress
 
-- **Step 1, movement room:** ready to try. Run `npm install`, then `npm run dev`.
+- **Step 1, movement room:** done. Run `npm install`, then `npm run dev`.
   Run, jump, crouch, roll, dive, ladders, drop-through platforms, breakable glass and
   swinging cargo work. A second fighter can be played on the same keyboard with 4 8 6 5. Ledge grabbing and ropes come after the basic feel is approved.
 
 A gameplay recording was used to understand pace, camera and match flow only. Exact
 speeds and jump heights will be tuned by playing step 1.
+- **Step 2, network proof:** ready to try on two computers. Up to 8 players share one room.
+  The server runs the match; each browser predicts its own fighter and smooths the others.
+  Tested with simulated 100 ms delay and 2% loss. Rooms, codes, QR and bots are later steps.

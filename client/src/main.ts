@@ -1,9 +1,11 @@
 import 'pixi.js/unsafe-eval';
-import { Application, Container, Graphics, Sprite, Texture, TilingSprite } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import { GLASS, ROOM, cargo } from '../../shared/map.ts';
-import { Btn, DEFAULT_TUNING, DT, TUCK, isFalling, newWorld, step, type Fighter, type Tuning } from '../../shared/sim.ts';
+import { Btn, DEFAULT_TUNING, DT, TUCK, isFalling, newWorld, step, type Fighter, type Tuning, type World } from '../../shared/sim.ts';
 import { ANIM, CREW, DIVE_TILTS, FOOT, drawFrame } from './fighters.ts';
 import * as art from './scene.ts';
+import { NetGame, SlowLine, type Shown } from './net.ts';
+import { MAX_PLAYERS, VERSION, type ToServer } from '../../shared/protocol.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const tex = (c: HTMLCanvasElement) => { const t = Texture.from(c); t.source.scaleMode = 'nearest'; return t; };
@@ -17,6 +19,8 @@ try {
   if (seen !== '3') { delete saved.rollTime; if (seen !== '2') delete saved.diveLift; store.set('stormdock-dive', '3'); }
   Object.assign(tuning, saved);
 } catch { /* ignore bad data */ }
+interface Link { game: NetGame; say: (m: ToServer) => void; close: () => void }
+let link: Link | undefined; // set while playing online
 let crew = Math.min(CREW.length - 1, Math.max(0, Number(store.get('stormdock-crew')) || 0));
 
 const LABELS: [keyof Tuning, string, number, number, number][] = [
@@ -42,7 +46,7 @@ $('copy').onclick = async () => {
 };
 
 function pickCrew(i: number) {
-  crew = i; store.set('stormdock-crew', String(i));
+  crew = i; store.set('stormdock-crew', String(i)); link?.say({ t: 'crew', c: i });
   document.querySelectorAll('#crew button').forEach((b, j) => b.setAttribute('aria-pressed', String(j === i)));
 }
 $('crew').replaceChildren(...CREW.map((c, i) => {
@@ -67,7 +71,7 @@ const tapped = [0, 0]; let two = false; // `two`: someone is playing the second 
 const typing = (e: Event) => e.target instanceof HTMLInputElement;
 addEventListener('keydown', e => {
   if (typing(e) || e.ctrlKey || e.metaKey) return;
-  if (e.code in KEYS2) { down.add(e.code); if (!e.repeat) tapped[1] |= KEYS2[e.code]; two = true; e.preventDefault(); $('hint').hidden = true; }
+  if (e.code in KEYS2) { down.add(e.code); if (!e.repeat) tapped[1] |= KEYS2[e.code]; two = !link; e.preventDefault(); $('hint').hidden = true; }
   if (e.code in KEYS) { if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return; down.add(e.code); if (!e.repeat) tapped[0] |= KEYS[e.code]; e.preventDefault(); $('hint').hidden = true; }
 });
 addEventListener('keyup', e => down.delete(e.code));
@@ -76,7 +80,7 @@ document.addEventListener('visibilitychange', () => down.clear());
 const readInput = (p: 0 | 1) => { let b = tapped[p]; tapped[p] = 0; for (const c of down) b |= (p ? KEYS2 : KEYS)[c] ?? 0; return b; };
 
 // ---------- drawing ----------
-const world = newWorld();
+let world: World = newWorld(); // the room on this computer; online, the predicted one
 const app = new Application();
 await app.init({ resizeTo: $('stage'), background: '#071a21', antialias: false, preference: 'webgl' });
 $('stage').prepend(app.canvas);
@@ -88,12 +92,13 @@ const flash = new Graphics(), view = new Container(), backSea = new TilingSprite
 const frontSea = new TilingSprite({ texture: tex(art.sea('#8fd6cf', '#2a8188', '#0f4a55')), width: ROOM.w + 1600, height: 400 });
 app.stage.addChild(sky, rigs, flash, view);
 backSea.position.set(-800, ROOM.sea - 22); frontSea.position.set(-800, ROOM.sea);
-const cable = new Graphics(), box = new Sprite(tex(art.container())), roomArt = new Sprite(tex(art.room())), panes = new Graphics(), fx = new Graphics(), heroes = world.fighters.map(() => new Sprite()), rain = new Graphics();
+const cable = new Graphics(), box = new Sprite(tex(art.container())), roomArt = new Sprite(tex(art.room())), panes = new Graphics(), fx = new Graphics(), heroes = Array.from({ length: MAX_PLAYERS }, () => new Sprite()), rain = new Graphics();
 for (const h of heroes) h.anchor.set(FOOT.x, FOOT.y);
 view.addChild(backSea, cable, roomArt, box, panes);
 const glowTex = tex(art.glow());
 for (const [x, y] of art.LAMPS) { const s = new Sprite(glowTex); s.anchor.set(.5); s.position.set(x, y + 14); s.blendMode = 'add'; view.addChild(s); }
-view.addChild(fx, ...[...heroes].reverse(), frontSea, rain); // player 1 on top
+const crowd = new Container({ sortableChildren: true }); crowd.addChild(...heroes);
+view.addChild(fx, crowd, frontSea, rain);
 
 const frames = CREW.map(c => Object.fromEntries(Object.entries(ANIM).map(([k, ps]) => [k, ps.map(p => tex(drawFrame(c, p)))])));
 interface Bit { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number; g: number }
@@ -124,48 +129,66 @@ function look(f: Fighter): [string, number] {
   return ['idle', Math.floor(world.tick / 20) % 4];
 }
 
-const f = world.fighters[0];
-let prev = world.fighters.map(o => ({ x: o.x, y: o.y })), cam = { x: f.x + 60, y: f.y - 50, wide: 400 }, acc = 0, last = performance.now(), storm = 4, flashA = 0;
-const hurtT = world.fighters.map(() => 0);
+let prev = world.fighters.map(o => ({ x: o.x, y: o.y }));
+const cam = { x: 130, y: 240, wide: 400 };
+let acc = 0, last = performance.now(), storm = 4, flashA = 0, broken = [...world.broken];
+interface Memory { mode: string; health: number; grounded: boolean; vy: number; splashes: number; x: number; hurt: number }
+const memory = new Map<number, Memory>();
+const tags = heroes.map(() => { const t = new Text({ text: '', style: { fontFamily: 'Rubik, sans-serif', fontSize: 13, fontWeight: '600', fill: '#e6f6ef', stroke: { color: '#0a1519', width: 4 } } }); t.anchor.set(.5, 1); t.visible = false; app.stage.addChild(t); return t; });
 
 function tick() {
-  prev = world.fighters.map(o => ({ x: o.x, y: o.y }));
-  const partner = world.fighters[1], pWas = { health: partner.health, mode: partner.mode };
-  const was = { grounded: f.grounded, vy: f.vy, mode: f.mode, splashes: f.splashes, health: f.health, x: f.x, broken: [...world.broken] };
-  step(world, [readInput(0), readInput(1)], tuning);
-  if (f.splashes > was.splashes) { spray(34, was.x, ROOM.sea, ['#8fd6cf', '#e9fbf5', '#2a8188'], 260, 520, 16); }
-  if (f.health < was.health) { hurtT[0] = .5; spray(12, f.x, f.y - 6, ['#ff6b57', '#ffd48a'], 150, 400); }
-  if (partner.health < pWas.health) { hurtT[1] = .5; spray(12, partner.x, partner.y - 6, ['#ff6b57', '#ffd48a'], 150, 400); }
-  for (const [o, m] of [[f, was.mode], [partner, pWas.mode]] as const) if (o.mode === 'carried' && m !== 'carried') spray(10, o.x, o.y - 10, ['#fff', '#ffd48a'], 170, 300);
-  world.fighters.forEach((o, i) => { if (Math.hypot(o.x - prev[i].x, o.y - prev[i].y) > 40) prev[i] = { x: o.x, y: o.y }; }); // respawned
-  if (!was.grounded && f.grounded && was.vy > 200) spray(8, f.x, f.y, ['#d8cdb4', '#8d9a94'], 90, 120, 12);
-  if (was.mode !== f.mode && f.mode === 'roll') spray(6, f.x, f.y, ['#d8cdb4'], 80, 80);
-  if (f.sprint && f.grounded && f.mode === 'move' && world.tick % 7 === 0) spray(2, f.x - f.face * 5, f.y, ['#d8cdb4', '#8d9a94'], 50, 60, 3);
-  if (f.mode === 'slide' && world.tick % 3 === 0) spray(1, f.x, f.y, ['#d8cdb4'], 60, 60);
-  GLASS.forEach((g, i) => { if (world.broken[i] && !was.broken[i]) for (let k = 0; k < 5; k++) spray(6, g.x + g.w * k / 5 + 2, g.y + g.h * k / 5, ['#bdf4ef', '#fff', '#5fc4c2'], 190, 560, 6); });
+  if (link) { link.game.tick(readInput(0)); if (link.game.world) world = link.game.world; }
+  else { prev = world.fighters.map(o => ({ x: o.x, y: o.y })); step(world, [readInput(0), readInput(1)], tuning); }
   for (const b of bits) { b.life -= DT; b.vy += b.g * DT; b.x += b.vx * DT; b.y += b.vy * DT; }
   bits = bits.filter(b => b.life > 0).slice(-300);
 }
 
-function render(alpha: number, dt: number) {
-  const W = app.screen.width, H = app.screen.height;
-  const pos = world.fighters.map((o, i) => ({ x: prev[i].x + (o.x - prev[i].x) * alpha, y: prev[i].y + (o.y - prev[i].y) * alpha }));
-  const { x, y } = pos[0];
-  world.fighters.forEach((o, i) => {
-    const [anim, n] = look(o), h = heroes[i];
-    h.texture = frames[(crew + i) % CREW.length][anim][n]; h.position.set(Math.round(pos[i].x * 4) / 4, Math.round(pos[i].y * 4) / 4 + 1);
-    h.scale.x = o.mode === 'climb' ? 1 : o.face;
-    hurtT[i] = Math.max(0, hurtT[i] - dt); h.tint = hurtT[i] && Math.floor(hurtT[i] * 16) % 2 === 0 ? '#ff6b57' : '#ffffff';
+/** Everyone to draw, from this computer's room or from the server. */
+function everyone(now: number, alpha: number): Shown[] {
+  if (link) return link.game.frame(now, alpha);
+  return world.fighters.map((f, i) => {
+    const p = Math.hypot(f.x - prev[i].x, f.y - prev[i].y) > 40 ? f : prev[i];
+    return { slot: i, f, x: p.x + (f.x - p.x) * alpha, y: p.y + (f.y - p.y) * alpha, crew: (crew + i) % CREW.length, me: i === 0 };
   });
+}
 
+/** Dust, splashes and hit flashes, found by comparing each fighter with the frame before. */
+function effects(shown: Shown[], dt: number) {
+  for (const slot of memory.keys()) if (!shown.some(s => s.slot === slot)) memory.delete(slot);
+  for (const { slot, f, x, y } of shown) {
+    const m = memory.get(slot) ?? { mode: f.mode, health: f.health, grounded: f.grounded, vy: 0, splashes: f.splashes, x, hurt: 0 };
+    if (f.splashes > m.splashes) spray(34, m.x, ROOM.sea, ['#8fd6cf', '#e9fbf5', '#2a8188'], 260, 520, 16);
+    if (f.health < m.health) { m.hurt = .5; spray(12, x, y - 6, ['#ff6b57', '#ffd48a'], 150, 400); }
+    if (!m.grounded && f.grounded && m.vy > 200) spray(8, x, y, ['#d8cdb4', '#8d9a94'], 90, 120, 12);
+    if (m.mode !== f.mode && f.mode === 'roll') spray(6, x, y, ['#d8cdb4'], 80, 80);
+    if (m.mode !== f.mode && f.mode === 'carried') spray(10, x, y - 10, ['#fff', '#ffd48a'], 170, 300);
+    if (f.sprint && f.grounded && f.mode === 'move' && Math.random() < dt * 9) spray(2, x - f.face * 5, y, ['#d8cdb4', '#8d9a94'], 50, 60, 3);
+    if (f.mode === 'slide' && Math.random() < dt * 20) spray(1, x, y, ['#d8cdb4'], 60, 60);
+    memory.set(slot, { mode: f.mode, health: f.health, grounded: f.grounded, vy: f.vy, splashes: f.splashes, x, hurt: Math.max(0, m.hurt - dt) });
+  }
+  GLASS.forEach((g, i) => { if (world.broken[i] && !broken[i]) for (let k = 0; k < 5; k++) spray(6, g.x + g.w * k / 5 + 2, g.y + g.h * k / 5, ['#bdf4ef', '#fff', '#5fc4c2'], 190, 560, 6); });
+  broken = [...world.broken];
+}
+
+function render(now: number, alpha: number, dt: number) {
+  const W = app.screen.width, H = app.screen.height;
+  const shown = everyone(now, alpha), self = shown.find(s => s.me);
+  effects(shown, dt);
+  heroes.forEach(h => { h.visible = false; }); tags.forEach(t => { t.visible = false; });
+  for (const s of shown) {
+    const h = heroes[s.slot], [anim, n] = look(s.f), hurt = memory.get(s.slot)!.hurt;
+    h.visible = true; h.texture = frames[s.crew][anim][n]; h.position.set(Math.round(s.x * 4) / 4, Math.round(s.y * 4) / 4 + 1);
+    h.scale.x = s.f.mode === 'climb' ? 1 : s.f.face; h.tint = hurt && Math.floor(hurt * 16) % 2 === 0 ? '#ff6b57' : '#ffffff'; h.zIndex = s.me ? 1 : 0;
+  }
+
+  const x = self?.x ?? cam.x, y = self?.y ?? cam.y + 34, f = self?.f, q = two && !link ? shown[1] : undefined;
   // Camera: close when calm, wider when fast or high above the deck
-  const want = 380 + Math.min(1, Math.hypot(f.vx, f.vy) / 330) * 90 + Math.max(0, 200 - y) * .5;
+  const want = 380 + Math.min(1, Math.hypot(f?.vx ?? 0, f?.vy ?? 0) / 330) * 90 + Math.max(0, 200 - y) * .5;
   const ease = (r: number) => 1 - Math.exp(-dt * r);
-  // With two players the view keeps both of them on screen
-  const q = pos[1], gapX = Math.abs(q.x - x) + 150, gapY = Math.abs(q.y - y) + 150;
-  const goal = two ? Math.min(900, Math.max(want, gapX, gapY * W / H)) : Math.max(300, Math.min(want, 330 * W / H));
-  cam.wide += (goal - cam.wide) * ease(two ? 3 : 1.6);
-  cam.x += ((two ? (x + q.x) / 2 : x + f.face * 26) - cam.x) * ease(4); cam.y += ((two ? (y + q.y) / 2 : y) - 34 - cam.y) * ease(5);
+  // With two players on one screen the view keeps both of them in sight
+  const goal = q ? Math.min(900, Math.max(want, Math.abs(q.x - x) + 150, (Math.abs(q.y - y) + 150) * W / H)) : Math.max(300, Math.min(want, 330 * W / H));
+  cam.wide += (goal - cam.wide) * ease(q ? 3 : 1.6);
+  cam.x += ((q ? (x + q.x) / 2 : x + (f?.face ?? 0) * 26) - cam.x) * ease(4); cam.y += ((q ? (y + q.y) / 2 : y) - 34 - cam.y) * ease(5);
   const z = W / cam.wide, halfW = W / z / 2, halfH = H / z / 2;
   const cx = halfW * 2 > ROOM.w ? ROOM.w / 2 : Math.max(halfW, Math.min(ROOM.w - halfW, cam.x)), cy = Math.min(ROOM.h - halfH, cam.y);
   view.scale.set(z); view.position.set(Math.round(W / 2 - cx * z), Math.round(H / 2 - cy * z));
@@ -178,9 +201,14 @@ function render(alpha: number, dt: number) {
   panes.clear();
   GLASS.forEach((g, n) => { if (world.broken[n]) return; panes.rect(g.x, g.y, g.w, g.h).fill({ color: '#7fe3e0', alpha: .55 }).rect(g.x, g.y, g.w > g.h ? g.w : 1, g.w > g.h ? 1 : g.h).fill('#e9fffb'); if (g.w > g.h) panes.rect(g.x + g.w - 1, g.y - 1, 2, g.h + 2).fill('#e9e6da'); });
   fx.clear(); for (const b of bits) fx.rect(Math.round(b.x), Math.round(b.y), b.size, b.size).fill(b.color);
-  const mate = world.fighters[1], mx = Math.round(pos[1].x) - 9, my = Math.round(pos[1].y) - (mate.mode === 'move' ? 36 : 24);
-  fx.rect(mx - 1, my - 1, 20, 4).fill('#0a1519').rect(mx, my, 18 * mate.health / 100, 2).fill(mate.health > 35 ? '#5fd38a' : '#ff6b57');
-  if (two) fx.rect(mx - 1, my + 2, 20, 3).fill('#0a1519').rect(mx, my + 3, 18 * mate.energy / 100, 1).fill('#ffa24a');
+  for (const s of shown) {
+    const up = s.f.mode === 'move' || s.f.mode === 'climb' ? 36 : 24, mx = Math.round(s.x) - 9, my = Math.round(s.y) - up;
+    if (!s.me) {
+      fx.rect(mx - 1, my - 1, 20, 4).fill('#0a1519').rect(mx, my, 18 * s.f.health / 100, 2).fill(s.f.health > 35 ? '#5fd38a' : '#ff6b57');
+      if (two && !link) fx.rect(mx - 1, my + 2, 20, 3).fill('#0a1519').rect(mx, my + 3, 18 * s.f.energy / 100, 1).fill('#ffa24a');
+    }
+    if (link) { const t = tags[s.slot]; t.visible = true; t.text = s.me ? 'You' : `Player ${s.slot + 1}`; t.position.set(Math.round(view.x + s.x * z), Math.round(view.y + (s.y - up - (s.me ? -4 : 2)) * z)); }
+  }
   const t = still ? 0 : world.tick;
   backSea.tilePosition.x = -t * .22; frontSea.tilePosition.x = t * .4; frontSea.y = ROOM.sea + Math.sin(t / 50) * 2;
   rain.clear();
@@ -188,14 +216,59 @@ function render(alpha: number, dt: number) {
   if (!still && (storm -= dt) < 0) { storm = 6 + Math.random() * 8; flashA = .28; }
   flashA = Math.max(0, flashA - dt * .7);
   flash.clear(); if (flashA) flash.rect(0, 0, W, H).fill({ color: '#d9fff4', alpha: flashA });
-  $('health').style.width = f.health + '%'; $('health').style.background = f.health > 35 ? '#5fd38a' : '#ff6b57';
-  $('energy').style.width = f.energy + '%'; $('who').textContent = CREW[crew].name;
+  if (f) {
+    $('health').style.width = f.health + '%'; $('health').style.background = f.health > 35 ? '#5fd38a' : '#ff6b57';
+    $('energy').style.width = f.energy + '%';
+  }
+  $('who').textContent = CREW[crew].name;
 }
 
 app.ticker.add(() => {
   const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now; acc += dt;
   while (acc >= DT) { tick(); acc -= DT; }
-  render(acc / DT, dt);
+  render(now, acc / DT, dt);
 });
 // Handy for automated checks: the live state, read only by convention.
-Object.assign(window, { stormdock: { world } });
+Object.assign(window, { stormdock: { get world() { return world; }, get link() { return link; } } });
+
+// ---------- online ----------
+const slow = new SlowLine();
+const note = (text: string) => { $('net').textContent = text; };
+function showMode() {
+  document.body.classList.toggle('online', !!link);
+  $('go-online').setAttribute('aria-pressed', String(!!link)); $('go-local').setAttribute('aria-pressed', String(!link));
+  $('hint').textContent = link ? 'Click here. W A S D or the arrow keys' : 'Click here. Player 1: W A S D. Player 2: 8 4 5 6';
+  $('hint').hidden = false;
+}
+function goLocal() { link?.close(); link = undefined; world = newWorld(); prev = world.fighters.map(o => ({ x: o.x, y: o.y })); memory.clear(); broken = [...world.broken]; two = false; showMode(); }
+function goOnline() {
+  if (link) return;
+  let ws: WebSocket, stop = false, beat = 0;
+  const open = () => {
+    const say = (m: ToServer) => slow.pass(0, () => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); });
+    const game = new NetGame(say); let refused = '';
+    note('Connecting...'); memory.clear(); two = false;
+    link = { game, say, close: () => { stop = true; clearInterval(beat); ws.close(); } };
+    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    ws.onopen = () => { ws.send(JSON.stringify({ t: 'join', v: VERSION, crew })); };
+    ws.onmessage = e => { const text = String(e.data); slow.pass(1, () => {
+      const m = JSON.parse(text); game.receive(m, performance.now());
+      if (m.t === 'no') refused = m.why === 'full' ? 'The room is full (8 players).' : 'This page is out of date. Refresh it.';
+    }); };
+    let fixes = 0;
+    beat = window.setInterval(() => {
+      if (ws.readyState !== ws.OPEN || game.me < 0) return;
+      say({ t: 'ping', n: performance.now() });
+      const n = game.crews.size, bumps = game.fixes - fixes; fixes = game.fixes;
+      note(`You are player ${game.me + 1}. ${n} ${n === 1 ? 'player' : 'players'} here. Delay ${Math.round(game.ping)} ms${bumps ? `, ${bumps} small corrections` : ''}`);
+    }, 1000);
+    ws.onclose = () => { clearInterval(beat); if (stop) return; note(refused || 'Connection lost. Trying again...'); if (!refused) setTimeout(() => { if (!stop) open(); }, 1500); };
+  };
+  open(); showMode();
+}
+$('go-online').onclick = e => { goOnline(); (e.currentTarget as HTMLElement).blur(); };
+$('go-local').onclick = e => { goLocal(); (e.currentTarget as HTMLElement).blur(); };
+for (const [id, set] of [['delay', (n: number) => { slow.delay = n; }], ['loss', (n: number) => { slow.loss = n / 100; }]] as const)
+  $<HTMLInputElement>(id).oninput = e => { const i = e.target as HTMLInputElement; set(Number(i.value)); $(id + '-out').textContent = i.value + (id === 'loss' ? '%' : ' ms'); };
+// Online play appears only when this page comes from a Stormdock server
+if (location.protocol.startsWith('http')) fetch('info').then(r => r.json()).then(i => { if (i?.game === 'stormdock') { $('modes').hidden = false; goOnline(); } }).catch(() => { /* no server: this computer only */ });

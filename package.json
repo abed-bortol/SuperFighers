@@ -1,17 +1,23 @@
 {
   "name": "stormdock",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
+    "start": "vite build client --logLevel warn && tsx server/index.ts",
+    "server": "tsx watch server/index.ts",
     "dev": "vite client --host",
     "build": "tsc --noEmit && vite build client",
     "test": "vitest run"
   },
   "dependencies": {
-    "pixi.js": "^8.24.0"
+    "pixi.js": "^8.24.0",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vite-plugin-singlefile": "^2.3.4",

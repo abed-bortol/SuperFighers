@@ -1,0 +1,139 @@
+// Online play. Your own fighter moves at once (prediction) and is corrected by the
+// server; everyone else is drawn slightly in the past so their movement stays smooth.
+import { cargo } from '../../shared/map.ts';
+import { DEFAULT_TUNING, step, type Fighter, type World } from '../../shared/sim.ts';
+import { unpackWorld, type ToClient, type ToServer } from '../../shared/protocol.ts';
+
+export interface Shown { slot: number; f: Fighter; x: number; y: number; crew: number; me: boolean }
+interface Snap { world: World; at: number }
+interface Trace { x: number; y: number; ox: number; oy: number; live: boolean }
+const TICK_MS = 1000 / 60;
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+
+export class NetGame {
+  me = -1;
+  crews = new Map<number, number>();
+  world?: World;
+  ping = 0;
+  /** Visible corrections of our own fighter, for the connection panel. */
+  fixes = 0;
+  private pending: { s: number; b: number }[] = [];
+  private seq = 0;
+  private unsent: number[] = [];
+  private snaps: Snap[] = [];
+  private prev: { x: number; y: number }[] = [];
+  private traces = new Map<number, Trace>();
+  /** Someone we grabbed in a dive: predicted together with us. */
+  private mine = -1;
+  private lag = 100;
+  private lastFrame = 0;
+  private playhead = 0;
+  constructor(private send: (m: ToServer) => void) {}
+
+  receive(m: ToClient, now: number) {
+    if (m.t === 'hi') this.me = m.i;
+    else if (m.t === 'who') this.crews = new Map(m.p);
+    else if (m.t === 'pong') { const p = now - m.n; this.ping = this.ping ? mix(this.ping, p, 0.3) : p; }
+    else if (m.t === 's' && this.me >= 0) {
+      const world = unpackWorld(m);
+      this.snaps.push({ world, at: now }); if (this.snaps.length > 60) this.snaps.shift();
+      this.correct(world, m.a);
+    }
+  }
+
+  /** Start from the server's truth, then replay the inputs it has not used yet. */
+  private correct(truth: World, used: number) {
+    const old = this.world;
+    this.pending = this.pending.filter(p => p.s > used);
+    this.world = structuredClone(truth);
+    this.prev = this.world.fighters.map(f => ({ x: f.x, y: f.y }));
+    for (const p of this.pending) this.predict(p.b);
+    if (!old) return;
+    for (const i of [this.me, this.mine]) {
+      const a = old.fighters[i], b = this.world.fighters[i], t = this.traces.get(i);
+      if (!a?.active || !b?.active || !t?.live) continue;
+      const dx = a.x - b.x, dy = a.y - b.y, d = Math.hypot(dx, dy);
+      if (d < 0.01) continue;
+      if (d > 60) { t.ox = t.oy = 0; continue; }
+      t.ox += dx; t.oy += dy; if (i === this.me && d > 2) this.fixes++;
+    }
+  }
+
+  private predict(b: number) {
+    const w = this.world!, only = new Set([this.me]); if (this.mine >= 0) only.add(this.mine);
+    this.prev = w.fighters.map(f => ({ x: f.x, y: f.y }));
+    const inputs = w.fighters.map((_, i) => i === this.me ? b : 0);
+    step(w, inputs, DEFAULT_TUNING, only);
+    const held = w.fighters[this.me].carrying;
+    if (held >= 0) this.mine = held;
+    else if (this.mine >= 0 && !['carried', 'down'].includes(w.fighters[this.mine].mode)) this.mine = -1;
+  }
+
+  /** Call 60 times a second. */
+  tick(b: number) {
+    if (!this.world || this.me < 0 || this.pending.length > 120) return; // stalled: wait for the server
+    this.pending.push({ s: ++this.seq, b }); this.unsent.push(b);
+    this.predict(b);
+    if (this.unsent.length >= 2) { this.send({ t: 'in', s: this.seq - this.unsent.length + 1, b: this.unsent }); this.unsent = []; }
+  }
+
+  /** Which moment of the past to draw the others at, in server ticks. */
+  private pastTick(now: number, dt: number) {
+    const lead = this.snaps.map(s => s.world.tick * TICK_MS - s.at).sort((a, b) => b - a);
+    const uneven = lead[0] - lead[Math.floor(lead.length * 0.95)];
+    this.lag = mix(this.lag, Math.min(250, 55 + uneven), 1 - Math.exp(-dt * 1.5));
+    const goal = (now + lead[0] - this.lag) / TICK_MS, gap = goal - this.playhead, by = dt * 60;
+    // Never jump: after a gap in delivery, play a little faster until we have caught up
+    this.playhead = Math.abs(gap) > 45 ? goal : this.playhead + Math.max(by * 0.6, Math.min(by * 1.5, gap));
+    return this.playhead = Math.min(this.playhead, this.snaps.at(-1)!.world.tick);
+  }
+
+  frame(now: number, alpha: number): Shown[] {
+    const w = this.world, newest = this.snaps.at(-1); if (!w || !newest) return [];
+    const dt = Math.min(0.1, (now - this.lastFrame) / 1000); this.lastFrame = now;
+    const past = this.pastTick(now, dt), fade = Math.exp(-dt * 12);
+    let k = this.snaps.length - 1; while (k > 0 && this.snaps[k].world.tick > past) k--;
+    const a = this.snaps[k].world, b = this.snaps[Math.min(k + 1, this.snaps.length - 1)].world;
+    const t = b.tick > a.tick ? Math.max(0, Math.min(1, (past - a.tick) / (b.tick - a.tick))) : 0;
+    const out: Shown[] = [];
+    newest.world.fighters.forEach((n, slot) => {
+      if (!n.active) { this.traces.delete(slot); return; }
+      const live = (slot === this.me || slot === this.mine) && !(slot === this.me && w.fighters[slot].mode === 'carried');
+      let f: Fighter, x: number, y: number;
+      if (live) {
+        f = w.fighters[slot]; const p = this.prev[slot], jump = Math.hypot(f.x - p.x, f.y - p.y) > 40;
+        x = jump ? f.x : mix(p.x, f.x, alpha); y = jump ? f.y : mix(p.y, f.y, alpha);
+      } else {
+        const p = a.fighters[slot].active ? a.fighters[slot] : n, q = b.fighters[slot].active ? b.fighters[slot] : p;
+        const jump = Math.hypot(q.x - p.x, q.y - p.y) > 60;
+        f = { ...p, modeT: p.modeT + t * (b.tick - a.tick) / 60 };
+        x = jump ? p.x : mix(p.x, q.x, t); y = jump ? p.y : mix(p.y, q.y, t);
+        if (p.onCargo && q.onCargo) { // keep riders on the container as we see it
+          const seen = cargo(w.tick - 1 + alpha), then = cargo(mix(a.tick, b.tick, t)); x += seen.x - then.x; y += seen.y - then.y;
+        }
+      }
+      let tr = this.traces.get(slot);
+      if (!tr) this.traces.set(slot, tr = { x, y, ox: 0, oy: 0, live });
+      if (tr.live !== live) { // switching between predicted and past: glide over
+        const far = Math.hypot(tr.x - x, tr.y - y) > 120; tr.ox = far ? 0 : tr.x - x; tr.oy = far ? 0 : tr.y - y; tr.live = live;
+      }
+      tr.ox *= fade; tr.oy *= fade; tr.x = x + tr.ox; tr.y = y + tr.oy;
+      out.push({ slot, f, x: tr.x, y: tr.y, crew: this.crews.get(slot) ?? 0, me: slot === this.me });
+    });
+    return out;
+  }
+}
+
+/** Pretends to be a slower connection: extra delay, and lost packets that hold up the ones behind them. */
+export class SlowLine {
+  delay = 0; // both ways together, in ms
+  loss = 0; // 0 to 1
+  private due = [0, 0];
+  pass(way: 0 | 1, go: () => void) {
+    if (!this.delay && !this.loss) { if (performance.now() >= this.due[way]) { go(); return; } }
+    const now = performance.now(), half = this.delay / 2;
+    const at = now + half * (0.9 + Math.random() * 0.2) + (Math.random() < this.loss ? Math.max(40, this.delay) : 0);
+    this.due[way] = Math.max(this.due[way], at);
+    setTimeout(go, this.due[way] - now);
+  }
+}

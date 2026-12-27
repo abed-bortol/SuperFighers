@@ -1,0 +1,78 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
+import { NetGame, SlowLine } from '../client/src/net.ts';
+import { startGame } from '../server/game.ts';
+import { VERSION, packWorld, unpackWorld } from '../shared/protocol.ts';
+import { Btn, newWorld, step } from '../shared/sim.ts';
+
+let closers: (() => unknown)[] = [];
+afterEach(async () => { for (const c of closers.reverse()) await c(); closers = []; });
+const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+async function serve() { const g = await startGame(0, 'dist/index.html'); closers.push(g.close); return g; }
+async function join(port: number, delay = 0, loss = 0) {
+  const ws = new WebSocket(`ws://localhost:${port}/ws`), line = new SlowLine(); line.delay = delay; line.loss = loss;
+  const said: any[] = [], net = new NetGame(m => line.pass(0, () => ws.readyState === 1 && ws.send(JSON.stringify(m))));
+  ws.on('message', d => { const s = String(d); line.pass(1, () => { const m = JSON.parse(s); said.push(m); net.receive(m, performance.now()); }); });
+  await new Promise(r => ws.once('open', r)); ws.send(JSON.stringify({ t: 'join', v: VERSION, crew: 2 }));
+  closers.push(() => ws.terminate()); return { ws, net, said, line };
+}
+/** Run the 60 per second game loop of several players, as their browsers would. */
+async function play(ms: number, each: (tick: number, now: number, alpha: number) => void) {
+  const start = performance.now(); let n = 0;
+  while (performance.now() - start < ms) { const t = performance.now() - start; while (n * 1000 / 60 < t) each(n++, performance.now(), 1); await wait(4); }
+}
+
+describe('online', () => {
+  it('a world survives being packed and unpacked', () => {
+    const w = newWorld(); for (let i = 0; i < 90; i++) step(w, [Btn.right, Btn.up]); w.broken[1] = true;
+    const back = unpackWorld(JSON.parse(JSON.stringify(packWorld(w))));
+    expect(back.fighters.filter(f => f.active)).toHaveLength(2); expect(back.broken).toEqual(w.broken); expect(back.fighters[1].x).toBeCloseTo(w.fighters[1].x, 3); expect(back.fighters[0].mode).toBe(w.fighters[0].mode);
+  });
+  it('two players see each other move, and a place is freed when someone leaves', async () => {
+    const g = await serve(), a = await join(g.port), b = await join(g.port); await wait(100);
+    expect([a.net.me, b.net.me]).toEqual([0, 1]); expect(a.net.crews.size).toBe(2);
+    await play(700, (n, now) => { a.net.tick(n < 20 ? Btn.right : 0); b.net.tick(0); a.net.frame(now, 1); b.net.frame(now, 1); });
+    const seen = b.net.frame(performance.now(), 1).find(s => s.slot === 0)!;
+    expect(seen.x).toBeGreaterThan(95); expect(Math.abs(seen.x - a.net.world!.fighters[0].x)).toBeLessThan(1);
+    a.ws.close(); await wait(100); expect(g.world.fighters[0].active).toBe(false); expect(b.net.crews.size).toBe(1);
+  });
+  it('accepts 8 players and turns away the 9th', async () => {
+    const g = await serve(); for (let i = 0; i < 8; i++) await join(g.port); await wait(60);
+    const extra = await join(g.port); await wait(60); expect(extra.said).toContainEqual({ t: 'no', why: 'full' });
+  });
+  it('ignores broken or cheating messages', async () => {
+    const g = await serve(), a = await join(g.port); await wait(60); const x = g.world.fighters[0].x;
+    for (const s of ['{', 'null', '[]', '7', '{"t":"in"}', '{"t":"in","s":1,"b":["x",null,1e9]}', '{"t":"in","s":-5,"b":[2,2]}', '{"t":"crew","c":99}', '{"t":"s","k":1}']) a.ws.send(s);
+    await wait(200); expect(g.world.fighters[0].active).toBe(true); expect(Math.abs(g.world.fighters[0].x - x)).toBeLessThan(5); expect(a.ws.readyState).toBe(1);
+  });
+  it('pages from other sites cannot connect', async () => {
+    const g = await serve(); const ws = new WebSocket(`ws://localhost:${g.port}/ws`, { origin: 'http://evil.example' });
+    expect(await new Promise(r => { ws.on('open', () => r('open')); ws.on('error', () => r('refused')); })).toBe('refused');
+  });
+  it('stays smooth with 100 ms delay and 2% loss', async () => {
+    const g = await serve(), a = await join(g.port, 100, 0.02), b = await join(g.port, 100, 0.02); await wait(400);
+    let selfMax = 0, otherMax = 0, instant = true, lastA = NaN, lastB = NaN, before = 0;
+    const move = (n: number) => { const c = n % 150; return c < 45 ? Btn.right : c < 60 ? Btn.right | Btn.up : c < 75 ? 0 : c < 135 ? Btn.left : 0; };
+    await play(6000, (n, now) => {
+      a.net.tick(move(n)); b.net.tick(0);
+      const me = a.net.frame(now, 1).find(s => s.me), him = b.net.frame(now, 1).find(s => s.slot === 0);
+      if (n === 0) before = a.net.world!.fighters[0].x; if (n === 5) instant = a.net.world!.fighters[0].x > before + 1;
+      if (n > 60 && me && him) { selfMax = Math.max(selfMax, Math.abs(me.x - lastA)); otherMax = Math.max(otherMax, Math.abs(him.x - lastB)); }
+      lastA = me?.x ?? NaN; lastB = him?.x ?? NaN;
+    });
+    console.log(`own fighter: largest step ${selfMax.toFixed(1)}, corrections ${a.net.fixes}; other fighter: largest step ${otherMax.toFixed(1)} (normal running step 2.3)`);
+    expect(instant).toBe(true); expect(selfMax).toBeLessThan(7); expect(otherMax).toBeLessThan(9);
+  }, 12000);
+  it('a dive carries the other player on both screens', async () => {
+    const g = await serve(), a = await join(g.port, 100), b = await join(g.port, 100); await wait(300);
+    let gap = 0, sawA = false, sawB = false;
+    await play(2200, (n, now) => {
+      a.net.tick(n < 3 ? Btn.right : n < 6 ? 0 : n < 9 ? Btn.right : n < 12 ? Btn.right | Btn.up : 0); b.net.tick(0);
+      const s = a.net.frame(now, 1), me = s.find(q => q.me), him = s.find(q => !q.me);
+      if (me && him?.f.mode === 'carried') { sawA = true; if (me.f.modeT > 0.35 && me.f.mode === 'dive') gap = Math.max(gap, Math.hypot(me.x - him.x, me.y - him.y)); }
+      if (b.net.frame(now, 1).find(q => q.me)?.f.mode === 'carried') sawB = true;
+    });
+    expect([sawA, sawB]).toEqual([true, true]); expect(gap).toBeLessThan(20); expect(g.world.fighters[1].x).toBeGreaterThan(170);
+    expect(Math.abs(a.net.world!.fighters[1].x - g.world.fighters[1].x)).toBeLessThan(2);
+  }, 8000);
+});

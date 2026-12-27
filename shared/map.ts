@@ -6,6 +6,9 @@ export const SPAWN = { x: 70, y: 290 };
 /** Where the practice partner stands. */
 export const PARTNER = { x: 130, y: 290 };
 
+/** Starting places online, one for each of the 8 players. */
+export const STARTS = [SPAWN, PARTNER, { x: 480, y: 290 }, { x: 560, y: 290 }, { x: 640, y: 290 }, { x: 110, y: 180 }, { x: 160, y: 180 }, { x: 480, y: 120 }];
+
 export const SOLIDS: Box[] = [
   { x: 40, y: 290, w: 270, h: 14 }, // left deck
   { x: 450, y: 290, w: 270, h: 14 }, // right deck

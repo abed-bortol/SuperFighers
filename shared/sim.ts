@@ -22,6 +22,8 @@ export type Tuning = typeof DEFAULT_TUNING;
 export type Mode = 'move' | 'roll' | 'dive' | 'slide' | 'climb' | 'stagger' | 'tumble' | 'tuck' | 'carried' | 'down' | 'ko';
 
 export interface Fighter {
+  /** False for an empty online place. */
+  active: boolean;
   x: number; y: number; vx: number; vy: number;
   face: 1 | -1;
   mode: Mode;
@@ -65,7 +67,7 @@ const GRAB_REACH = 8; // the top of a dive still catches a standing fighter; a c
 const DOUBLE_TAP = 16; // ticks allowed between two taps
 
 export const newFighter = (x = SPAWN.x, y = SPAWN.y): Fighter => ({
-  x, y, vx: 0, vy: 0, face: 1, mode: 'move', modeT: 0, grounded: false, onCargo: false, crouch: false,
+  active: true, x, y, vx: 0, vy: 0, face: 1, mode: 'move', modeT: 0, grounded: false, onCargo: false, crouch: false,
   energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, splashes: 0, carrying: -1, home: { x, y },
 });
 export const newWorld = (): World => ({ tick: 0, fighters: [newFighter(), { ...newFighter(PARTNER.x, PARTNER.y), face: -1 }], broken: GLASS.map(() => false) });
@@ -91,17 +93,19 @@ export function isFalling(w: World, f: Fighter) {
   return Math.min(Infinity, ...floors) - f.fallFrom > SAFE_FALL;
 }
 
-export function step(w: World, inputs: number[], t: Tuning = DEFAULT_TUNING) {
+/** Advance one tick. `only` limits it to some fighters, which the browser uses to predict its own. */
+export function step(w: World, inputs: number[], t: Tuning = DEFAULT_TUNING, only?: Set<number>) {
+  const runs = (f: Fighter, i: number) => f.active && (!only || only.has(i));
   w.tick++;
-  w.fighters.forEach((f, i) => stepFighter(w, f, inputs[i] ?? 0, t));
-  w.fighters.forEach((f, i) => tackle(w, f, i));
+  w.fighters.forEach((f, i) => { if (runs(f, i)) stepFighter(w, f, inputs[i] ?? 0, t); });
+  w.fighters.forEach((f, i) => { if (runs(f, i)) tackle(w, f, i); });
 }
 
 /** A dive grabs the first fighter it meets and takes them along until it lands. Rolling dodges it. */
 function tackle(w: World, f: Fighter, i: number) {
   if (f.mode === 'dive' && f.carrying < 0) {
     const safe: Mode[] = ['roll', 'dive', 'carried', 'down', 'ko'];
-    f.carrying = w.fighters.findIndex((o, j) => j !== i && !safe.includes(o.mode)
+    f.carrying = w.fighters.findIndex((o, j) => j !== i && o.active && !safe.includes(o.mode)
       && Math.abs(o.x - (f.x + f.face * 4)) < 12 && f.y > o.y - heightOf(o) - GRAB_REACH && f.y - LOW < o.y);
     if (f.carrying >= 0) { const o = w.fighters[f.carrying]; setMode(o, 'carried'); o.sprint = 0; o.crouch = false; }
   }
@@ -116,6 +120,14 @@ function tackle(w: World, f: Fighter, i: number) {
     // The dive is over: they are thrown a little further and end up on the floor
     setMode(o, 'down'); o.vx = f.mode === 'tuck' ? f.face * 110 : 0; o.vy = -60; f.carrying = -1;
   }
+}
+
+/** Free a place, letting go of anyone involved in a dive with that fighter. */
+export function leave(w: World, i: number) {
+  const f = w.fighters[i];
+  if (f.carrying >= 0) { const o = w.fighters[f.carrying]; setMode(o, 'down'); o.vy = -60; }
+  for (const o of w.fighters) if (o.carrying === i) o.carrying = -1;
+  w.fighters[i] = { ...newFighter(f.home.x, f.home.y), active: false };
 }
 
 /** Back to the starting place with full health. */

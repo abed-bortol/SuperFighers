@@ -1,0 +1,28 @@
+# Stormdock
+
+A fast 2D arena brawler on storm-battered sea platforms. Work in progress: right now it is
+a movement room for up to 8 players on the same network. See `PLAN.md` for the full plan.
+
+## Play
+
+1. Install Node.js (LTS, version 22.12 or newer) from https://nodejs.org
+2. Windows: double-click `start.bat`. Any system: run `npm install` once, then `npm start`
+3. Open the "On this computer" address it prints
+4. Friends on the same Wi-Fi open the "Friends on your Wi-Fi" address. They install nothing
+
+If friends cannot connect, allow Node.js for **private networks** when Windows asks, or in
+Windows Security > Firewall > Allow an app. Guest Wi-Fi often blocks computers from seeing
+each other.
+
+## Controls
+
+| Keys | Move |
+|---|---|
+| A / D or arrows | Run; tap twice and hold to sprint |
+| W | Jump, climb; while sprinting, dive |
+| S | Crouch; while sprinting, roll |
+| 4 6 8 5 | Second player, in "This computer only" |
+
+## Work on it
+
+`npm test` runs the tests. `npm run server` and `npm run dev` together reload on changes.
