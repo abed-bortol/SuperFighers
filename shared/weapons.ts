@@ -41,7 +41,7 @@ export const SHOTS: ShotKind[] = [
   { speed: 360, gravity: 0, damage: 3.4, life: 130 },
   { speed: 430, gravity: 0, damage: 30, head: 40, legs: 20, life: 120 },
   { speed: 600, gravity: 0, damage: 50, head: 100, legs: 30, life: 90 },
-  { speed: 230, gravity: 0, damage: 0, life: 220, blast: { r: 60, damage: 50 } },
+  { speed: 300, gravity: 0, damage: 0, life: 220, blast: { r: 60, damage: 50 } },
   { speed: 360, gravity: 0, damage: 3, life: 22 },
   { speed: 0, gravity: 800, damage: 0, life: 110, bounce: 0.45, blast: { r: 54, damage: 40 } },
   { speed: 0, gravity: 800, damage: 0, life: 150, blast: { r: 50, damage: 46 } },
@@ -49,7 +49,7 @@ export const SHOTS: ShotKind[] = [
   { speed: 410, gravity: 0, damage: 4.2, life: 130 },
 ];
 /** A fighter hit by a rocket is carried along and steers it, in degrees per tick, until it hits something. */
-export const RIDE = { speed: 210, turn: 4, life: 420, takes: 26 }; // takes: anyone this close to the crash goes down too
+export const RIDE = { speed: 250, turn: 4.8, life: 420, takes: 26 }; // takes: anyone this close to the crash goes down too
 export const TAR_FUSE = 90; // after it sticks
 /** `knock` pellets landing together within `within` ticks of flight knock a fighter down. */
 export const PELLETS = { count: 7, angle: 9, knock: 4, within: 10 };
