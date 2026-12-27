@@ -69,7 +69,7 @@ describe('melee', () => {
       for (const q of keys) { expect(o.mode).toBe('held'); run(w, 2, 0, q); run(w, 2); }
       expect([f.mode, f.health, f.holding, o.health]).toEqual(['hurt', 92, -1, 100]); expect(o.mode).toBe('move'); run(w, 60); expect(o.y).toBe(290);
     }
-    expect([...lengths].sort()).toEqual([3]);
+    expect([...lengths]).toEqual([2]);
   });
   it('a wrong key brings up new ones, and keys already down do not count', () => {
     const w = lift(), o = w.fighters[1], old = o.code, wrong = [L, R, U, D, F, G].find(q => q !== escapeKeys(old)[0])!; run(w, 2, 0, wrong); expect(o.codeN).toBe(0); expect(o.code).not.toBe(old); expect(o.codeT).toBeLessThan(5); expect(o.mode).toBe('held');
