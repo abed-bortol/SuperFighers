@@ -190,3 +190,5 @@ speeds and jump heights will be tuned by playing step 1.
 - **Step 6, computer fighters and matches:** ready to try, on one computer and online. Up to 8 places,
   each a person or a computer fighter (easy, normal, hard), four teams, rounds, results, a pause
   screen, lightning, and rising water after one minute if chosen in the menu. The practice room is not used for matches.
+- **Step 7, rooms:** ready to try on the same network. Room codes, invite link, QR code, several rooms at
+  once, and your place back after a lost connection or a refresh. Internet play comes with step 8.

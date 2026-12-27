@@ -11,10 +11,11 @@ import * as art from './scene.ts';
 import { WHEELS, wheel } from './themes.ts';
 import { frameAll, settle } from './camera.ts';
 import { NetGame, SlowLine, along, glide, type Shown, type Things } from './net.ts';
-import { BOT, EMPTY, GOALS, MAX_PLAYERS, PERSON, VERSION, notReady, type Seat, type ToServer } from '../../shared/protocol.ts';
+import { BOT, EMPTY, GOALS, MAX_PLAYERS, PERSON, VERSION, notReady, roomCode, type Seat, type ToClient, type ToServer } from '../../shared/protocol.ts';
 import { sideOf, FIGHT, MATCH_OVER, READY, ROUND_OVER, TIDE_AT, TIDE_WARN, newMatch, seaOf, standing } from '../../shared/match.ts';
 import { botInput, newBrain, type Brain } from '../../shared/bots.ts';
 import { TEAM_COLORS, drawBoard, goalText, drawMenu, drawPause, drawResults, seatName, winnerName, type MenuState } from './menu.ts';
+import { drawEntry, drawInvite, inviteLinks } from './invite.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const tex = (c: HTMLCanvasElement) => { const t = Texture.from(c); t.source.scaleMode = 'nearest'; return t; };
@@ -28,7 +29,7 @@ try {
   if (seen !== '3') { delete saved.rollTime; if (seen !== '2') delete saved.diveLift; store.set('stormdock-dive', '3'); }
   Object.assign(tuning, saved);
 } catch { /* ignore bad data */ }
-interface Link { game: NetGame; say: (m: ToServer) => void; close: () => void }
+interface Link { game: NetGame; say: (m: ToServer) => void; close: () => void; room: string; lost: boolean }
 let link: Link | undefined; // set while playing online
 let crew = Math.min(CREW.length - 1, Math.max(0, Number(store.get('stormdock-crew')) || 0));
 
@@ -63,6 +64,8 @@ seats[0].kind = PERSON; for (const [i, q] of seats.entries()) if (i > 1 && q.kin
 const saveSeats = () => store.set('stormdock-seats', JSON.stringify({ seats, goal, rise }));
 /** On this computer: the menu, walking around, or a match. Online the server decides, and `lobby` only shows or hides the menu. */
 let playing: 'menu' | 'practice' | 'match' = 'menu', paused = false, lobby = true;
+/** Playing with friends: the screen to open or join a room with its message, the invite panel, and this computer's network addresses. */
+let entry = false, said = '', invite = false, lan: string[] = [], lanPick = 0;
 const brains = new Map<number, Brain>();
 /** Fighters played on this keyboard. */
 const human = (slot: number) => link ? slot === link.game.me : slot === 0 || (slot === 1 && (world.match ? seats[1].kind === PERSON : two));
@@ -449,7 +452,7 @@ function render(now: number, alpha: number, dt: number) {
 }
 
 // ---------- menu, results and calls ----------
-const state = (): MenuState => link ? { seats: link.game.seats, goal: link.game.goal, rise: link.game.rise, map: arenaFor(world.map), me: link.game.me, online: true, running: !!world.match } : { seats, goal, rise, map: arenaFor(arena), me: 0, online: false, running: playing === 'match' };
+const state = (): MenuState => link ? { seats: link.game.seats, goal: link.game.goal, rise: link.game.rise, map: arenaFor(world.map), me: link.game.me, online: true, running: !!world.match, room: link.room } : { seats, goal, rise, map: arenaFor(arena), me: 0, online: false, running: playing === 'match' };
 function chooseMap(i: number) { if (link) { if (world.map !== i) link.say({ t: 'map', m: i }); } else { arena = i; store.set('stormdock-map', String(i)); const was = playing; goLocal(); playing = was === 'practice' ? was : 'menu'; } }
 function startMatch() {
   if (link) { link.say({ t: 'start' }); return; } if (notReady(seats)) return;
@@ -461,25 +464,28 @@ function toMenu() { if (link) { if (world.match) link.say({ t: 'stop' }); lobby 
 function overlay() {
   $('fresh').hidden = !!link || playing !== 'practice';
   const box = $('menu'), m = world.match, st = state(), open = link ? lobby && !m : playing === 'menu', ready = !link || (link.game.me >= 0 && st.seats.length > 0);
-  const key = m?.phase === MATCH_OVER ? 'over' + m.winner + JSON.stringify(st.seats) : paused ? 'pause' : open && ready ? 'menu' + st.map + st.goal + st.rise + st.online + st.me + JSON.stringify(st.seats) : 'none';
+  const key = m?.phase === MATCH_OVER ? 'over' + m.winner + JSON.stringify(st.seats) : paused ? 'pause' : entry && !link && playing === 'menu' ? 'entry' + said : open && ready && link && invite ? 'invite' + link.room + lanPick + st.me + JSON.stringify(st.seats) : open && ready ? 'menu' + st.map + st.goal + st.rise + st.online + st.me + JSON.stringify(st.seats) : 'none';
   if (key !== menuKey) {
     menuKey = key;
     if (key === 'none') { box.hidden = true; box.replaceChildren(); }
+    else if (key.startsWith('entry')) drawEntry(box, said, { create: () => goOnline(), join: goOnline, alone: () => { entry = false; menuKey = ''; showMode(); } });
+    else if (key.startsWith('invite')) drawInvite(box, link!.room, inviteLinks(link!.room, lan), lanPick, st.seats, st.me, { pick: i => { lanPick = i; }, done: () => { invite = false; } });
     else if (key === 'pause') drawPause(box, () => { paused = false; menuKey = ''; }, startMatch, toMenu);
     else if (m?.phase === MATCH_OVER) drawResults(box, m, st, startMatch, toMenu);
     else drawMenu(box, st, {
       seat: (i, s) => { if (link) { link.say({ t: 'seat', i, s }); if (i === link.game.me && s.crew !== undefined) pickCrew(s.crew); return; } Object.assign(seats[i], s); saveSeats(); if (!i && s.crew !== undefined) pickCrew(s.crew); menuKey = ''; },
       goal: n => { if (link) link.say({ t: 'goal', n }); else { goal = n; saveSeats(); menuKey = ''; } }, rise: on => { if (link) link.say({ t: 'rise', on }); else { rise = on; saveSeats(); menuKey = ''; } }, map: chooseMap, start: startMatch,
-      walk: () => { if (link) lobby = false; else { goLocal(); playing = 'practice'; } menuKey = ''; $('hint').hidden = false; }, leave: toMenu,
+      walk: () => { if (link) lobby = false; else { goLocal(); playing = 'practice'; } menuKey = ''; $('hint').hidden = false; }, leave: toMenu, invite: () => { invite = true; },
     });
   }
   const board = $('board'), points = m && box.hidden && down.has('Tab') ? [m.round, m.goal, m.teams, m.wins, st.seats].join() + JSON.stringify(st.seats) : '';
   if (points !== boardKey) { boardKey = points; board.hidden = !points; if (points) drawBoard(board, m!, st); }
   let big = '', small = '';
-  if (m?.phase === READY) { big = `Round ${m.round}`; small = goalText(m.goal); }
+  if (link?.lost) { big = 'Connection lost'; small = 'Trying to get you back in'; }
+  else if (m?.phase === READY) { big = `Round ${m.round}`; small = goalText(m.goal); }
   else if (m?.phase === FIGHT) { if (m.t < 50) big = 'Fight!'; else if (m.rise && m.t > TIDE_WARN && m.t < TIDE_AT + 90) { big = 'The water is rising'; small = 'Climb!'; } }
   else if (m?.phase === ROUND_OVER) { const who = m.winner && winnerName(m, m.winner, st.seats, st.me, st.online); big = !who ? 'Nobody wins this round' : who === 'You' ? 'You win the round' : `${who} wins the round`; }
-  if (callKey !== big) { callKey = big; const s = document.createElement('small'); s.textContent = small; $('call').replaceChildren(...(big ? [big, s] : [])); $('call').style.color = m?.phase === ROUND_OVER && m.winner < 10 ? TEAM_COLORS[m.winner] ?? '' : ''; }
+  if (callKey !== big) { callKey = big; const s = document.createElement('small'); s.textContent = small; $('call').replaceChildren(...(big ? [big, s] : [])); $('call').style.color = !link?.lost && m?.phase === ROUND_OVER && m.winner < 10 ? TEAM_COLORS[m.winner] ?? '' : ''; }
 }
 let callKey = '', boardKey = '';
 
@@ -496,34 +502,52 @@ const slow = new SlowLine();
 const note = (text: string) => { $('net').textContent = text; };
 function showMode() {
   document.body.classList.toggle('online', !!link);
-  $('go-online').setAttribute('aria-pressed', String(!!link)); $('go-local').setAttribute('aria-pressed', String(!link));
+  $('go-online').setAttribute('aria-pressed', String(!!link || entry)); $('go-local').setAttribute('aria-pressed', String(!link && !entry)); if (!link) note('');
   $('hint').textContent = link ? 'Click here. Move: W A S D or the arrows. F attack, G block, H shoot, J throw' : 'Click here. Player 1: W A S D, F G fight, H shoot, J throw. Player 2: 8 4 5 6, 7 9 fight, 1 shoot, 3 throw';
 }
-function goLocal() { link?.close(); link = undefined; paused = false; brains.clear(); menuKey = ''; if (playing === 'match') playing = 'menu'; world = newWorld(arena); here = -1; prev = world.fighters.map(o => ({ x: o.x, y: o.y })); memory.clear(); broken = [...world.broken]; two = false; showMode(); }
-function goOnline() {
-  if (link) return; lobby = true; menuKey = '';
-  let ws: WebSocket, stop = false, beat = 0;
+/** Keep the room in the address of the page, so that a refresh comes back to it. */
+const address = (room = '') => { try { history.replaceState(null, '', room ? `?room=${room}` : location.pathname); } catch { /* not allowed here */ } };
+function goLocal() { if (link) { link.close(); link = undefined; address(); } invite = false; paused = false; brains.clear(); menuKey = ''; if (playing === 'match') playing = 'menu'; world = newWorld(arena); here = -1; prev = world.fighters.map(o => ({ x: o.x, y: o.y })); memory.clear(); broken = [...world.broken]; two = false; showMode(); }
+/** Leave a room, or a failed try, and show the screen for playing with friends. */
+function goEntry(why = '') { goLocal(); playing = 'menu'; entry = true; said = why; menuKey = ''; showMode(); }
+/** This page's own secret: with it the server gives us our place back after a lost connection or a refresh. */
+const key = (() => {
+  const make = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), n => n.toString(16).padStart(2, '0')).join('');
+  try { const back = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload', old = sessionStorage.getItem('stormdock-key'), k = back && old ? old : make(); sessionStorage.setItem('stormdock-key', k); return k; } catch { return make(); }
+})();
+const REFUSED = { full: 'That room is full (8 players).', version: 'This page is out of date. Refresh it.', busy: 'Too many rooms are open right now. Try again later.', moved: 'You are now playing in another tab.' };
+/** Join a room, or open a new one without a code. */
+function goOnline(code = '') {
+  if (link) return; entry = false; lobby = true; menuKey = ''; paused = false; two = false; memory.clear();
+  let ws: WebSocket, stop = false, room = code, beat = 0, tries = 0;
+  const mine: Link = { game: new NetGame(() => {}), say: () => {}, room, lost: false, close: () => { stop = true; clearInterval(beat); ws.close(1000); } }; // 1000: we left on purpose
   const open = () => {
-    const say = (m: ToServer) => slow.pass(0, () => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); });
-    const game = new NetGame(say); let refused = '';
-    note('Connecting...'); memory.clear(); two = false;
-    link = { game, say, close: () => { stop = true; clearInterval(beat); ws.close(); } };
-    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-    ws.onopen = () => { ws.send(JSON.stringify({ t: 'join', v: VERSION, crew })); };
-    ws.onmessage = e => { const text = String(e.data); slow.pass(1, () => {
-      const m = JSON.parse(text); game.receive(m, performance.now());
-      if (m.t === 'no') refused = m.why === 'full' ? 'The room is full (8 players).' : 'This page is out of date. Refresh it.';
+    let dead = false, heard = performance.now(), fixes = 0; const line = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    const say = (m: ToServer) => slow.pass(0, () => { if (!dead && line.readyState === line.OPEN) line.send(JSON.stringify(m)); });
+    const game = new NetGame(say);
+    const drop = () => { // broken: keep showing the last picture and try again
+      if (dead) return; dead = true; clearInterval(beat); try { line.close(4001); } catch { /* already closed */ } if (stop) return;
+      mine.lost = true; note('Connection lost. Trying again...'); setTimeout(() => { if (!stop) open(); }, tries++ ? 1500 : 300);
+    };
+    note(mine.lost ? 'Connection lost. Trying again...' : 'Connecting...');
+    line.onopen = () => { heard = performance.now(); line.send(JSON.stringify({ t: 'join', v: VERSION, crew, room, key } satisfies ToServer)); };
+    line.onmessage = e => { heard = performance.now(); const text = String(e.data); slow.pass(1, () => {
+      if (dead || stop) return; const m = JSON.parse(text) as ToClient;
+      if (m.t === 'no') { dead = true; goEntry(m.why === 'room' ? `Room ${room} is not open. Check the code, or create a new room.` : REFUSED[m.why]); return; }
+      game.receive(m, performance.now());
+      if (m.t === 'hi') { const first = !mine.room; mine.room = room = m.room; if (first) invite = true; address(room); }
+      else if (m.t === 's' && game.world && mine.game !== game) { mine.game = game; mine.say = say; mine.lost = false; tries = 0; menuKey = ''; }
     }); };
-    let fixes = 0;
     beat = window.setInterval(() => {
-      if (ws.readyState !== ws.OPEN || game.me < 0) return;
+      if (performance.now() - heard > 4000) { drop(); return; } // the server talks all the time, so silence means trouble
+      if (line.readyState !== line.OPEN || game.me < 0) return;
       say({ t: 'ping', n: performance.now() });
       const n = game.seats.filter(s => s.kind === PERSON).length, bumps = game.fixes - fixes; fixes = game.fixes;
-      note(`You are player ${game.me + 1}. ${n} ${n === 1 ? 'player' : 'players'} here. Delay ${Math.round(game.ping)} ms${bumps ? `, ${bumps} small corrections` : ''}`);
+      note(`Room ${room}. You are player ${game.me + 1}. ${n} ${n === 1 ? 'player' : 'players'} here. Delay ${Math.round(game.ping)} ms${bumps ? `, ${bumps} small corrections` : ''}`);
     }, 1000);
-    ws.onclose = () => { clearInterval(beat); if (stop) return; note(refused || 'Connection lost. Trying again...'); if (!refused) setTimeout(() => { if (!stop) open(); }, 1500); };
+    line.onclose = drop;
   };
-  open(); showMode();
+  link = mine; open(); showMode();
 }
 $('maps').replaceChildren(...[1, 2, 3, 4, 5, 6, 7, 8, 0].map(i => {
   const b = document.createElement('button'), name = document.createElement('b'); name.textContent = MAPS[i].name; b.append(art.thumb(i), name);
@@ -531,9 +555,9 @@ $('maps').replaceChildren(...[1, 2, 3, 4, 5, 6, 7, 8, 0].map(i => {
 }));
 $('to-menu').onclick = e => { toMenu(); (e.currentTarget as HTMLElement).blur(); };
 $('fresh').onclick = e => { goLocal(); playing = 'practice'; (e.currentTarget as HTMLElement).blur(); };
-$('go-online').onclick = e => { goOnline(); (e.currentTarget as HTMLElement).blur(); };
-$('go-local').onclick = e => { goLocal(); (e.currentTarget as HTMLElement).blur(); };
+$('go-online').onclick = e => { if (link) { if (!world.match) lobby = true; invite = true; } else goEntry(); (e.currentTarget as HTMLElement).blur(); };
+$('go-local').onclick = e => { entry = false; goLocal(); playing = 'menu'; (e.currentTarget as HTMLElement).blur(); };
 for (const [id, set] of [['delay', (n: number) => { slow.delay = n; }], ['loss', (n: number) => { slow.loss = n / 100; }]] as const)
   $<HTMLInputElement>(id).oninput = e => { const i = e.target as HTMLInputElement; set(Number(i.value)); $(id + '-out').textContent = i.value + (id === 'loss' ? '%' : ' ms'); };
 // Online play appears only when this page comes from a Stormdock server
-if (location.protocol.startsWith('http')) fetch('info').then(r => r.json()).then(i => { if (i?.game === 'stormdock') { $('modes').hidden = false; goOnline(); } }).catch(() => { /* no server: this computer only */ });
+if (location.protocol.startsWith('http')) fetch('info').then(r => r.json()).then(i => { if (i?.game === 'stormdock') { $('modes').hidden = false; lan = Array.isArray(i.lan) ? i.lan : []; const asked = new URLSearchParams(location.search).get('room'); if (asked && roomCode(asked)) goOnline(roomCode(asked)); else goEntry(asked ? 'That invite link has no valid room code.' : ''); } }).catch(() => { /* no server: this computer only */ });

@@ -10,15 +10,18 @@ import { FIGHT, MATCH_OVER, READY, ROUND_OVER } from '../shared/match.ts';
 import { Btn, escapeKeys, newWorld, step } from '../shared/sim.ts';
 
 let closers: (() => unknown)[] = [];
-afterEach(async () => { for (const c of closers.reverse()) await c(); closers = []; });
+afterEach(async () => { for (const c of closers.reverse()) await c(); closers = []; opened.clear(); });
 const people = (n: NetGame) => n.seats.filter(q => q.kind === PERSON).length;
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
-async function serve(map = PRACTICE) { const g = await startGame(0, 'dist/index.html', map); closers.push(g.close); return g; }
-async function join(port: number, delay = 0, loss = 0) {
+type Limits = Parameters<typeof startGame>[3];
+async function serve(map = PRACTICE, limits: Limits = {}) { const g = await startGame(0, 'dist/index.html', map, limits); closers.push(g.close); return { ...g, get room() { return [...g.rooms.values()][0]; }, get world() { return [...g.rooms.values()][0].world; } }; }
+const opened = new Map<number, string>(); // the room of each server: the first to join opens it
+async function join(port: number, delay = 0, loss = 0, room = opened.get(port) ?? '', key = '') {
   const ws = new WebSocket(`ws://localhost:${port}/ws`), line = new SlowLine(); line.delay = delay; line.loss = loss;
   const said: any[] = [], net = new NetGame(m => line.pass(0, () => ws.readyState === 1 && ws.send(JSON.stringify(m))));
   ws.on('message', d => { const s = String(d); line.pass(1, () => { const m = JSON.parse(s); said.push(m); net.receive(m, performance.now()); }); });
-  await new Promise(r => ws.once('open', r)); ws.send(JSON.stringify({ t: 'join', v: VERSION, crew: 2 }));
+  await new Promise(r => ws.once('open', r)); ws.send(JSON.stringify({ t: 'join', v: VERSION, crew: 2, room, key }));
+  if (!opened.has(port)) { while (!said.length) await wait(2); opened.set(port, said[0].room); }
   closers.push(() => ws.terminate()); return { ws, net, said, line };
 }
 /** Run the 60 per second game loop of several players, as their browsers would. */
@@ -203,5 +206,31 @@ describe('online', () => {
     const g = await serve(), a = await join(g.port); await wait(60); a.ws.send(JSON.stringify({ t: 'seat', i: 3, s: { kind: BOT, team: 2 } })); await wait(60); a.ws.close(); await wait(80);
     const b = await join(g.port); await wait(60); expect(b.net.seats[3]).toMatchObject({ kind: 0, team: 0 }); b.ws.send(JSON.stringify({ t: 'seat', i: 1, s: { kind: BOT, team: 1 } })); await wait(60);
     expect(b.net.seats.map(s => s.team)).toEqual([0, 1, 0, 0, 0, 0, 0, 0]);
+  });
+  it('rooms are separate, and a code or an invite link opens the right one', async () => {
+    const g = await serve(), a = await join(g.port), first = a.said[0].room, b = await join(g.port, 0, 0, ''); await wait(80); const second = b.said[0].room;
+    expect(first).toMatch(/^[B-Z]{4}$/); expect(second).not.toBe(first); expect([people(a.net), people(b.net)]).toEqual([1, 1]);
+    const c = await join(g.port, 0, 0, `http://192.168.1.5:3000/?room=${second.toLowerCase()}`); await wait(80); expect(c.said[0]).toEqual({ t: 'hi', i: 1, room: second }); expect([people(a.net), people(b.net)]).toEqual([1, 2]);
+    b.ws.send(JSON.stringify({ t: 'start' })); await wait(80); expect(g.rooms.get(second)!.world.match).toBeDefined(); expect(g.rooms.get(first)!.world.match).toBeUndefined();
+    const lost = await join(g.port, 0, 0, 'AEIO'); await wait(60); expect(lost.said).toContainEqual({ t: 'no', why: 'room' });
+  });
+  it('a lost connection keeps your place, fighter and points; the same key brings you back', async () => {
+    const g = await serve(PRACTICE, { hold: 700 }), a = await join(g.port), b = await join(g.port, 0, 0, undefined, 'my-own-secret'); await wait(80);
+    a.ws.send(JSON.stringify({ t: 'start' })); await wait(80); g.world.match!.wins[1] = 1; g.world.fighters[1].health = 55; b.ws.terminate(); await wait(100);
+    expect(a.net.seats[1]).toMatchObject({ kind: PERSON, away: true }); expect(g.world.fighters[1].active).toBe(true); expect(JSON.stringify(a.said.slice(-3))).not.toContain('my-own-secret');
+    const other = await join(g.port); await wait(60); expect(other.net.me).toBe(2); // nobody else gets the place
+    const back = await join(g.port, 0, 0, undefined, 'my-own-secret'); await wait(100); expect(back.net.me).toBe(1); expect(a.net.seats[1].away).toBeUndefined();
+    expect(back.net.world!.match!.wins[1]).toBe(1); expect(back.net.world!.fighters[1].health).toBeCloseTo(55, 0);
+    const x = g.world.fighters[1].x; g.world.match!.phase = FIGHT; await play(500, () => back.net.tick(Btn.left)); expect(Math.abs(g.world.fighters[1].x - x)).toBeGreaterThan(10);
+    back.ws.terminate(); await wait(1200); expect(a.net.seats[1].kind).toBe(0); expect(g.world.fighters[1].active).toBe(false); // away for too long
+  });
+  it('opening the same place twice moves it to the newest page', async () => {
+    const g = await serve(), a = await join(g.port, 0, 0, '', 'my-own-secret'); await wait(60); const b = await join(g.port, 0, 0, undefined, 'my-own-secret'); await wait(100);
+    expect(a.said).toContainEqual({ t: 'no', why: 'moved' }); expect(b.net.me).toBe(0); expect(people(b.net)).toBe(1); expect(b.net.seats[0].away).toBeUndefined();
+  });
+  it('an empty room stays open for a while, and only empty rooms make space for new ones', async () => {
+    const g = await serve(PRACTICE, { keep: 500, rooms: 2 }), a = await join(g.port), code = a.said[0].room; a.ws.close(); await wait(100);
+    const again = await join(g.port); await wait(60); expect(again.net.me).toBe(0); const b = await join(g.port, 0, 0, ''), full = await join(g.port, 0, 0, ''); await wait(80); expect(full.said).toContainEqual({ t: 'no', why: 'busy' });
+    b.ws.close(); await wait(80); const c = await join(g.port, 0, 0, ''); await wait(60); expect(c.said[0].t).toBe('hi'); again.ws.close(); await wait(1000); expect(g.rooms.has(code)).toBe(false);
   });
 });

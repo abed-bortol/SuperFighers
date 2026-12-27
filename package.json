@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "pixi.js": "^8.24.0",
+    "qrcode-generator": "^2.0.4",
     "ws": "^8.23.4"
   },
   "devDependencies": {

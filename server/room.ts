@@ -1,0 +1,111 @@
+// One room: its people, its seats and its match. Rooms know nothing about each other.
+import type { WebSocket } from 'ws';
+import { freshRoom } from '../shared/arms.ts';
+import { MAPS, arenaFor } from '../shared/map.ts';
+import { DEFAULT_TUNING, leave, newFighter, step, type World } from '../shared/sim.ts';
+import { botInput, newBrain, type Brain } from '../shared/bots.ts';
+import { MATCH_OVER, newMatch, sideOf } from '../shared/match.ts';
+import { BOT, CREWS, EMPTY, GOALS, MAX_PLAYERS, PERSON, SNAPSHOT_EVERY, notReady, packWorld, type Seat, type ToClient } from '../shared/protocol.ts';
+
+/** `lost` is when the connection broke; 0 while connected. The place is kept for a while. */
+export interface Player { ws: WebSocket; key: string; slot: number; lost: number; queue: { s: number; b: number }[]; got: number; used: number; held: number; dry: number; ready: boolean; spare: number; seen: number }
+const WAIT_FOR = 2; // inputs kept in hand to hide small delivery gaps
+const fresh = () => ({ lost: 0, queue: [], got: 0, used: 0, held: 0, dry: 0, ready: false, spare: 99, seen: 0 });
+
+export const send = (ws: WebSocket, m: ToClient) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); };
+const range = (n: unknown, most: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= most;
+const crewId = (n: unknown) => range(n, CREWS - 1) ? n as number : 0;
+
+export type Room = ReturnType<typeof newRoom>;
+export function newRoom(code: string, map: number) {
+  let { starts } = MAPS[map], changed = 0, goal = 2, rise = false, emptySince = Date.now();
+  const players = new Map<number, Player>(), brains = new Map<number, Brain>();
+  const nobody = (i: number): Seat => ({ kind: EMPTY, crew: i % CREWS, team: 0 }), seats = Array.from({ length: MAX_PLAYERS }, (_, i) => nobody(i));
+  const world: World = { tick: 0, ...freshRoom(map), fighters: starts.map(p => ({ ...newFighter(p.x, p.y), active: false })) };
+  const here = () => [...players.values()].filter(p => !p.lost);
+  const who = () => { for (const p of here()) send(p.ws, { t: 'who', p: seats, goal, rise }); };
+  /** Back to walking around freely, without a match. */
+  const free = () => { brains.clear(); Object.assign(world, freshRoom(map), { match: undefined, fighters: starts.map((p, i) => ({ ...newFighter(p.x, p.y), face: p.face ?? 1, active: players.has(i) })) }); };
+
+  function join(ws: WebSocket, key: string, crew: unknown): Player | undefined {
+    const known = key ? [...players.values()].find(p => p.key === key) : undefined;
+    if (known) { // back again: the same place, fighter and points
+      const old = known.ws; Object.assign(known, fresh(), { ws }); delete seats[known.slot].away;
+      send(old, { t: 'no', why: 'moved' }); old.close(); send(ws, { t: 'hi', i: known.slot, room: code }); who(); return known;
+    }
+    // A free place, or else that of a computer fighter
+    const empty = seats.findIndex(s => !s.kind), slot = empty >= 0 ? empty : seats.findIndex(s => s.kind >= BOT), taken = slot >= 0 && seats[slot].kind >= BOT;
+    if (slot < 0) return;
+    const me: Player = { ws, key, slot, ...fresh() }; players.set(slot, me);
+    seats[slot] = { kind: PERSON, crew: crewId(crew), team: seats[slot].team }; brains.delete(slot);
+    if (!world.match) world.fighters[slot] = { ...newFighter(starts[slot].x, starts[slot].y), face: starts[slot].face ?? 1 };
+    else if (taken) { if (!world.match.teams[slot]) world.match.wins[slot] = 0; } else world.match.teams[slot] = 0; // in from the next round
+    send(ws, { t: 'hi', i: slot, room: code }); who(); return me;
+  }
+
+  function remove(me: Player) {
+    players.delete(me.slot); leave(world, me.slot); seats[me.slot] = nobody(me.slot);
+    const m = world.match;
+    if (m) {
+      m.teams[me.slot] = -1; m.wins[me.slot] = 0; // the next one here starts from zero
+      if (!m.goal && new Set(m.teams.flatMap((t, i) => t < 0 ? [] : [sideOf(m, i)])).size < 2) free(); // nobody left to play against, and it would never end
+    }
+    who();
+    if (!players.size) { free(); seats.forEach((_, i) => { seats[i] = nobody(i); }); goal = 2; rise = false; emptySince = Date.now(); } // an empty room is a fresh room
+  }
+  /** The connection broke: the fighter stands still and the place waits. */
+  function lose(me: Player) { me.lost = Date.now(); me.held = 0; me.queue = []; seats[me.slot].away = true; who(); }
+  /** Give up on people who have been away for too long. */
+  function tidy(hold: number) { for (const p of [...players.values()]) if (p.lost && Date.now() - p.lost > hold) remove(p); }
+
+  function message(me: Player, m: any) {
+    if (m.t === 'crew') { seats[me.slot].crew = crewId(m.c); who(); }
+    else if (m.t === 'seat' && !world.match && range(m.i, MAX_PLAYERS - 1) && m.s && typeof m.s === 'object') {
+      // Anyone may set up the teams and the computer fighters, but nobody else's fighter
+      const s = seats[m.i], own = m.i === me.slot; if (s.kind === PERSON && !own) { if (!range(m.s.team, 4)) return; s.team = m.s.team; who(); return; }
+      if (range(m.s.team, 4)) s.team = m.s.team; if (range(m.s.crew, CREWS - 1)) s.crew = m.s.crew;
+      if (!own && range(m.s.kind, BOT + 2) && m.s.kind !== PERSON) s.kind = m.s.kind;
+      who();
+    } else if (m.t === 'goal' && !world.match && GOALS.includes(m.n)) { goal = m.n; who(); }
+    else if (m.t === 'rise' && !world.match && typeof m.on === 'boolean') { rise = m.on; who(); }
+    else if (m.t === 'start' && (!world.match || world.match.phase === MATCH_OVER)) {
+      if (notReady(seats, 2)) return; brains.clear(); seats.forEach((s, i) => { if (s.kind >= BOT) brains.set(i, newBrain(s.kind - BOT)); });
+      map = arenaFor(map); starts = MAPS[map].starts; const { tick } = world; Object.assign(world, newMatch(map, seats.map(s => s.kind ? s.team : -1), goal, rise), { tick }); who();
+    } else if (m.t === 'stop' && world.match) { free(); who(); }
+    else if (m.t === 'map' && (!world.match || world.match.phase === MATCH_OVER) && Number.isInteger(m.m) && MAPS[m.m] && m.m !== map && Date.now() - changed > 300) {
+      map = m.m; changed = Date.now(); ({ starts } = MAPS[map]); free();
+    }
+    else if (m.t === 'in' && Number.isInteger(m.s) && Array.isArray(m.b) && m.b.length <= 30) {
+      for (let i = 0; i < m.b.length; i++) {
+        const s = m.s + i, b = m.b[i];
+        if (s <= me.got || !Number.isInteger(b) || me.queue.length > 90) continue;
+        me.got = s; me.queue.push({ s, b: b & 255 });
+      }
+    }
+  }
+
+  /** One input per tick. Repeat the last one through a gap, and catch up gently after it. */
+  function nextInput(p: Player) {
+    if (!p.ready && p.queue.length >= WAIT_FOR) p.ready = true;
+    const first = p.ready ? p.queue.shift() : undefined;
+    if (!first) { p.ready = false; if (++p.dry > 20) p.held = 0; return p.held; }
+    p.dry = 0; p.used = first.s; p.held = first.b;
+    // Inputs that always sit waiting are pure delay, left over from an earlier hiccup: use one up
+    p.spare = Math.min(p.spare, p.queue.length);
+    const late = ++p.seen >= 45 && p.spare >= WAIT_FOR;
+    if (p.seen >= 45) { p.seen = 0; p.spare = 99; }
+    if (late || p.queue.length > 6) { const extra = p.queue.shift()!; p.used = extra.s; p.held = extra.b; return first.b | extra.b; }
+    return p.held;
+  }
+
+  /** One sixtieth of a second. The game waits while nobody is connected. */
+  function tick() {
+    const now = here(); if (!now.length) return;
+    const inputs = world.fighters.map(() => 0);
+    for (const p of now) inputs[p.slot] = nextInput(p);
+    for (const [i, b] of brains) inputs[i] = botInput(world, i, b);
+    step(world, inputs, DEFAULT_TUNING);
+    if (world.tick % SNAPSHOT_EVERY === 0) { const w = packWorld(world); for (const p of now) send(p.ws, { t: 's', a: p.used, ...w }); }
+  }
+  return { code, world, players, join, remove, lose, tidy, message, tick, get emptyFor() { return players.size ? 0 : Date.now() - emptySince; } };
+}

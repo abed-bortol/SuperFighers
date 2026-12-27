@@ -6,13 +6,13 @@ import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
 /** How many fighters there are to pick from. */
 export const CREWS = 10;
-export const VERSION = 29;
+export const VERSION = 30;
 export const MAX_PLAYERS = 8;
 export const SNAPSHOT_EVERY = 1; // ticks, so 60 per second
 
 /** Who sits in a place: nobody, a person, or a computer fighter (easy, normal, hard). */
 export const EMPTY = 0, PERSON = 1, BOT = 2;
-export interface Seat { kind: number; crew: number; team: number }
+export interface Seat { kind: number; crew: number; team: number; away?: boolean }
 /** Rounds to win; 0 is without end. */
 export const GOALS = [1, 2, 3, 5, 0];
 /** Why a match cannot start yet, or nothing. */
@@ -21,8 +21,13 @@ export function notReady(seats: Seat[], people = 1) {
   if (seats.filter(s => s.kind === PERSON).length < people) return `Online needs at least ${people} people.`;
   return here.length < 2 ? 'Add at least one opponent.' : new Set(here).size < 2 ? 'Everyone is on the same team. Change a team.' : '';
 }
+/** Room codes: four letters that are hard to mix up, and no vowels, so they never spell a word. */
+export const CODE_LETTERS = 'BCDFGHJKMNPQRSTVWXZ', CODE_SIZE = 4;
+/** The code in something typed or pasted: a code, or a whole invite link. Empty when there is none. */
+export const roomCode = (text: unknown) => { const s = String(text).toUpperCase(), c = (/[?&]ROOM=([A-Z]+)/.exec(s)?.[1] ?? s).replace(/[\s-]/g, ''); return c.length === CODE_SIZE && [...c].every(l => CODE_LETTERS.includes(l)) ? c : ''; };
+
 export type ToServer =
-  | { t: 'join'; v: number; crew: number }
+  | { t: 'join'; v: number; crew: number; room: string; key: string } // no room: open a new one. The key gets you your own place back
   | { t: 'in'; s: number; b: number[] } // inputs for ticks s, s+1, ...
   | { t: 'crew'; c: number }
   | { t: 'map'; m: number } // play on another map, for everyone
@@ -32,8 +37,8 @@ export type ToServer =
   | { t: 'start' } | { t: 'stop' } // a match, for everyone
   | { t: 'ping'; n: number };
 export type ToClient =
-  | { t: 'hi'; i: number }
-  | { t: 'no'; why: 'full' | 'version' }
+  | { t: 'hi'; i: number; room: string }
+  | { t: 'no'; why: 'full' | 'version' | 'room' | 'busy' | 'moved' }
   | { t: 'who'; p: Seat[]; goal: number; rise: boolean } // one seat for each place
   | { t: 's'; k: number; m: number; a: number; b: PackedMatch | 0; g: number; f: number[][]; r: number[][][] } // tick, map, last input used, broken glass bits, fighters, the rest of the room
   | { t: 'pong'; n: number };

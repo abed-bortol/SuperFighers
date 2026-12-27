@@ -9,7 +9,11 @@ computer fighters, teams and rounds, for up to 8 players on the same network. Se
 1. Install Node.js (LTS, version 22.12 or newer) from https://nodejs.org
 2. Windows: double-click `start.bat`. Any system: run `npm install` once, then `npm start`
 3. Open the "On this computer" address it prints
-4. Friends on the same Wi-Fi open the "Friends on your Wi-Fi" address. They install nothing
+4. Press "Create a room". Send friends on the same Wi-Fi the link or the QR code, or let them open the
+   "Friends on your Wi-Fi" address and type the room code. They install nothing
+
+If the connection breaks or you refresh the page, your place, fighter and points wait for 30 seconds
+and you come back by yourself. An empty room stays open for ten minutes. The game needs a keyboard.
 
 If friends cannot connect, allow Node.js for **private networks** when Windows asks, or in
 Windows Security > Firewall > Allow an app. Guest Wi-Fi often blocks computers from seeing
