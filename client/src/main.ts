@@ -1,12 +1,14 @@
 import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
-import { CRANE_DECK, MAPS, arenaFor } from '../../shared/map.ts';
+import { CRANE_DECK, MAPS, arenaFor, type Box } from '../../shared/map.ts';
 import { ESCAPE, STRIKES } from '../../shared/melee.ts';
 import { GUN_OUT, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, TAKE_REACH, itemName } from '../../shared/weapons.ts';
 import { HELD, itemNear, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
 import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type World } from '../../shared/sim.ts';
-import { AIM_HAND, ANIM, CREW, DIVE_TILTS, FOOT, PERCH, SIZE, drawFrame } from './fighters.ts';
+import { LOOSE, SHOULDER, AIM_HAND, ANIM, CREW, DIVE_TILTS, FOOT, PERCH, SIZE, drawFrame } from './fighters.ts';
+import { Cloak, Gulls, Post, Swarm, rgb, type Light, type Look } from './effects.ts';
+import { turn, type V3 } from './optics.ts';
 import * as art from './scene.ts';
 import { WHEELS, wheel } from './themes.ts';
 import { frameAll, settle } from './camera.ts';
@@ -103,8 +105,8 @@ const sky = new TilingSprite({ texture: Texture.EMPTY, width: 10, height: 380 })
 const rigs = new TilingSprite({ texture: Texture.EMPTY, width: 10, height: 380 });
 const flash = new Graphics(), view = new Container(), backSea = new TilingSprite({ texture: Texture.EMPTY, width: 2600, height: 90 });
 const frontSea = new TilingSprite({ texture: Texture.EMPTY, width: 2600, height: 90 }), deep = new Graphics();
-app.stage.addChild(sky, rigs, flash, view);
-const cable = new Graphics(), roomArt = new Sprite(), hung = new Container(), lights = new Container(), panes = new Graphics(), fx = new Graphics(), heroes = Array.from({ length: MAX_PLAYERS }, () => new Sprite()), rain = new Graphics();
+const whole = new Container(), ui = new Graphics(); whole.addChild(sky, rigs, flash, view); app.stage.addChild(whole, ui); // `ui`: bars and aim dots, never lit
+const cable = new Graphics(), roomArt = new Sprite(), hung = new Container(), lights = new Container(), panes = new Graphics(), fx = new Graphics(), heroes = Array.from({ length: MAX_PLAYERS }, () => new Sprite());
 for (const h of heroes) h.anchor.set(FOOT.x, FOOT.y);
 view.addChild(backSea, roomArt, cable, hung, panes, lights);
 const glowTex = tex(art.glow());
@@ -115,13 +117,14 @@ const propBox = new Container(), things = new Container(), guns = heroes.map(() 
 const pool: Sprite[] = []; let used = 0;
 const place = (t: Texture, x: number, y: number, ax: number, ay: number, turn = 0) => { const s = pool[used++] ??= things.addChild(new Sprite()); s.visible = true; s.texture = t; s.anchor.set(ax, ay); s.position.set(x, y); s.rotation = turn; s.scale.set(1); s.alpha = 1; return s; };
 guns.forEach(g => { g.visible = false; }); crowd.addChild(...guns);
-const flames = new Graphics();
-view.addChild(propBox, things, crowd, flames, fx, frontSea, deep, rain);
+const flames = new Graphics(), swarm = new Swarm(2600), cloth = new Swarm(6000), birds = new Swarm(1200), smears = new Container();
+view.addChildAt(birds.mesh, 1); view.addChild(propBox, smears, things, cloth.mesh, crowd, flames, fx, frontSea, deep, swarm.mesh);
 
 /** What a map looks like: painted the first time it is shown. */
 interface Scene { art: Texture; sky: Texture; far: Texture; front: Texture; back: Texture; wet: boolean; low: string; wheel?: Sprite; props: Sprite[]; loads: Sprite[]; lights: Sprite[] }
 const scenes: Scene[] = [];
 const STORM = { weather: 'rain', drop: '#b9ece8', storm: true };
+let gulls: Gulls | undefined, light: Look = { ambient: 1, air: [1, 1, 1], fog: 0, wet: false }, lit = { lights: 0, boxes: 0 };
 let scene: Scene, here = -1, weather: { weather: string; drop: string; storm?: boolean } = STORM;
 function showMap(i: number) {
   if (i === here) return; here = i; const m = MAPS[i], look = art.themeOf(i), own = look?.water, water: [string, string, string][] = own ?? [['#8fd6cf', '#2a8188', '#0f4a55'], ['#3a8c8f', '#1b5f68', '#113f49']];
@@ -137,16 +140,21 @@ function showMap(i: number) {
   backSea.position.set(-880, m.sea - 22); frontSea.position.set(-880, m.sea);
   deep.clear().rect(-880, 88, 2600, 1400).fill(scene.low);
   broken = [...world.broken]; hadCrate = []; hadLoad = []; cam.x = NaN;
+  gulls = ['storm', 'reef', 'frost', 'canyon'].includes(m.theme) ? new Gulls(4, m) : undefined;
+  light = { ambient: look?.sun ? .98 : .84, air: look?.sun ? [1, .8, .6] : [.9, .95, 1], fog: look?.sun ? .03 : m.theme === 'pump' ? .1 : .075, wet: weather.weather === 'rain' || m.theme === 'pump' };
   $('place').textContent = m.name;
 }
 
 const frames = CREW.map(c => Object.fromEntries(Object.entries(ANIM).map(([k, ps]) => [k, ps.map(p => tex(drawFrame(c, p)))])));
-interface Bit { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number; g: number }
+/** The same without a cloak, for fighters whose cloak is moving cloth. */
+const bareFrames = CREW.map((c, i) => c.colors.r && c.name === 'Thor Wissam' ? Object.fromEntries(Object.entries(ANIM).map(([k, ps]) => [k, ps.map((p, n) => LOOSE(p) ? tex(drawFrame(c, p, true)) : frames[i][k][n])])) : frames[i]);
+interface Bit { /** Turns in 3D while it flies: the axis and how fast. */ spin?: [V3, number]; long?: number; x: number; y: number; vx: number; vy: number; life: number; color: string; size: number; g: number }
 let bits: Bit[] = [];
-const spray = (n: number, x: number, y: number, color: string[], speed: number, g = 500, w = 8) => {
-  for (let i = 0; i < n; i++) bits.push({ x: x + (Math.random() - .5) * w, y, vx: (Math.random() - .5) * speed, vy: -Math.random() * speed * .7, life: .3 + Math.random() * .5, color: color[i % color.length], size: 1 + (i % 3), g });
+const spray = (n: number, x: number, y: number, color: string[], speed: number, g = 500, w = 8, chips = false) => {
+  for (let i = 0; i < n; i++) bits.push({ x: x + (Math.random() - .5) * w, y, vx: (Math.random() - .5) * speed, vy: -Math.random() * speed * .7, life: .3 + Math.random() * .5, color: color[i % color.length], size: 1 + (i % 3), g, ...(chips ? { spin: tumble(), long: 2 + i % 3 } : {}) });
 };
-const drops = Array.from({ length: 150 }, () => ({ x: Math.random(), y: Math.random(), v: .8 + Math.random() * .5 }));
+const tumble = (): [V3, number] => [[Math.random() - .5, Math.random() - .5, Math.random() - .5], 8 + Math.random() * 16];
+const drops = Array.from({ length: 420 }, () => ({ x: Math.random(), y: Math.random(), v: .8 + Math.random() * .5 }));
 
 const TUMBLE = .44; // one more turn on the floor before lying flat
 function look(f: Fighter, firing: boolean): [string, number] {
@@ -220,7 +228,7 @@ function muzzle(f: Fighter, x: number, y: number, gun: number) {
   if (gun === FLAMER) { puff(9, .4, 270, ['#fff4c8', '#ffe27a', '#ff9d3b', '#ff5a2f'], .28, 3); return; }
   if (gun === SHOTGUN) { shake = Math.max(shake, .14); }
   puff(7, .7, 150, ['#fff', '#ffe27a', '#ff9d3b'], .12, 2); puff(3, 1, 45, ['#9aa7ab', '#6d7b80'], .4, 2);
-  if (gun !== RPG) bits.push({ x: x + f.face * 6, y: my, vx: -f.face * (30 + Math.random() * 40), vy: -90, life: .5, color: '#ffc62e', size: 1, g: 500 }); // empty case
+  if (gun !== RPG) bits.push({ x: x + f.face * 6, y: my, vx: -f.face * (30 + Math.random() * 40), vy: -90, life: .5, color: '#ffc62e', size: 1, long: 3, spin: tumble(), g: 500 }); // empty case
 }
 
 /** Bombs, flames, pickups, crates and drums. */
@@ -229,26 +237,27 @@ let boltAt = NaN;
 function drawThings(t: Things, dt: number, now: number, shown: Shown[], near: Shown[]) {
   used = 0;
   for (const b of t.booms) if (!seenBooms.has(b.id)) {
-    seenBooms.add(b.id); hear('boom', b.x, b.y, Math.min(1, .55 + b.r / 130), b.id); shake = .38; rings.push({ x: b.x, y: b.y, r: b.r, t: 0 });
-    for (let i = 0; i < 46; i++) { const a = Math.random() * 7, v = b.r * (1 + Math.random() * 3.4); bits.push({ x: b.x, y: b.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, life: .25 + Math.random() * .55, color: ['#fff', '#ffe27a', '#ff9d3b', '#d9483b', '#3a4a50'][i % 5], size: 2 + i % 3, g: 160 }); }
+    seenBooms.add(b.id); hear('boom', b.x, b.y, Math.min(1, .55 + b.r / 130), b.id); shake = .38; rings.push({ x: b.x, y: b.y, r: b.r, t: 0 }); gulls?.boom(b.x, b.y);
+    for (let i = 0; i < 46; i++) { const a = Math.random() * 7, v = b.r * (1 + Math.random() * 3.4); bits.push({ x: b.x, y: b.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, life: .25 + Math.random() * .55, color: ['#fff', '#ffe27a', '#ff9d3b', '#d9483b', '#3a4a50'][i % 5], size: 2 + i % 3, g: 160, ...(i % 5 === 4 ? { spin: tumble(), long: 5 } : {}) }); }
   }
   for (const id of seenBooms) if (!t.booms.some(b => b.id === id)) seenBooms.delete(id);
   scene.props.forEach((s, i) => {
     const p = t.props[i], d = MAPS[here].props[i]; if (!p) return; const lit = p.fuse > 0; s.visible = p.hp > 0 || lit; const o = p.go === HELD ? shown.find(q => q.slot === p.by - 1) : undefined; // held: exactly above whoever we see holding it
     s.position.set((o ? o.x - d.w / 2 : p.x) + (lit ? Math.round(Math.sin(now / 18)) : 0), o ? p.y + o.y - o.f.y : p.y); s.tint = lit && Math.floor(now / 60) % 2 ? '#ffd48a' : '#ffffff';
     if (hadCrate[i] && !s.visible && !d.drum) hear('wood', p.x + 9, p.y + 9, 1, i);
-    if (hadCrate[i] && !s.visible && !d.drum) spray(22, p.x + 9, p.y + 9, ['#c08b4c', '#96683a', '#e8c088'], 210, 600, 16);
+    if (hadCrate[i] && !s.visible && !d.drum) spray(22, p.x + 9, p.y + 9, ['#c08b4c', '#96683a', '#e8c088'], 210, 600, 16, true);
     hadCrate[i] = s.visible;
   });
   for (const q of t.items) { const a = GEAR[q.kind]!; place(gearTex[q.kind]!, q.x, q.y - 5 + (still ? 0 : Math.sin(now / 260 + q.x) * 1.5), .5, .5); if (Math.floor(now / 90 + q.x) % 14 === 0) fx.rect(q.x + a.cv.width / 2 - 2, q.y - 12, 2, 2).fill('#fff'); }
   for (const g of fallen) { g.t += dt; g.vy += 500 * dt; g.x += g.vx * dt; g.y += g.vy * dt; const a = GEAR[g.kind]!; place(gearTex[g.kind]!, g.x, g.y, a.ax, a.ay, g.t * 5 * Math.sign(g.vx)).alpha = Math.max(0, 1 - g.t / .7); }
   while (fallen.length && fallen[0].t > .7) fallen.shift();
   for (const s of t.shots) {
-    const spin = s.stuck >= 0 ? 0 : SHOTS[s.kind].gravity ? now / 70 * Math.sign(s.vx || 1) * Math.min(1, Math.abs(s.vx) / 60) : Math.atan2(s.vy, s.vx), a = FLYING[s.kind]; place(flyTex[s.kind], s.x, s.y, a.ax, a.ay, spin);
+    const spin = s.stuck >= 0 ? 0 : SHOTS[s.kind].gravity ? now / 70 * Math.sign(s.vx || 1) * Math.min(1, Math.abs(s.vx) / 60) : Math.atan2(s.vy, s.vx), a = FLYING[s.kind]; { const o = place(flyTex[s.kind], s.x, s.y, a.ax, a.ay, spin); if (fancy() && !still && s.stuck < 0) trail(o, s.vx, s.vy, .012, .4); }
     if (s.kind === S_ROCKET && Math.random() < dt * 90) bits.push({ x: s.x - s.vx * .016, y: s.y - s.vy * .016, vx: (Math.random() - .5) * 20, vy: -10, life: .25 + Math.random() * .4, color: ['#ffe27a', '#ff9d3b', '#b7c2c5', '#7f8d92'][Math.floor(Math.random() * 4)], size: 2, g: 0 });
     const blinks = s.kind === S_FUSE || (s.kind === S_TAR && s.stuck >= 0); if (blinks && Math.floor(s.t / (s.t < 30 ? 3 : 8)) % 2) fx.rect(Math.round(s.x) - 1, Math.round(s.y) - 6, 3, 3).fill('#ffe27a');
   }
   for (let i = used; i < pool.length; i++) pool[i].visible = false;
+  for (let i = blurred; i < blurs.length; i++) blurs[i].visible = false;
   flames.clear();
   for (const q of t.fires) for (let i = -1; i < 2; i++) { const h = (still ? 7 : 6 + Math.sin(now / 70 + q.x + i * 2) * 4) * Math.min(1, q.t / 40) * (i ? .7 : 1.2), x = Math.round(q.x + i * 4); flames.rect(x - 2, q.y - h, 5, h).fill('#ff5a2f').rect(x - 1, q.y - h * .65, 3, h * .65).fill('#ff9d3b').rect(x, q.y - h * .3, 1, h * .3).fill('#ffe27a'); }
   for (const r of rings) { r.t += dt; const k = r.t / .28; if (k < 1) flames.circle(r.x, r.y, r.r * (.35 + .65 * k)).fill({ color: k < .3 ? '#fff4c8' : '#ff9d3b', alpha: .55 * (1 - k) }).circle(r.x, r.y, r.r * (.35 + .65 * k)).stroke({ width: 3, color: '#fff4c8', alpha: 1 - k }); }
@@ -265,6 +274,55 @@ function drawGun(s: Shown) {
   const at = f.aim * Math.PI / 180, spot = [(perch ? PERCH : 1) + Math.cos(at) * AIM_HAND, (f.crouch ? -8 : -15) - Math.sin(at) * AIM_HAND], [hx, hy] = swing ? [f.modeT < .05 ? 2 : 14, -17] : f.mode === 'toss' ? [-8, -20] : spot;
   g.visible = true; g.texture = gearTex[kind]!; g.anchor.set(a.ax, a.ay); g.scale.x = f.face; g.alpha = heroes[s.slot].alpha; g.zIndex = heroes[s.slot].zIndex + .5;
   g.position.set(heroes[s.slot].x + hx * f.face, heroes[s.slot].y + hy); g.rotation = f.face * (swing ? (f.modeT < .05 ? -2 : 2.9) : aim || out ? -at : 0);
+}
+
+// ---------- effects ----------
+let post: Post | undefined; try { if ('gl' in app.renderer && app.renderer.context.webGLVersion === 2) { post = new Post(app.renderer); app.stage.addChildAt(post.mesh, 1); } } catch { /* this computer cannot do it: the plain picture */ }
+/** '' decides by itself: on, until this computer turns out to be too slow. */
+let choice = store.get('stormdock-effects') ?? '', tooSlow = false, slowFor = 0;
+const fancy = () => !!post && choice !== 'off' && (choice === 'on' || !tooSlow);
+/** Turn the effects off after 3 seconds of slow pictures, unless the player chose them. */
+function pace(ms: number) { if (choice || tooSlow || document.hidden || ms > 400) return; slowFor = Math.max(0, slowFor + (ms > 27 ? ms : -ms * 2)); if (slowFor > 3000) { tooSlow = true; keyTurn++; } }
+
+const cloaks = heroes.map(() => new Cloak());
+/** Cloaks that hang freely follow their fighter as cloth. */
+function dress(shown: Shown[], dt: number) {
+  cloth.clear();
+  if (fancy()) for (const s of shown) {
+    const c = CREW[s.crew].colors; if (!c.r || bareFrames[s.crew] === frames[s.crew]) continue; const [anim, n] = look(s.f, memory.get(s.slot)!.fired > 0), p = ANIM[anim][n]; if (!LOOSE(p)) continue;
+    const h = heroes[s.slot], [sx, sy] = SHOULDER(p), low = p.hip[1] > -7; cloaks[s.slot].move(h.x + sx * s.f.face, h.y + sy, s.f.face, low ? 10 : 15, weather.storm && !still ? -40 : 0, still ? 0 : dt); cloaks[s.slot].draw(cloth, Math.floor(h.y), rgb(c.r), rgb(c.R), 0x0a1519, h.alpha);
+  }
+  cloth.send();
+}
+const blurs: Sprite[] = []; let blurred = 0;
+/** Motion blur: what moves fast is also drawn, fainter, where it was while the shutter was open. */
+function trail(of: Sprite, vx: number, vy: number, shutter: number, strong: number) {
+  const n = Math.min(6, Math.floor(Math.hypot(vx, vy) * shutter / 2)); for (let i = 1; i <= n; i++) { const b = blurs[blurred++] ??= smears.addChild(new Sprite()), k = i / n * shutter; b.visible = true; b.texture = of.texture; b.anchor.copyFrom(of.anchor); b.scale.copyFrom(of.scale); b.rotation = of.rotation; b.position.set(of.x - vx * k, of.y - vy * k); b.alpha = strong * (1 - i / (n + 1)) * of.alpha; }
+}
+function smear(shown: Shown[]) {
+  blurred = 0; if (fancy() && !still) for (const s of shown) if (Math.hypot(s.f.vx, s.f.vy) > 170 && s.f.mode !== 'ko') trail(heroes[s.slot], s.f.vx, s.f.vy, .035, .34);
+  for (let i = blurred; i < blurs.length; i++) blurs[i].visible = false;
+}
+const hex = (c: string, k: number): V3 => { const n = rgb(c); return [((n >> 16) / 255) ** 2.2 * k, ((n >> 8 & 255) / 255) ** 2.2 * k, ((n & 255) / 255) ** 2.2 * k]; };
+/** Everything that gives light now, the most important first. */
+function lamps(now: number, t: Things | undefined, shown: Shown[]): Light[] {
+  const out: Light[] = [], bolt = world.match?.bolt, wave = (n: number) => still ? 1 : 1 + Math.sin(now / 61 + n) * .08 + Math.sin(now / 37 + n * 3) * .06, warm = art.themeOf(here)?.glow ?? '#ffc27a';
+  for (const r of rings) out.push({ x: r.x, y: r.y, reach: r.r * 4.5, color: hex('#ffb060', 3.4 * Math.max(0, 1 - r.t / .3)) });
+  if (bolt && bolt.t <= 0) out.push({ x: bolt.x, y: bolt.y - 60, reach: 420, color: hex('#cfeaff', still ? 1 : 3 * Math.max(0, 1 + bolt.t / 15)) });
+  for (const s of shown) { const f = s.f, m = memory.get(s.slot)!, a = f.aim * Math.PI / 180, far = AIM_HAND + (m.gun ? barrel(m.gun) : 0); if (m.fired > GUN_OUT / 60 - .07 && m.gun) out.push({ x: s.x + Math.cos(a) * f.face * far, y: s.y + muzzleY(f) - f.y - Math.sin(a) * far, reach: 130, color: hex('#ffd890', still ? .8 : 2) }); if (f.burn && f.mode !== 'ko') out.push({ x: s.x, y: s.y - 14, reach: 90, color: hex('#ff9a40', .7 * wave(s.slot)) }); }
+  for (const s of t?.shots ?? []) if (s.kind === S_ROCKET) out.push({ x: s.x, y: s.y, reach: 110, color: hex('#ffb060', 1.6) });
+  const near: Light[] = []; for (const q of t?.fires ?? []) if (!near.some(l => Math.hypot(l.x - q.x, l.y - q.y) < 26)) near.push({ x: q.x, y: q.y - 7, reach: 95, color: hex('#ff8a38', 1.05 * wave(q.x) * Math.min(1, q.t / 40)) }); out.push(...near.slice(0, 7));
+  art.FLOODS[here].forEach(([x, y, reach, lean]) => { const l = Math.hypot(lean, reach); out.push({ x, y: y + 6, reach: reach * 1.3, color: hex('#ffdc9a', .8), beam: [lean / l, reach / l, .955] }); });
+  art.LAMPS[here].forEach(([x, y], i) => { const dim = !still && i % 5 === 3 && Math.sin(now / 90) + Math.sin(now / 37) > 1.5 ? .35 : 1; out.push({ x, y: y + 14, reach: 125, color: hex(warm, 1.1 * dim) }); });
+  return out;
+}
+/** Everything that throws a shadow now. */
+function blockers(shown: Shown[], t: Things | undefined, alpha: number): Box[] {
+  const m = MAPS[here], out: Box[] = [...m.solids, ...m.platforms];
+  m.loads.forEach((_, i) => { const b = loadAt(world, i, world.tick - 1 + alpha); if (b) out.push(b); });
+  for (const s of shown) if (s.f.mode !== 'ko') { const low = s.f.crouch || !['move', 'aim', 'attack', 'block', 'hold', 'toss', 'climb', 'hurt', 'grab'].includes(s.f.mode); out.push({ x: s.x - 3, y: s.y - (low ? 13 : 24), w: 6, h: low ? 12 : 23 }); }
+  t?.props.forEach((p, i) => { if (p.hp > 0) out.push({ x: p.x + 1, y: p.y + 1, w: m.props[i].w - 2, h: m.props[i].h - 1 }); });
+  return out;
 }
 
 /** What a fighter just did, as sound. */
@@ -303,7 +361,7 @@ function effects(shown: Shown[], dt: number) {
     if (f.mode === 'slide' && Math.random() < dt * 20) spray(1, x, y, ['#d8cdb4'], 60, 60);
     memory.set(slot, { mode: f.mode, health: f.health, grounded: f.grounded, vy: f.vy, splashes: f.splashes, guarded: f.guarded, shotN: f.shotN, fired: Math.max(0, m.fired - dt), gun: f.gun || (m.fired > dt ? m.gun : 0), x, hurt: Math.max(0, m.hurt - dt), strike: f.strike, burn: f.burn, ammo: f.gun ? f.ammo : 0, can: f.can, cans: f.cans, tool: f.tool });
   }
-  MAPS[here].glass.forEach((g, i) => { if (world.broken[i] && !broken[i]) hear('glass', g.x + g.w / 2, g.y + g.h / 2, 1, i); if (world.broken[i] && !broken[i]) for (let k = 0; k < 5; k++) spray(6, g.x + g.w * k / 5 + 2, g.y + g.h * k / 5, ['#bdf4ef', '#fff', '#5fc4c2'], 190, 560, 6); });
+  MAPS[here].glass.forEach((g, i) => { if (world.broken[i] && !broken[i]) hear('glass', g.x + g.w / 2, g.y + g.h / 2, 1, i); if (world.broken[i] && !broken[i]) for (let k = 0; k < 5; k++) spray(6, g.x + g.w * k / 5 + 2, g.y + g.h * k / 5, ['#bdf4ef', '#fff', '#5fc4c2'], 190, 560, 6, true); });
   broken = [...world.broken];
   // Crane loads: sparks when the cable is hit, dust or a splash when they land
   world.loads.forEach((s, i) => {
@@ -313,7 +371,7 @@ function effects(shown: Shown[], dt: number) {
     if (s.hp < 0 && was >= 0) {
       hear(s.y >= seaOf(world) ? 'splash' : 'crash', s.x + d.w / 2, s.y);
       if (s.y >= seaOf(world)) spray(60, s.x + d.w / 2, seaOf(world), ['#8fd6cf', '#e9fbf5', '#2a8188'], 380, 520, d.w);
-      else { shake = .4; spray(46, s.x + d.w / 2, s.y + d.h - 4, [...art.loadColors(d.color), '#d8cdb4'], 330, 600, d.w); }
+      else { shake = .4; spray(46, s.x + d.w / 2, s.y + d.h - 4, [...art.loadColors(d.color), '#d8cdb4'], 330, 600, d.w, true); }
     }
     hadLoad[i] = s.hp;
   });
@@ -369,12 +427,13 @@ function render(now: number, alpha: number, dt: number) {
   heroes.forEach(h => { h.visible = false; }); guns.forEach(g => { g.visible = false; }); tags.forEach(t => { t.visible = false; });
   for (const s of shown) {
     const h = heroes[s.slot], { hurt, fired } = memory.get(s.slot)!, [anim, n] = look(s.f, fired > 0);
-    h.visible = true; h.texture = frames[s.crew][anim][n]; h.position.set(Math.round(s.x * 4) / 4, Math.round(s.y * 4) / 4 + 1);
+    h.visible = true; h.texture = (fancy() ? bareFrames : frames)[s.crew][anim][n]; h.position.set(Math.round(s.x * 4) / 4, Math.round(s.y * 4) / 4 + 1);
     h.scale.x = anim === 'climb' ? 1 : s.f.face; h.tint = hurt && Math.floor(hurt * 16) % 2 === 0 ? '#ff6b57' : '#ffffff'; h.zIndex = s.me ? 1 : 0;
     h.rotation = 0; if (s.f.mode === 'ride') { h.rotation = Math.atan2(s.f.vy, s.f.vx) + (s.f.face < 0 ? Math.PI : 0); h.position.y = s.y - 6; }
     h.alpha = s.f.safeT && s.f.mode === 'move' && s.f.safeT % 8 < 4 ? .45 : 1; // cannot be hit yet
     drawGun(s);
   }
+  dress(shown, dt); smear(shown);
 
   // Camera: close when everyone is together, wide enough for all of them when they spread out
   const group = inView(shown), lead = group.find(s => s.me) ?? group[0] ?? self, x = lead?.x ?? (cam.x || map.w / 2), y = lead?.y ?? cam.y + 34, f = lead?.f, aspect = W / H;
@@ -411,24 +470,26 @@ function render(now: number, alpha: number, dt: number) {
     if (z0.t > 0) { if (still || Math.floor(now / 60) % 3) for (let i = 0; i < 9; i++) { const h = (now / 9 + i * 17) % 60; fx.rect(z0.x + Math.sin(i * 7 + now / 70) * 13, z0.y - h, 2, 5).fill({ color: '#d9fff4', alpha: .9 - h / 80 }); } fx.rect(z0.x - 16, z0.y - 2, 32, 2).fill({ color: '#ffe27a', alpha: .55 }); }
     else { if (boltAt !== z0.x) { boltAt = z0.x; hear('thunder', z0.x, z0.y); flashA = still ? 0 : .4; } let bx = z0.x, by = z0.y; while (by > -260) { const nx = z0.x + (Math.sin(by * 12.9 + z0.x) * 43758 % 1) * 16, ny = by - 22; fx.moveTo(bx, by).lineTo(nx, ny).stroke({ width: 5, color: '#8fd6ff', alpha: 1 + z0.t / 15 }).moveTo(bx, by).lineTo(nx, ny).stroke({ width: 2, color: '#ffffff', alpha: 1 + z0.t / 15 }); bx = nx; by = ny; } }
   } else boltAt = NaN;
-  for (const b of bits) fx.rect(Math.round(b.x), Math.round(b.y), b.size, b.size).fill(b.color);
+  swarm.clear();
+  for (const b of bits) { if (b.spin) swarm.add(b.x, b.y, b.long ?? b.size, b.size, rgb(b.color), 1, turn(b.spin[0], b.life * b.spin[1])); else swarm.add(Math.round(b.x) + b.size / 2, Math.round(b.y) + b.size / 2, b.size, b.size, rgb(b.color)); }
   const alphaNow = alpha - 1, seen: Things | undefined = link ? (shown.length ? link.game.things(alpha) : undefined) : { ...world, shots: world.shots.map(s => along(s, alphaNow)), props: world.props.map(p => glide(p, alphaNow)), items: world.items.filter((q, i) => i >= map.spots.length || !q.t) };
   // Fire crackles louder the more of it is near
   let burning = 0; if (!paused && (link || playing !== 'menu')) { for (const q of seen?.fires ?? []) burning += nearness(q.x, q.y)[0] * .07; for (const s of shown) if (s.f.burn && s.f.mode !== 'ko') burning += nearness(s.x, s.y)[0] * .2; }
   sound.fire(burning);
   if (seen) drawThings(seen, dt, now, shown, shown.filter(s => human(s.slot)));
+  ui.clear(); ui.scale.copyFrom(view.scale); ui.position.copyFrom(view.position);
   // Where the shot or throw will go. Online you only see your own
   for (const s of shown) if (human(s.slot) || (!link && !world.match)) {
     const g = s.f, a = g.aim * Math.PI / 180, ux = Math.cos(a) * g.face, uy = -Math.sin(a), my = s.y + muzzleY(g) - g.y;
-    if (g.mode === 'aim' && g.burst <= 0) for (let i = 0, d = AIM_HAND + barrel(g.gun) + 5; i < 12; i++, d += 8) fx.rect(Math.round(s.x + ux * d) - 1, Math.round(my + uy * d) - 1, 2, 2).fill({ color: '#ffe27a', alpha: .95 - i * .07 });
-    if (g.mode === 'toss') { const v = throwSpeed(g.modeT), fall = SHOTS[S_FUSE].gravity; for (let i = 1; i < 13; i++) { const q = i * .05; fx.rect(Math.round(s.x + (ux * v + g.vx * .5) * q) - 1, Math.round(my - 3 + uy * v * q + fall * q * q / 2) - 1, 2, 2).fill({ color: '#ffe27a', alpha: .95 - i * .06 }); } }
+    if (g.mode === 'aim' && g.burst <= 0) for (let i = 0, d = AIM_HAND + barrel(g.gun) + 5; i < 12; i++, d += 8) ui.rect(Math.round(s.x + ux * d) - 1, Math.round(my + uy * d) - 1, 2, 2).fill({ color: '#ffe27a', alpha: .95 - i * .07 });
+    if (g.mode === 'toss') { const v = throwSpeed(g.modeT), fall = SHOTS[S_FUSE].gravity; for (let i = 1; i < 13; i++) { const q = i * .05; ui.rect(Math.round(s.x + (ux * v + g.vx * .5) * q) - 1, Math.round(my - 3 + uy * v * q + fall * q * q / 2) - 1, 2, 2).fill({ color: '#ffe27a', alpha: .95 - i * .06 }); } }
   }
   for (const s of shown) {
     const up = ['move', 'climb', 'aim', 'toss', 'attack', 'block', 'grab', 'hurt'].includes(s.f.mode) ? 36 : s.f.mode === 'hold' ? 60 : 24, mx = Math.round(s.x) - 9, my = Math.round(s.y) - up;
     if (s.f.mode === 'ko' && world.match) continue;
     if (!s.me) {
-      fx.rect(mx - 1, my - 1, 20, 4).fill('#0a1519').rect(mx, my, 18 * s.f.health / 100, 2).fill(s.f.health > 35 ? '#5fd38a' : '#ff6b57');
-      if (two && !link) fx.rect(mx - 1, my + 2, 20, 3).fill('#0a1519').rect(mx, my + 3, 18 * s.f.energy / 100, 1).fill('#ffa24a');
+      ui.rect(mx - 1, my - 1, 20, 4).fill('#0a1519').rect(mx, my, 18 * s.f.health / 100, 2).fill(s.f.health > 35 ? '#5fd38a' : '#ff6b57');
+      if (two && !link) ui.rect(mx - 1, my + 2, 20, 3).fill('#0a1519').rect(mx, my + 3, 18 * s.f.energy / 100, 1).fill('#ffa24a');
     }
     if (link || world.match) {
       const t = tags[s.slot], seat = (link ? link.game.seats : seats)[s.slot], color = TEAM_COLORS[world.match?.teams[s.slot] ?? 0] || (s.me ? '#ffcf98' : '#e6f6ef'); t.visible = true; t.text = seat ? seatName(seat, s.slot, link ? link.game.me : 0, !!link) : ''; if (t.style.fill !== color) t.style.fill = color; t.position.set(Math.round(view.x + s.x * z), Math.round(view.y + (s.y - up - (s.me ? -4 : 2)) * z));
@@ -437,15 +498,18 @@ function render(now: number, alpha: number, dt: number) {
   const t = still ? 0 : world.tick;
   backSea.tilePosition.x = -t * .22; frontSea.tilePosition.x = t * .4; frontSea.y = seaOf(world) + Math.sin(t / 50) * 2; backSea.y = seaOf(world) - 22;
   const tide = world.match?.tide ?? 0; deep.y = frontSea.y; frontSea.visible = deep.visible = backSea.visible = scene.wet || tide > 0; frontSea.alpha = deep.alpha = tide > 2 ? .84 : 1;
-  rain.clear();
   if (!still && weather.weather !== 'none') drops.forEach((d, i) => {
-    const kind = weather.weather, snow = kind === 'snow', dust = kind === 'dust'; if (dust && i % 3) return;
-    d.y += dt * d.v * (snow ? .16 : dust ? .03 : 1.5); d.x -= dt * (snow ? .03 + Math.sin(now / 900 + i) * .03 : dust ? .3 * d.v : .16); if (d.y > 1) d.y -= 1; if (d.x < 0) d.x += 1;
-    rain.rect(cx - halfW + d.x * halfW * 2, cy - halfH + d.y * halfH * 2, snow ? 1 + i % 2 : dust ? 5 : 1, snow ? 1 + i % 2 : dust ? 1 : 7).fill({ color: weather.drop, alpha: snow ? .8 : .34 });
+    const kind = weather.weather, snow = kind === 'snow', dust = kind === 'dust', far = i % 3 ? .55 : 1; if (i >= (dust ? 60 : snow ? 260 : fancy() ? 420 : 150)) return;
+    d.y += dt * d.v * far * (snow ? .16 : dust ? .03 : 1.5); d.x -= dt * far * (snow ? .03 + Math.sin(now / 900 + i) * .03 : dust ? .3 * d.v : .16); if (d.y > 1) d.y -= 1; if (d.x < 0) d.x += 1;
+    const w = snow ? 1 + i % 2 : dust ? 5 : 1; swarm.add(cx - halfW + d.x * halfW * 2, cy - halfH + d.y * halfH * 2, w * (snow || dust ? 1 : far), snow ? w : dust ? 1 : 7 * far, rgb(weather.drop), (snow ? .8 : .34) * (.4 + far * .6));
   });
+  swarm.send();
   if (!still && weather.storm && (storm -= dt) < 0) { storm = 6 + Math.random() * 8; flashA = .28; if ($('menu').hidden) sound.play('rumble'); }
   flashA = Math.max(0, flashA - dt * .7);
   flash.clear(); if (flashA) flash.rect(0, 0, W, H).fill({ color: '#d9fff4', alpha: flashA });
+  if (gulls) { birds.clear(); if (fancy()) gulls.draw(birds, still ? 0 : dt); birds.send(); }
+  const seaTop = frontSea.visible ? frontSea.y : 0; lights.visible = !fancy();
+  if (post) { const on = fancy(); post.mesh.visible = on; whole.visible = !on; if (on) { whole.visible = true; lit = post.draw(whole, W, H, here, map, light, { x: cx - W / 2 / z, y: cy - H / 2 / z, w: W / z, h: H / z }, lamps(now, seen, shown), blockers(shown, seen, alpha), seaTop, still ? 0 : now); whole.visible = false; } }
   showKeys(shown, z);
   cards.forEach((show, i) => show(shown.find(s => s.slot === i)));
   overlay();
@@ -471,7 +535,7 @@ function overlay() {
   if (key !== menuKey) {
     menuKey = key;
     if (key === 'none') { box.hidden = true; box.replaceChildren(); }
-    else if (sheet === 'keys') drawKeys(box, book, waiting, keyNote, sound, { pick: w => { waiting = w; keyNote = ''; keyTurn++; }, reset: () => { book.reset(); waiting = undefined; keyNote = 'The standard keys are back.'; keyTurn++; tellKeys(); }, done: () => { sheet = ''; waiting = undefined; } });
+    else if (sheet === 'keys') drawKeys(box, book, waiting, keyNote, sound, { on: fancy(), can: !!post, slow: tooSlow && !choice, set: v => { choice = v ? 'on' : 'off'; store.set('stormdock-effects', choice); keyTurn++; } }, { pick: w => { waiting = w; keyNote = ''; keyTurn++; }, reset: () => { book.reset(); waiting = undefined; keyNote = 'The standard keys are back.'; keyTurn++; tellKeys(); }, done: () => { sheet = ''; waiting = undefined; } });
     else if (sheet === 'maps') drawMaps(box, st.map, i => { sheet = ''; chooseMap(i); if (!i) { if (link) lobby = false; else playing = 'practice'; menuKey = ''; } }, () => { sheet = ''; });
     else if (key.startsWith('entry')) drawEntry(box, said, { create: () => goOnline(), join: goOnline, alone: () => { entry = false; menuKey = ''; showMode(); }, keys: openKeys });
     else if (key.startsWith('invite')) drawInvite(box, link!.room, inviteLinks(link!.room, lan), lanPick, st.seats, st.me, { pick: i => { lanPick = i; }, done: () => { invite = false; } });
@@ -495,7 +559,7 @@ function overlay() {
 let callKey = '', boardKey = '';
 
 app.ticker.add(() => {
-  const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now; acc += dt;
+  const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); if (fancy()) pace(now - last); last = now; acc += dt;
   while (acc >= DT) { tick(); acc -= DT; }
   render(now, acc / DT, dt);
 });

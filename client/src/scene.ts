@@ -1,5 +1,6 @@
 // Pixel art for the storm platform. Everything is painted once into small canvases.
 import { MAPS, PRACTICE, type Box, type GameMap } from '../../shared/map.ts';
+import { skyColor } from './optics.ts';
 import { BACKS, MAP_LAMPS, THEMES, drawHatches, drawSolid, thinFloor, type Theme } from './themes.ts';
 
 export const canvas = (w: number, h: number, paint: (g: CanvasRenderingContext2D) => void) => {
@@ -10,8 +11,12 @@ const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 export const R = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
 
 export const themeOf = (map: number): Theme | undefined => { const t = MAPS[map].theme; return t === 'storm' ? undefined : THEMES[t]; };
+/** Sky colours: the look of the map, blended with how air really scatters the light of its sun, or of the moon at night. */
+function skyBands(own: string[], sun?: number) {
+  return own.map((c, i) => { const n = parseInt(c.slice(1), 16), up = [70, 46, 28, 16, 8, 2][i], air = skyColor(up, sun ?? 35, sun === undefined ? .1 : 1), k = sun === undefined ? .2 : .22; return '#' + [n >> 16, n >> 8 & 255, n & 255].map((v, j) => Math.round(v + (air[j] - v) * k).toString(16).padStart(2, '0')).join(''); });
+}
 export const sky = (map: number) => canvas(480, 380, g => {
-  const t = themeOf(map), bands = t?.sky ?? ['#071a21', '#0a232c', '#0e2f39', '#134049', '#1a545c', '#236a6e'], c1 = t ? t.cloud : '#061419', c2 = bands[1];
+  const t = themeOf(map), bands = t?.weather === 'none' && t.water?.[0][0] === '#b8f28a' ? t.sky : skyBands(t?.sky ?? ['#071a21', '#0a232c', '#0e2f39', '#134049', '#1a545c', '#236a6e'], t?.sun), c1 = t ? t.cloud : '#061419', c2 = bands[1];
   bands.forEach((c, i) => {
     const y = i * 58; R(g, 0, y, 480, 100, c);
     if (i) for (let r = 0; r < 4; r++) for (let x = (r % 2) * 2; x < 480; x += 4 * (r > 1 ? 1 : 2)) R(g, x, y - 2 - r * -1 * 2, 2, 1, bands[i - 1]);

@@ -55,3 +55,23 @@ the same keyboard, and has the volume and the switch for the sound. There is no 
 ## Work on it
 
 `npm test` runs the tests. `npm run server` and `npm run dev` together reload on changes.
+
+## Effects
+
+The picture is lit after it is drawn (`client/src/effects.ts`, with the maths in `client/src/optics.ts`). Settings has a
+switch for it, and it turns itself off on a computer that is too slow. It never changes the rules of the game.
+
+| Effect | What it does here |
+| --- | --- |
+| Ray tracing | A ray from every art pixel to each lamp: walls, floors, boxes and fighters throw shadows |
+| PBR materials | Metal, wood, stone and wet floors each reflect light in their own way (GGX) |
+| Volumetric light | Lamps and floodlights light up the air, and walls cut the beams |
+| Emission | Lamps, fire, shots, rockets, explosions and lightning really give light |
+| ACES tone mapping | A film curve, so bright light rolls off softly |
+| Rayleigh scattering | Sky colours come partly from how air scatters sunlight |
+| Motion blur | On dives, rolls, sprints, falls and shots |
+| Instancing | Rain, sparks, splinters, cloth and feathers are drawn in a few calls |
+| Quaternion rotation | Splinters, glass, bullet cases and feathers tumble in 3D |
+| Subdivision surface | Thor Wissam's cloak: a coarse net, made smooth with Catmull-Clark |
+| Inverse kinematics | Elbows and knees bend to where the hands and feet are |
+| Feather groom | The wings of the gulls: many feathers grown from four guides |

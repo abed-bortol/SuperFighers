@@ -9,6 +9,8 @@ export interface Theme {
   sky: string[]; cloud?: string; far: (g: G) => void;
   /** Water below the map, front and back. Without it there is only darkness. */
   water?: [hi: string, mid: string, low: string][];
+  /** How high the sun stands, in degrees. Without it, it is night. */
+  sun?: number;
   weather: 'rain' | 'snow' | 'dust' | 'none'; drop: string; storm?: boolean; glow: string;
   slab: Slab; thin: [top: string, body: string]; ground: [top: string, speck: string, body: string, dark: string];
 }
@@ -45,13 +47,13 @@ export const THEMES: Record<Exclude<Name, 'storm'>, Theme> = {
   pump: { sky: ['#0a1512', '#0c1a16', '#0f211b', '#122821', '#163027', '#1a382d'], weather: 'none', drop: '', glow: '#c8ffb0', water: [['#b8f28a', '#4f9c4a', '#1e4a2c'], ['#5f9c56', '#2f6638', '#173b24']],
     far: g => { for (let y = 0; y < 380; y += 22) for (let x = (y / 22 % 2) * 20; x < 480; x += 40) { R(g, x, y, 38, 20, '#10231c'); R(g, x, y, 38, 1, '#17332a'); } for (const [y, h] of [[60, 16], [150, 24], [250, 14]]) { R(g, 0, y, 480, h, '#1d4034'); R(g, 0, y + 2, 480, 2, '#2f6350'); for (let x = 30; x < 480; x += 96) { R(g, x, y - 3, 8, h + 6, '#17332a'); } } for (const x of [80, 230, 400]) { R(g, x, 0, 18, 380, '#1a3a2f'); R(g, x + 3, 0, 2, 380, '#2f6350'); } },
     slab: { main: '#6f8f7e', hi: '#b7d8c0', lo: '#3c5a4c', line: '#557565' }, thin: ['#d9e8b0', '#5b7a52'], ground: ['#6f8f7e', '#b7d8c0', '#3c5a4c', '#22382e'] },
-  reef: { sky: ['#3a1a4e', '#6a2759', '#a53d5c', '#dc6250', '#f5934f', '#ffc56b'], cloud: '#7d2f5c', weather: 'none', drop: '', glow: '#ffcf8a', water: [['#ffd9a0', '#c0566a', '#5a2a56'], ['#ff9d6b', '#8c3d62', '#45204b']],
+  reef: { sun: 3, sky: ['#3a1a4e', '#6a2759', '#a53d5c', '#dc6250', '#f5934f', '#ffc56b'], cloud: '#7d2f5c', weather: 'none', drop: '', glow: '#ffcf8a', water: [['#ffd9a0', '#c0566a', '#5a2a56'], ['#ff9d6b', '#8c3d62', '#45204b']],
     far: g => { disc(g, 240, 236, 46, '#ffe6a0'); disc(g, 240, 236, 34, '#fff6cf'); for (const [x, w, h] of [[20, 70, 60], [120, 30, 26], [330, 90, 84], [440, 36, 40]]) for (let k = 0; k < h; k += 3) R(g, x + k * .35 + (k * 7) % 5, 270 - k, w - k * .7, 3, '#6b2a55'); for (const [x, y] of [[90, 110], [110, 122], [360, 90], [382, 98]]) { R(g, x - 4, y, 4, 1, '#3a1a4e'); R(g, x, y + 1, 2, 1, '#3a1a4e'); R(g, x + 2, y, 4, 1, '#3a1a4e'); } R(g, 0, 268, 480, 200, '#8c3d62'); for (let i = 0; i < 40; i++) R(g, 205 + rnd() * 70, 270 + i * 2, 6 + rnd() * 16, 1, '#ffc56b'); },
     slab: { main: '#8a5636', hi: '#d79a62', lo: '#54301f', line: '#6e4229' }, thin: ['#e8b57a', '#7a4a2c'], ground: ['#6d5a6b', '#a68c9a', '#4a3a4c', '#2f2334'] },
   frost: { sky: ['#0b1c3a', '#123055', '#1f4a75', '#356b94', '#5c93b4', '#93c0d0'], weather: 'snow', drop: '#ffffff', glow: '#ffe0b0', water: [['#e8fbff', '#5fa8c8', '#1f5674'], ['#9cd2e4', '#3c7c9e', '#1b4760']],
     far: g => { stars(g, 50, '#e8f6ff'); for (let x = 0; x < 480; x += 2) { const y = 60 + Math.sin(x / 480 * Math.PI * 4) * 16 + Math.sin(x / 480 * Math.PI * 10) * 6; for (let k = 0; k < 46; k += 3) { g.globalAlpha = .22 * (1 - k / 46); R(g, x, y + k, 2, 3, k < 16 ? '#8affc0' : '#6fd0ff'); } } g.globalAlpha = 1; ridge(g, 270, 120, '#2f5c84', '#d8eef8', 4); ridge(g, 300, 70, '#234a6e', '#a9cfe2', 4); },
     slab: { main: '#7f96a8', hi: '#eaf6fb', lo: '#4a6074', line: '#677e91' }, thin: ['#f4fbff', '#5f7a90'], ground: ['#f4fbff', '#cfe6f0', '#7fb0c8', '#467a98'] },
-  canyon: { sky: ['#4a86b8', '#6fa3c4', '#9cbfc6', '#cdd3b8', '#efd59c', '#f7c27c'], cloud: '#8fb6cc', weather: 'dust', drop: '#f0c890', glow: '#ffd08a',
+  canyon: { sun: 40, sky: ['#4a86b8', '#6fa3c4', '#9cbfc6', '#cdd3b8', '#efd59c', '#f7c27c'], cloud: '#8fb6cc', weather: 'dust', drop: '#f0c890', glow: '#ffd08a',
     far: g => { disc(g, 90, 80, 20, '#fff6d8'); for (const [x, w, y] of [[30, 90, 190], [190, 60, 170], [330, 120, 200]]) { R(g, x, y, w, 200, '#d98e5c'); R(g, x - 8, y + 34, w + 16, 200, '#d98e5c'); R(g, x, y, w, 4, '#f0b27c'); for (let k = 12; k < 100; k += 14) R(g, x - (k > 34 ? 8 : 0), y + k, w + (k > 34 ? 16 : 0), 3, '#c87a4c'); } R(g, 0, 268, 480, 200, '#c26f45'); for (let k = 0; k < 480; k += 60) R(g, k, 262 + (k / 60 % 3) * 2, 44, 10, '#c26f45'); },
     slab: { main: '#a8643c', hi: '#eab07a', lo: '#6b3a22', line: '#874c2c' }, thin: ['#e8b878', '#7d4a28'], ground: ['#e59a5c', '#ffc78a', '#b5613a', '#7c3b28'] },
   neon: { sky: ['#12061f', '#1b0a2e', '#280f40', '#3a1552', '#521b62', '#6d2470'], weather: 'rain', drop: '#ff9ce0', glow: '#ff9ce8',

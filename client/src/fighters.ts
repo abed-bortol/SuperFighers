@@ -1,5 +1,6 @@
 // Pixel fighters, drawn in code. Every frame is built from a small skeleton,
 // so all crew members share one set of animations.
+import { joint } from './optics.ts';
 export interface Crew { name: string; role: string; colors: Record<string, string>; coat: 'long' | 'short' | 'cape'; head: string[]; back: string[];
   /** Where the top left of the two heads goes, for heads wider or taller than usual. */
   headAt?: V; backAt?: V }
@@ -142,7 +143,11 @@ function tilted(grid: (string | undefined)[], deg: number, about: number) {
   return out;
 }
 
-export function drawFrame(c: Crew, p: Pose): HTMLCanvasElement {
+/** Poses in which the cloak hangs freely and is drawn as moving cloth instead. */
+export const LOOSE = (p: Pose) => !p.back && !p.spin && !p.tilt;
+/** Where a cloak is tied, from the feet. */
+export const SHOULDER = (p: Pose): V => [p.chest[0], p.chest[1] + 1];
+export function drawFrame(c: Crew, p: Pose, bare = false): HTMLCanvasElement {
   const grid: (string | undefined)[] = new Array(SIZE * SIZE);
   const put = (x: number, y: number, col?: string) => {
     if (!col) return;
@@ -161,13 +166,13 @@ export function drawFrame(c: Crew, p: Pose): HTMLCanvasElement {
   };
   const leg = (i: 0 | 1, col: string, boot: string) => {
     const f = p.feet[i], ankle: V = [f[0], f[1] - 2];
-    const kn = p.knees?.[i] ?? [(p.hip[0] + f[0]) / 2 + 1, (p.hip[1] + f[1]) / 2] as V;
+    const kn = p.knees?.[i] ?? joint([p.hip[0] + (i ? -1 : 1), p.hip[1]], ankle, 4, 4, -1);
     seg([p.hip[0] + (i ? -1 : 1), p.hip[1]], kn, col, 3); seg(kn, ankle, col, 3);
     for (let x = -1; x < 4; x++) for (let y = -2; y < 0; y++) if (x < 3 || y === -1) put(f[0] + x - 1, f[1] + y + 1, y === -1 ? k.z ?? boot : boot);
   };
   // A cloak hangs from the shoulders and trails behind. Seen from behind it covers the body
   const cloak = () => {
-    if (!k.r) return; const top = p.chest[1] + 1, end = Math.min(-2, p.hip[1] + 6), n = Math.max(1, end - top), lean = Math.max(0, p.chest[0] - p.hip[0]);
+    if (!k.r || (bare && LOOSE(p))) return; const top = p.chest[1] + 1, end = Math.min(-2, p.hip[1] + 6), n = Math.max(1, end - top), lean = Math.max(0, p.chest[0] - p.hip[0]);
     for (let y = 0; y <= n; y++) {
       const t = y / n, mid = p.chest[0] + (p.hip[0] - p.chest[0]) * Math.min(1, t * 1.4), from = p.back ? -4 - Math.round(t * 2) : Math.round(-4 - t * (4 + lean)), to = p.back ? 4 + Math.round(t * 2) : 1;
       for (let x = from; x <= to; x++) put(mid + x, top + y, x === from || (p.back ? x === to || (y > 2 && Math.abs(x) === 2) : y > 3 && x === from + 3) ? k.R : k.r);
@@ -175,7 +180,7 @@ export function drawFrame(c: Crew, p: Pose): HTMLCanvasElement {
   };
   const arm = (i: 0 | 1, col: string, hand: string) => {
     const s: V = [p.chest[0] + (i ? -3 : 2), p.chest[1] + 2], h = p.hands[i];
-    const el: V = [(s[0] + h[0]) / 2 - 1, (s[1] + h[1]) / 2 + (h[1] < s[1] ? 0 : 1)];
+    const el = joint(s, h, 3, 3, 1); // the elbow bends down and back, whatever the hand reaches for
     seg(s, el, col, 3); seg(el, h, (i ? k.W : k.w) ?? col, 3);
     for (let x = 0; x < 3; x++) for (let y = 0; y < 3; y++) put(h[0] + x - 1, h[1] + y - 1, hand);
   };
