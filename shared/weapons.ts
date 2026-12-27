@@ -3,19 +3,20 @@ export const PISTOL = 1, SMG = 2, MAGNUM = 3, SHOTGUN = 4, SNIPER = 5, RPG = 6, 
 export interface Gun {
   name: string; ammo: number; cool: number; // cool: wait between shots
   burst?: number; // shots fired one after another when the button is let go
+  use?: number; // bullets one whole press costs, instead of one for each shot
   kick: number; spread?: number; // spread in degrees
   shot?: number; // entry of SHOTS; guns without one hit an area straight away
   long?: boolean; // held with both hands apart
 }
 export const GUNS: (Gun | undefined)[] = [undefined,
   { name: 'Pistol', ammo: 15, cool: 14, kick: 15, shot: 0 },
-  { name: 'SMG', ammo: 36, cool: 4, burst: 6, kick: 8, spread: 3, shot: 1, long: true },
-  { name: 'Magnum', ammo: 6, cool: 34, kick: 70, shot: 2 },
+  { name: 'SMG', ammo: 25, cool: 4, burst: 6, kick: 8, spread: 3, shot: 1, long: true },
+  { name: 'Magnum', ammo: 8, cool: 34, kick: 70, shot: 2 },
   { name: 'Shotgun', ammo: 6, cool: 46, kick: 120, shot: 5, long: true },
-  { name: 'Sniper rifle', ammo: 4, cool: 72, kick: 80, shot: 3, long: true },
+  { name: 'Sniper rifle', ammo: 5, cool: 72, kick: 80, shot: 3, long: true },
   { name: 'RPG', ammo: 3, cool: 70, kick: 60, shot: 4, long: true },
-  { name: 'Flamethrower', ammo: 60, cool: 4, burst: 10, kick: 0, long: true },
-  { name: 'Assault rifle', ammo: 32, cool: 6, burst: 4, kick: 14, spread: 1.5, shot: 9, long: true },
+  { name: 'Flamethrower', ammo: 45, cool: 4, burst: 10, use: 5, kick: 0, long: true },
+  { name: 'Assault rifle', ammo: 20, cool: 6, burst: 4, kick: 14, spread: 1.5, shot: 9, long: true },
 ];
 export const CANS = [undefined, { name: 'Fuse can', count: 3 }, { name: 'Tar charge', count: 2 }, { name: 'Oil bottle', count: 2 }] as const;
 export const WRENCH = { name: 'Pipe wrench', hits: 10, damage: 6, reach: 5 };
@@ -50,7 +51,8 @@ export const FLAME = { range: 64, angle: 13, damage: 1 };
 /** Aiming: degrees per tick while W or S is held, and where a throw starts. */
 export const AIM_STEP = 2, AIM_MAX = 90, TOSS_ANGLE = 38;
 export const TOSS = { min: 150, max: 380, charge: 0.55 };
-export const FIRE_LIFE = 300, BURN = 90, BURN_EVERY = 12;
+/** Whatever burns, burns for FIRE_LIFE. A fighter burns until they have rolled BURN_ROLLS times, losing 1 health every BURN_EVERY. */
+export const FIRE_LIFE = 300, BURN_ROLLS = 2, BURN_EVERY = 12, MAX_FIRES = 100;
 export const DRUM = { hp: 7, lit: 24, chain: 8, r: 64, damage: 48 };
 export const CRATE_HP = 20;
 export const SELF_DAMAGE = 0.6; // your own explosions hurt you less

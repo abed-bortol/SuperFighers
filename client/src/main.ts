@@ -239,7 +239,7 @@ function effects(shown: Shown[], dt: number) {
     if (f.shotN > m.shotN && f.mode !== 'attack') { muzzle(f, x, y, f.gun || m.gun); m.fired = .22; if (f.gun) m.gun = f.gun; }
     // Out of bullets: the gun falls from the hand
     if (m.gun && !f.gun && m.fired <= dt && f.mode !== 'ko') { fallen.push({ kind: m.gun, x: x + f.face * 8, y: y - 14, vx: f.face * 25, vy: -70, t: 0 }); m.gun = 0; }
-    if (f.burn && Math.random() < dt * 26) bits.push({ x: x + (Math.random() - .5) * 9, y: y - Math.random() * 20, vx: 0, vy: -40, life: .3 + Math.random() * .3, color: ['#ffe27a', '#ff9d3b', '#ff5a2f'][Math.floor(Math.random() * 3)], size: 2, g: -60 });
+    if (f.burn && Math.random() < dt * 28 * f.burn) bits.push({ x: x + (Math.random() - .5) * 9, y: y - Math.random() * 20, vx: 0, vy: -40, life: .3 + Math.random() * .3, color: ['#ffe27a', '#ff9d3b', '#ff5a2f'][Math.floor(Math.random() * 3)], size: 2, g: -60 });
     if (!m.grounded && f.grounded && m.vy > 200) spray(8, x, y, ['#d8cdb4', '#8d9a94'], 90, 120, 12);
     if (m.mode !== f.mode && f.mode === 'roll') spray(6, x, y, ['#d8cdb4'], 80, 80);
     if (m.mode !== f.mode && f.mode === 'carried') spray(10, x, y - 10, ['#fff', '#ffd48a'], 170, 300);

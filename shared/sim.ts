@@ -82,7 +82,7 @@ export interface Fighter {
   coolT: number;
   /** Counts everything fired or thrown. */
   shotN: number;
-  /** Ticks left on fire. */
+  /** On fire: how many more rolls it takes to put it out. */
   burn: number;
   home: { x: number; y: number };
 }
@@ -245,6 +245,8 @@ export function leave(w: World, i: number) {
 /** Back to the starting place with full health. */
 function respawn(f: Fighter, splashes = f.splashes) { Object.assign(f, newFighter(f.home.x, f.home.y), { splashes, shotN: f.shotN, safeT: 60 }); }
 
+const smother = (f: Fighter) => { f.burn = Math.max(0, f.burn - 1); };
+
 export function setMode(f: Fighter, m: Mode) { f.mode = m; f.modeT = 0; }
 
 function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, full: boolean) {
@@ -293,7 +295,7 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
       f.vx = f.face * t.diveSpeed; f.vy = Math.min(f.vy, -lift);
       f.jumpBuf = 0; f.coyote = 0; f.grounded = false; f.onCargo = false; f.crouch = false;
     } else if (pressed(Btn.down) && f.grounded) {
-      setMode(f, 'roll'); f.struck = 0; f.face = f.sprint as 1 | -1;
+      setMode(f, 'roll'); f.struck = 0; smother(f); f.face = f.sprint as 1 | -1;
     }
   }
 
@@ -313,6 +315,8 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
       f.attackBuf = 0;
     }
   }
+
+  if (f.mode !== 'aim' && f.gun && !f.ammo) f.gun = 0; // interrupted during the last burst
 
   // Shoot and throw: hold to aim, move the aim up and down with W and S, let go to fire
   const takeAim = (m: Mode, a: number) => { setMode(f, m); f.aim = a; f.aimLock = input & f.prevInput & (Btn.up | Btn.down); f.burst = 0; };
@@ -338,8 +342,9 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
       else {
         // Nothing fires until the button is let go
         if (!f.burst && !held(Btn.shoot)) f.burst = f.coolT > 10 ? -1 : g?.burst ?? 1;
-        if (f.burst > 0 && !f.coolT) { shoot(w, f, i, full); if (!--f.burst) f.burst = -1; if (!f.ammo) f.gun = 0; } // an empty gun is dropped
-        if (f.burst < 0 || !g || !f.ammo) setMode(f, 'move');
+        if (f.burst > 0 && !f.coolT) { shoot(w, f, i, full); if (!--f.burst) f.burst = -1; }
+        const paid = !!g?.use && f.burst > 0 && f.burst < g.burst!; // the last flame still burns to its end
+        if (f.burst < 0 || !g || (!f.ammo && !paid)) { setMode(f, 'move'); if (!f.ammo) f.gun = 0; } // an empty gun is dropped
       }
       break;
     }
@@ -467,7 +472,7 @@ function move(w: World, f: Fighter, now: Box, before: Box) {
 
   if (landed && !f.grounded) {
     const fell = f.y - f.fallFrom;
-    if (f.mode === 'dive') { setMode(f, 'tuck'); f.struck = 0; } // a clean dive is safe from any height
+    if (f.mode === 'dive') { setMode(f, 'tuck'); f.struck = 0; smother(f); } // a clean dive is safe from any height
     else if (f.mode !== 'ko') {
       if (fell > SAFE_FALL) {
         f.health = Math.max(0, f.health - Math.round(10 + (fell - SAFE_FALL) * 0.4));

@@ -8,7 +8,9 @@ export interface Shot { id: number; owner: number; kind: number; x: number; y: n
   stuck: number;
   /** Where it sits on that fighter. In flight, ox is 1 + the drum it was fired in front of, which it ignores. */
   ox: number; oy: number }
-export interface Fire { x: number; y: number; t: number }
+export interface Fire { x: number; y: number; t: number;
+  /** What it burns on when that can move: 1 + a crate, or -1 for the crane load. */
+  on?: number }
 /** The first SPOTS.length items return after a while (t = time until then); the rest were dropped and vanish. */
 export interface Item { kind: number; x: number; y: number; n: number; t: number; turn: number }
 export interface Prop { y: number; vy: number; hp: number; /** Above 0: a drum about to explode. */ fuse: number }
@@ -43,8 +45,8 @@ export const throwSpeed = (seconds: number) => W.TOSS.min + (W.TOSS.max - W.TOSS
 
 /** Fire the gun in hand. `full` is false while a browser only predicts. */
 export function shoot(w: World, f: Fighter, i: number, full: boolean) {
-  const g = W.GUNS[f.gun]; if (!g || f.ammo <= 0 || f.coolT) return;
-  f.ammo--; f.shotN++; f.coolT = g.cool;
+  const g = W.GUNS[f.gun], paid = !!g?.use && f.burst < g.burst!; if (!g || (f.ammo <= 0 && !paid) || f.coolT) return;
+  if (!paid) f.ammo = Math.max(0, f.ammo - (g.use ?? 1)); f.shotN++; f.coolT = g.cool;
   const y = muzzleY(f), way = (deg: number) => { const a = deg * Math.PI / 180; return [Math.cos(a) * f.face, -Math.sin(a)]; };
   const [ux, uy] = way(f.aim + (chance(f.shotN, i) - 0.5) * 2 * (g.spread ?? 0));
   f.vx -= ux * g.kick; if (!f.grounded) f.vy -= uy * g.kick;
@@ -61,9 +63,12 @@ export function shoot(w: World, f: Fighter, i: number, full: boolean) {
   // Flamethrower: everything close in front
   const wide = Math.cos(W.FLAME.angle * Math.PI / 180);
   const reach = (x: number, yy: number, size: number) => { const dx = x - f.x, dy = yy - y, d = Math.hypot(dx, dy); return d < W.FLAME.range + size && (d < 14 ? dx * ux + dy * uy > -4 : (dx * ux + dy * uy) / d > wide - size / d * 0.5) && clear(f.x, y, x, yy); };
-  w.fighters.forEach((o, j) => { if (j !== i && canHit(o) && reach(o.x, middle(o), 8)) { wound(w, o, W.FLAME.damage, ux * 10); o.burn = W.BURN; } });
+  w.fighters.forEach((o, j) => { if (j !== i && canHit(o) && reach(o.x, middle(o), 8)) { wound(w, o, W.FLAME.damage, ux * 10); o.burn = W.BURN_ROLLS; } });
   PROPS.forEach((p, k) => { if (reach(p.x + p.w / 2, w.props[k].y + p.h / 2, 8)) damageProp(w, k, 2); });
-  if (f.shotN % 4 === 0) { const x = f.x + ux * 48, yy = y + uy * 48; if (clear(f.x, y, x, yy)) addFire(w, x, yy, 100); } // the floor catches fire too
+  // Everything the flame touches catches fire: floors, walls, crates and the crane load
+  for (const off of [-1, -0.5, 0.5, 1]) { const [vx, vy] = way(f.aim + off * W.FLAME.angle); lick(w, f.x, y, vx, vy, W.FLAME.range); }
+  const far = lick(w, f.x, y, ux, uy, W.FLAME.range);
+  for (let d = 24; d <= far; d += 8) lick(w, f.x + ux * d, y + uy * d, 0, 1, 22); // and it drips on what is just below
 }
 
 /** Throw what is in the other hand, at the angle aimed. Holding the button longer throws further. */
@@ -176,7 +181,7 @@ function meet(w: World, s: Shot, j: number, full: boolean) {
   if (s.kind === W.S_ROCKET && o.mode === 'ride') { burst(w, s, full); return false; }
   if (!full) return false;
   if (s.kind === W.S_ROCKET) { setMode(o, 'ride'); o.sprint = 0; o.crouch = false; o.grounded = false; o.onCargo = false; s.stuck = j; s.t = W.RIDE.life; return true; }
-  if (s.kind === W.S_OIL) { splash(w, s); o.burn = W.BURN; } else { const damage = hitDamage(k, (o.y - s.y) / heightOf(o)); wound(w, o, damage, dir * 3 * Math.min(40, damage)); }
+  if (s.kind === W.S_OIL) { splash(w, s); o.burn = W.BURN_ROLLS; } else { const damage = hitDamage(k, (o.y - s.y) / heightOf(o)); wound(w, o, damage, dir * 3 * Math.min(40, damage)); }
   return false;
 }
 
@@ -214,25 +219,52 @@ function stepProps(w: World) {
   });
 }
 
+/** Follow a flame until something solid stops it, and set alight what it touches. Returns how far it got. */
+function lick(w: World, x0: number, y0: number, ux: number, uy: number, range: number) {
+  const load = cargo(w.tick);
+  for (let d = 2, px = x0, py = y0; d <= range; d += 2) {
+    const x = x0 + ux * d, y = y0 + uy * d; if (x < 0 || x > ROOM.w) return d;
+    // On top when it came from above, otherwise on the side it reached
+    const light = (b: Box, on = 0) => { const top = py <= b.y; flame(w, top ? x : px, top ? b.y : py, W.FIRE_LIFE, on); return d; };
+    GLASS.forEach((b, q) => { if (!w.broken[q] && inside(x, y, b, 2)) w.broken[q] = true; });
+    const s = SOLIDS.find(b => inside(x, y, b)); if (s) return light(s);
+    if (inside(x, y, load)) return light(load, -1);
+    const c = PROPS.findIndex((p, q) => !p.drum && w.props[q].hp > 0 && inside(x, y, crate(w, q)));
+    if (c >= 0) { flame(w, PROPS[c].x + PROPS[c].w / 2, w.props[c].y, W.FIRE_LIFE, c + 1); return d; }
+    const thin = PLATFORMS.find(b => inside(x, y, b)); if (thin) flame(w, x, thin.y, W.FIRE_LIFE); // through thin floors, which burn on top
+    px = x; py = y;
+  }
+  return range;
+}
+/** Start a fire right here, or keep the one already here going. */
+function flame(w: World, x: number, y: number, t: number, on = 0) {
+  const near = w.fires.find(f => (f.on ?? 0) === on && Math.abs(f.x - x) < 7 && Math.abs(f.y - y) < 5);
+  if (near) { near.t = Math.max(near.t, t); return; }
+  if (w.fires.length >= W.MAX_FIRES) w.fires.shift();
+  w.fires.push({ x, y, t, on });
+}
 /** Put a flame on the floor below a point. */
 export function addFire(w: World, x: number, y: number, t: number) {
   const floor = Math.min(...[...SOLIDS, ...PLATFORMS].filter(b => x >= b.x && x <= b.x + b.w && b.y >= y - 6 && b.y < y + 70).map(b => b.y));
   if (!Number.isFinite(floor)) return;
-  const near = w.fires.find(f => Math.abs(f.x - x) < 7 && Math.abs(f.y - floor) < 2);
-  if (near) near.t = Math.max(near.t, t); else if (w.fires.length < 40) w.fires.push({ x, y: floor, t });
+  flame(w, x, floor, t);
 }
 function splash(w: World, s: Shot) { for (const o of [-30, -18, -6, 6, 18, 30]) if (clear(s.x, s.y - 3, s.x + o, s.y - 3)) addFire(w, s.x + o, s.y - 4, W.FIRE_LIFE); }
 
 function stepFires(w: World) {
+  const load = cargo(w.tick), moved = load.x - cargo(w.tick - 1).x, fell: Fire[] = [];
   for (const q of w.fires) {
     q.t--;
-    for (const o of w.fighters) if (canHit(o) && Math.abs(o.x - q.x) < 9 && o.y > q.y - 10 && o.y - heightOf(o) < q.y) o.burn = W.BURN;
-    if (w.tick % 10 === 0) PROPS.forEach((d, i) => { if (w.props[i].hp > 0 && Math.abs(d.x + d.w / 2 - q.x) < d.w / 2 + 6 && Math.abs(w.props[i].y + d.h - q.y) < 8) { damageProp(w, i, 2); if (!d.drum && !w.props[i].hp) addFire(w, d.x + d.w / 2, q.y - 2, W.FIRE_LIFE); } });
+    if (q.on === -1) { q.x += moved; q.y = Math.min(Math.max(q.y, load.y), load.y + load.h); }
+    else if (q.on) { const p = w.props[q.on - 1]; if (p.hp > 0) q.y = p.y; else { fell.push({ ...q }); q.t = 0; continue; } }
+    for (const o of w.fighters) if (canHit(o) && Math.abs(o.x - q.x) < 9 && o.y > q.y - 10 && o.y - heightOf(o) < q.y) o.burn = W.BURN_ROLLS;
+    if (w.tick % 10 === 0) PROPS.forEach((d, i) => { if (w.props[i].hp > 0 && Math.abs(d.x + d.w / 2 - q.x) < d.w / 2 + 6 && (q.on === i + 1 || Math.abs(w.props[i].y + d.h - q.y) < 8)) { damageProp(w, i, 2); if (!d.drum && !w.props[i].hp) addFire(w, d.x + d.w / 2, q.y - 2, W.FIRE_LIFE); } });
   }
   w.fires = w.fires.filter(q => q.t > 0);
+  for (const q of fell) addFire(w, q.x, q.y, q.t); // its crate is gone
   for (const o of w.fighters) if (o.active && o.burn) {
-    if (o.safeT || DODGE.includes(o.mode)) { o.burn = o.mode === 'down' ? o.burn : 0; continue; } // rolling puts it out
-    if (--o.burn % W.BURN_EVERY === 0) wound(w, o, 1, 0);
+    if (o.mode === 'ko') o.burn = 0;
+    else if (w.tick % W.BURN_EVERY === 0) wound(w, o, 1, 0); // until they have rolled enough, see smother
   }
 }
 
