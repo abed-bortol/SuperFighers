@@ -6,7 +6,7 @@ import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
 /** How many fighters there are to pick from. */
 export const CREWS = 10;
-export const VERSION = 32;
+export const VERSION = 33;
 export const MAX_PLAYERS = 8;
 export const SNAPSHOT_EVERY = 1; // ticks, so 60 per second
 
@@ -59,12 +59,14 @@ function unpack(a: number[]): Fighter {
 }
 export type PackedMatch = [phase: number, t: number, round: number, goal: number, winner: number, tide: number, teams: number[], wins: number[], bolt: [number, number, number] | 0, rise: 0 | 1];
 const unpackMatch = (b?: PackedMatch | 0): Match | undefined => { if (!b) return; const [phase, t, round, goal, winner, tide, teams, wins, z, rise] = b; return { phase, t, round, goal, winner, tide, rise: !!rise, teams, wins, bolt: z ? { x: z[0], y: z[1], t: z[2] } : undefined }; };
+/** How long something will still lie there; 0 when it stays. */
+export const timeLeft = (q: { t: number; left: number }) => q.t || q.left;
 export const packWorld = (w: World) => ({
   k: w.tick, m: w.map, b: w.match ? [w.match.phase, w.match.t, w.match.round, w.match.goal, w.match.winner, round(w.match.tide), w.match.teams, w.match.wins, w.match.bolt ? [Math.round(w.match.bolt.x), w.match.bolt.y, w.match.bolt.t] : 0, w.match.rise ? 1 : 0] as PackedMatch : 0 as const, g: w.broken.reduce((bits, b, i) => bits | +b << i, 0), f: w.fighters.flatMap((f, i) => f.active ? [pack(f, i)] : []),
   r: [
     w.shots.map(s => [s.id, s.owner, s.kind, round(s.x), round(s.y), round(s.vx), round(s.vy), s.t, s.stuck, round(s.ox), round(s.oy)]),
     w.fires.map(f => [Math.round(f.x), Math.round(f.y), f.t]),
-    w.items.filter((q, i) => i >= mapOf(w).spots.length || !q.t).map(q => [q.kind, Math.round(q.x), Math.round(q.y), q.n]),
+    w.items.filter((q, i) => i >= mapOf(w).spots.length || !q.t).map(q => [q.kind, Math.round(q.x), Math.round(q.y), q.n, timeLeft(q)]),
     w.props.map(p => [round(p.x), round(p.y), round(p.vx), round(p.vy), p.hp, p.fuse, p.by, p.go]),
     w.booms.map(b => [b.id, b.owner, Math.round(b.x), Math.round(b.y), b.r, b.t]),
     w.loads.map(s => [s.hp, round(s.x), round(s.y), round(s.was), round(s.vy)]),
@@ -74,7 +76,7 @@ export const packWorld = (w: World) => ({
 const unpackRoom = ([shots, fires, items, props, booms, loads]: number[][][]): Omit<Room, 'broken' | 'map'> => ({
   shots: shots.map(([id, owner, kind, x, y, vx, vy, t, stuck, ox, oy]) => ({ id, owner, kind, x, y, vx, vy, t, stuck, ox, oy })),
   fires: fires.map(([x, y, t]) => ({ x, y, t })),
-  items: items.map(([kind, x, y, n]) => ({ kind, x, y, n, t: 0, turn: 0 })),
+  dice: 0, items: items.map(([kind, x, y, n, left]) => ({ kind, x, y, n, t: 0, left })),
   props: props.map(([x, y, vx, vy, hp, fuse, by, go]) => ({ x, y, vx, vy, hp, fuse, by, go })),
   loads: loads.map(([hp, x, y, was, vy]) => ({ hp, x, y, was, vy })),
   booms: booms.map(([id, owner, x, y, r, t]) => ({ id, owner, x, y, r, t })),

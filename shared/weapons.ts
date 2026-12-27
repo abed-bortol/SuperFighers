@@ -26,8 +26,8 @@ export const WRENCH = { name: 'Pipe wrench', hits: 10, damage: 6, reach: 5 };
 /** Crane loads: how much their cable takes, and the damage to whoever they fall on. */
 export const LOAD = { cable: 12, damage: 70 };
 export const LAST_GUN = 8, LAST_CAN = 11, TOOL = 12, BANDAGE = 13, MEDKIT = 14;
-/** Health given back, and ticks until the next one appears. */
-export const AID: Record<number, { name: string; heal: number; back: number }> = { [BANDAGE]: { name: 'Bandage', heal: 25, back: 1200 }, [MEDKIT]: { name: 'Medkit', heal: 100, back: 2400 } };
+/** Health given back. */
+export const AID: Record<number, { name: string; heal: number }> = { [BANDAGE]: { name: 'Bandage', heal: 25 }, [MEDKIT]: { name: 'Medkit', heal: 100 } };
 export const itemName = (kind: number) => kind <= LAST_GUN ? GUNS[kind]!.name : kind <= LAST_CAN ? CANS[kind - LAST_GUN]!.name : AID[kind]?.name ?? WRENCH.name;
 
 export const S_ROCKET = 4, S_PELLET = 5, S_FUSE = 6, S_TAR = 7, S_OIL = 8;
@@ -68,4 +68,17 @@ export const CRATE_HP = 20;
 /** Throwing a crate or a drum: speed ahead and with W held, and what a crate does to whoever it hits. */
 export const BOX = { x: 270, y: -160, upX: 110, upY: -430, damage: 20, push: 190, lift: -150 };
 export const SELF_DAMAGE = 0.6; // your own explosions hurt you less
-export const ITEM_BACK = 600, DROPPED = 900;
+/** A weapon or healing lies on the ground for 5 seconds and blinks in the last one. The next comes 3 to 10 seconds after it is gone. */
+export const LIES = 300, BLINKS = 60, NEXT = [180, 600] as const;
+/** What one go does to a fighter: one press of the button, one throw, or three hits with the wrench. For healing, the health it gives. */
+export const power = (kind: number) => {
+  if (AID[kind]) return AID[kind].heal; if (kind === TOOL) return WRENCH.damage * 3;
+  if (kind > LAST_GUN) return SHOTS[S_FUSE + kind - LAST_GUN - 1].blast?.damage ?? 20; // the oil only burns
+  if (kind === FLAMER) return 20; if (kind === RPG) return 100; // a rocket that hits knocks out
+  const g = GUNS[kind]!; return SHOTS[g.shot!].damage * (kind === SHOTGUN ? PELLETS.count : g.burst ?? 1);
+};
+const total = Array.from({ length: MEDKIT }, (_, i) => 1 / power(i + 1)).reduce((a, b) => a + b);
+/** How often something appears, 0 to 1: twice the damage, half as often. */
+export const share = (kind: number) => 1 / power(kind) / total;
+/** What a number from 0 to 1 stands for. */
+export function anything(luck: number) { for (let kind = 1; kind < MEDKIT; kind++) if ((luck -= share(kind)) < 0) return kind; return MEDKIT; }

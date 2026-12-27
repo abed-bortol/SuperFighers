@@ -95,7 +95,8 @@ function decide(w: World, i: number, b: Brain): number {
       b.want = -1; let gain = 0;
       w.items.forEach((q, k) => {
         if (k === b.skip || (k < mapOf(w).spots.length && q.t)) return; const v = worth(f, q); if (!v) return;
-        const n = nav.near(q.x, q.y), c = n < 0 ? Infinity : r.cost[n], g = v - c - (best < 70 ? 90 : 0); if (g > gain) { gain = g; goal = n; b.want = k; }
+        const n = nav.near(q.x, q.y), c = n < 0 ? Infinity : r.cost[n], stays = k < mapOf(w).spots.length ? q.left : q.t; if (stays && c > stays * 2.2) return; // it will be gone
+        const g = v - c - (best < 70 ? 90 : 0); if (g > gain) { gain = g; goal = n; b.want = k; }
       });
     }
     if (goal === here && b.want >= 0 && b.stuck > 20) { b.skip = b.want; b.sulk = 500; }

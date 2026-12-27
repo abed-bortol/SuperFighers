@@ -37,14 +37,14 @@ export const seaOf = (w: World) => mapOf(w).sea - (w.match?.tide ?? 0);
 export const standing = (f: Fighter) => f.active && f.mode !== 'ko' && f.health > 0;
 
 /** `teams` as in Match, one entry for each place. */
-export function newMatch(map: number, teams: number[], goal: number, rise = false): World {
-  const w: World = { tick: 0, fighters: [], ...freshRoom(map) };
+export function newMatch(map: number, teams: number[], goal: number, rise = false, dice = 1): World {
+  const w: World = { tick: 0, fighters: [], ...freshRoom(map, dice) };
   w.match = { phase: READY, t: 0, round: 0, goal, teams, wins: teams.map(() => 0), winner: 0, tide: 0, rise };
   nextRound(w); return w;
 }
 /** Everyone back in, spread over the map, team mates close to each other. */
 export function nextRound(w: World) {
-  const m = w.match!, map = MAPS[w.map], tick = w.tick; Object.assign(w, freshRoom(w.map), { tick });
+  const m = w.match!, map = MAPS[w.map], tick = w.tick; Object.assign(w, freshRoom(w.map, w.dice), { tick });
   Object.assign(m, { phase: READY, t: 0, round: m.round + 1, winner: 0, tide: 0, bolt: undefined });
   const inside = m.teams.map((t, i) => ({ t, i })).filter(p => p.t >= 0).sort((a, b) => sideOf(m, a.i) - sideOf(m, b.i)), starts = [...map.starts].sort((a, b) => a.x - b.x);
   w.fighters = m.teams.map(() => ({ ...newFighter(starts[0].x, starts[0].y), active: false }));

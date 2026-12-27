@@ -56,6 +56,12 @@ the same keyboard, and has the volume and the switch for the sound. There is no 
 
 `npm test` runs the tests. `npm run server` and `npm run dev` together reload on changes.
 
+## Weapons on the ground
+
+Nothing lies there at the start. Weapons and healing share the same places: 6 on small maps, 10 on big ones. After 3 to
+10 seconds something appears, by luck. It lies there for 5 seconds, blinking in the last one, and is gone if nobody takes
+it. The more damage something does, the rarer it is (`share` in `shared/weapons.ts`).
+
 ## Effects
 
 The picture is lit after it is drawn (`client/src/effects.ts`, with the maths in `client/src/optics.ts`). Settings has a

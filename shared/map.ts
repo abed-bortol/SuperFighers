@@ -18,8 +18,8 @@ export interface GameMap {
   partner: Start;
   /** `platforms` are thin: stand on top, jump up through, tap down twice to drop. `glass` breaks and stays broken. */
   solids: Solid[]; platforms: Box[]; ladders: Box[]; glass: Box[]; hatches: Hatch[]; loads: Load[]; props: Breakable[];
-  /** Where things to pick up appear, and what appears there in turn. Kinds are listed in weapons.ts. */
-  spots: { x: number; y: number; kinds: number[] }[];
+  /** Where weapons and healing appear, any kind by luck: 10 places on a map 1000 wide or more, 6 on a smaller one. Never on glass. */
+  spots: { x: number; y: number }[];
 }
 
 // ---------- Practice room ----------
@@ -77,10 +77,7 @@ export const PROPS: Breakable[] = [
 ];
 
 export const SPOTS: GameMap['spots'] = [
-  { x: 172, y: 290, kinds: [8, 2, 4, 7] }, { x: 85, y: 235, kinds: [3, 6] }, { x: 140, y: 180, kinds: [5, 3, 8] },
-  { x: 225, y: 290, kinds: [9, 10, 11] }, { x: 470, y: 243, kinds: [11, 9] }, { x: 455, y: 120, kinds: [6, 5] },
-  { x: 530, y: 290, kinds: [4, 2, 8] }, { x: 600, y: 290, kinds: [7, 6, 5] }, { x: 655, y: 290, kinds: [12] }, { x: 590, y: 200, kinds: [10, 11] },
-  { x: 258, y: 290, kinds: [13] }, { x: 110, y: 180, kinds: [13] }, { x: 466, y: 290, kinds: [13] }, { x: 655, y: 200, kinds: [14] }, // bandages, and a medkit on the cabin roof
+  { x: 172, y: 290 }, { x: 140, y: 180 }, { x: 470, y: 243 }, { x: 455, y: 120 }, { x: 655, y: 290 }, { x: 655, y: 200 },
 ];
 
 const practice: GameMap = { name: 'Practice room', theme: 'storm', ...ROOM, hatches: [], starts: STARTS, partner: { ...PARTNER, face: -1 }, solids: SOLIDS, platforms: PLATFORMS, ladders: LADDERS, glass: GLASS, loads: LOADS, props: PROPS, spots: SPOTS };
@@ -118,10 +115,7 @@ const craneDeck: GameMap = {
     { x: 274, y: 410, w: 11, h: 20, drum: true }, { x: 286, y: 410, w: 11, h: 20, drum: true }, { x: 545, y: 410, w: 11, h: 20, drum: true }, { x: 474, y: 305, w: 11, h: 20, drum: true }, { x: 720, y: 305, w: 11, h: 20, drum: true },
   ],
   spots: [
-    { x: 160, y: 430, kinds: [8, 2, 4] }, { x: 80, y: 375, kinds: [3, 6] }, { x: 125, y: 325, kinds: [2, 4] }, { x: 135, y: 220, kinds: [5, 3, 8] }, { x: 215, y: 430, kinds: [9, 10, 11] },
-    { x: 415, y: 430, kinds: [4, 7] }, { x: 455, y: 325, kinds: [7, 8, 2] }, { x: 385, y: 220, kinds: [11, 9] }, { x: 170, y: 115, kinds: [6, 5] },
-    { x: 575, y: 430, kinds: [2, 7, 6] }, { x: 605, y: 370, kinds: [10, 9] }, { x: 742, y: 325, kinds: [8, 4] }, { x: 600, y: 270, kinds: [12] }, { x: 780, y: 220, kinds: [5, 3] },
-    { x: 65, y: 220, kinds: [13] }, { x: 677, y: 430, kinds: [13] }, { x: 370, y: 325, kinds: [13] }, { x: 570, y: 115, kinds: [14] }, // healing: the medkit is out on the crane arm
+    { x: 160, y: 430 }, { x: 385, y: 220 }, { x: 170, y: 115 }, { x: 575, y: 430 }, { x: 600, y: 270 }, { x: 742, y: 325 },
   ],
 };
 /** The practice room is only for trying things out: matches need a map where everyone can reach everyone. */

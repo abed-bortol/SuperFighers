@@ -7,7 +7,7 @@ const ladder = (x: number, y: number, h = 105): Box => ({ x, y, w: 12, h });
 const roofGlass = (y: number, ...xs: number[]): Box[] => xs.map(x => ({ x, y: y + 1, w: 40, h: 6 }));
 const crate = (x: number, floorY: number, loot?: number) => ({ x, y: floorY - 18, w: 18, h: 18, loot });
 const drum = (x: number, floorY: number) => ({ x, y: floorY - 20, w: 11, h: 20, drum: true });
-const at = (x: number, y: number, ...kinds: number[]) => ({ x, y, kinds });
+const at = (x: number, y: number) => ({ x, y });
 /** A wall 16 wide with passages at floor heights `ys`. `side`: -1 when the room is to its right, 1 when it is to its left. `edge`: at the edge of the map, which closes it. */
 function wall(x: number, top: number, bottom: number, side: -1 | 1, ys: number[], look?: Solid['look'], edge = false): Solid[] {
   const out: Solid[] = []; let y = top;
@@ -36,8 +36,7 @@ export const windYard: GameMap = {
   hatches: hatches([[0, 560, -1], [0, 350, -1]], [[1384, 560, 1], [1384, 350, 1]]),
   props: [crate(290, 245), crate(308, 245, 9), crate(299, 227), crate(30, 455, 11), crate(350, 455), crate(480, 350, 10), crate(560, 560), crate(578, 560, 9), crate(569, 542), crate(780, 455), crate(904, 350, 9), crate(930, 560), crate(948, 560), crate(1170, 455, 10), crate(1230, 560),
     drum(24, 245), drum(420, 455), drum(690, 560), drum(800, 560), drum(935, 455), drum(1245, 455), drum(1300, 350)],
-  spots: [at(130, 560, 4, 2), at(440, 510, 3, 6), at(330, 560, 12), at(140, 455, 8, 2, 4), at(90, 300, 5, 3), at(230, 350, 9, 10), at(360, 245, 5, 8), at(650, 512, 2, 7), at(800, 455, 11, 9), at(860, 245, 6, 5), at(1064, 505, 10, 11), at(1160, 560, 7, 4), at(1200, 455, 8, 3), at(1340, 350, 4, 6), at(740, 560, 8, 2),
-    at(60, 455, 13), at(890, 455, 13), at(1100, 560, 13), at(400, 350, 13), at(60, 245, 14)],
+  spots: [at(130, 560), at(440, 510), at(90, 300), at(360, 245), at(800, 455), at(860, 245), at(1160, 560), at(1200, 455), at(1340, 350), at(740, 560)],
 };
 
 /** Very big: two buildings, a deep alley and a billboard with catwalks. */
@@ -58,8 +57,7 @@ export const billboard: GameMap = {
   loads: [{ x: 520, y: 330, w: 60, h: 16, top: 190, swing: 38, speed: 1, loot: 5, color: 'yellow' }],
   hatches: hatches([[40, 640, -1], [74, 430, -1]], [[1114, 640, 1], [1114, 325, 1]]),
   props: [crate(210, 430), crate(228, 430, 9), crate(219, 412), crate(456, 535, 11), crate(300, 640), crate(318, 640), crate(700, 325), crate(718, 325, 10), crate(1010, 430, 9), crate(1028, 430), crate(690, 640), crate(990, 640, 9), crate(508, 535), drum(384, 325), drum(400, 640), drum(870, 325), drum(700, 430), drum(1080, 640), drum(280, 535)],
-  spots: [at(160, 640, 2, 4), at(125, 590, 3, 6), at(440, 640, 9, 10), at(120, 535, 8, 2), at(350, 535, 7, 4), at(480, 430, 10, 11), at(270, 430, 2, 8), at(340, 325, 5, 6), at(350, 235, 6, 5), at(735, 378, 3, 8), at(960, 430, 4, 2), at(1050, 325, 5, 3), at(820, 640, 8, 7), at(965, 590, 12), at(620, 535, 9, 11),
-    at(260, 640, 13), at(100, 430, 13), at(800, 430, 13), at(920, 640, 13), at(290, 235, 14)],
+  spots: [at(160, 640), at(440, 640), at(480, 430), at(270, 430), at(350, 235), at(735, 378), at(960, 430), at(1050, 325), at(820, 640), at(620, 535)],
 };
 
 /** Small and tight: catwalks over flooded pump pits. */
@@ -74,7 +72,7 @@ export const pumpHall: GameMap = {
   loads: [{ x: 194, y: 130, w: 44, h: 18, top: 74, swing: 20, speed: 1.4, loot: 9, color: 'green' }, { x: 522, y: 130, w: 44, h: 18, top: 74, swing: 20, speed: 1.4, phase: 3, loot: 11, color: 'green' }],
   hatches: hatches([[0, 400, -1], [744, 190, 1]], [[744, 400, 1], [0, 190, -1]]),
   props: [crate(24, 295), crate(718, 295, 9), crate(238, 295, 10), crate(500, 295), crate(332, 400), crate(410, 400, 11), drum(240, 400), drum(510, 400), drum(300, 190), drum(140, 295)],
-  spots: [at(130, 400, 13), at(630, 400, 13), at(230, 400, 8, 2), at(535, 400, 4, 7), at(120, 295, 2, 3), at(640, 295, 3, 8), at(380, 400, 6, 5), at(380, 345, 14), at(270, 295, 9, 11), at(450, 295, 10, 9), at(145, 190, 5, 4), at(610, 190, 7, 6), at(340, 190, 12), at(235, 240, 11, 9), at(525, 240, 10, 9)],
+  spots: [at(230, 400), at(535, 400), at(450, 295), at(145, 190), at(610, 190), at(340, 190)],
 };
 
 /** A ship in two halves on a reef at sunset. */
@@ -93,7 +91,7 @@ export const wreckReef: GameMap = {
   loads: [{ x: 420, y: 250, w: 66, h: 18, top: 136, swing: 44, speed: 1, loot: 8, color: 'yellow' }],
   hatches: hatches([[60, 445, -1], [60, 340, -1]], [[924, 445, 1], [924, 340, 1]]),
   props: [crate(270, 340), crate(288, 340, 9), crate(200, 445), crate(218, 445, 11), crate(730, 340, 10), crate(840, 445), crate(858, 445, 9), crate(849, 427), crate(140, 235), drum(330, 445), drum(620, 340), drum(620, 445), drum(70, 235), drum(880, 278)],
-  spots: [at(140, 340, 4, 2), at(130, 390, 3, 7), at(290, 445, 8, 2), at(110, 235, 9, 10), at(290, 235, 5, 6), at(445, 425, 7, 4), at(510, 340, 11, 9), at(557, 400, 10, 11), at(700, 445, 2, 8), at(730, 392, 12), at(700, 340, 8, 3), at(690, 235, 9, 10), at(645, 130, 6, 5), at(905, 278, 5, 3), at(100, 445, 13), at(900, 445, 13), at(395, 455, 13), at(690, 130, 14)],
+  spots: [at(140, 340), at(290, 445), at(110, 235), at(290, 235), at(445, 425), at(557, 400), at(730, 392), at(690, 235), at(645, 130), at(905, 278)],
 };
 
 /** Snow: a research lab, a radio mast and an ice cliff, with deep cracks between them. */
@@ -113,7 +111,7 @@ export const frostStation: GameMap = {
   loads: [{ x: 400, y: 300, w: 60, h: 24, top: 150, swing: 40, speed: 0.9, loot: 6, color: 'red' }, { x: 730, y: 290, w: 60, h: 24, top: 150, swing: 44, speed: 0.9, phase: 2.4, loot: 4, color: 'blue' }],
   hatches: hatches([[60, 480, -1], [60, 375, -1]], [[880, 480, 1], [956, 375, 1]]),
   props: [crate(20, 480), crate(38, 480, 9), crate(260, 480, 10), crate(290, 375), crate(474, 480), crate(492, 480, 11), crate(483, 462), crate(640, 480, 9), crate(790, 480), crate(1030, 270, 9), crate(70, 270), drum(370, 480), drum(680, 480), drum(645, 375), drum(1010, 270), drum(150, 375)],
-  spots: [at(150, 480, 8, 2), at(130, 430, 3, 5), at(350, 480, 9, 10), at(100, 375, 2, 4), at(170, 270, 5, 8), at(425, 420, 11, 9), at(600, 480, 4, 7), at(625, 375, 10, 9), at(560, 270, 8, 3), at(600, 165, 6, 5), at(740, 430, 9, 11), at(840, 480, 7, 2), at(910, 375, 3, 4), at(985, 270, 5, 6), at(660, 480, 12), at(230, 480, 13), at(520, 375, 13), at(940, 375, 13), at(585, 270, 14)],
+  spots: [at(150, 480), at(100, 375), at(170, 270), at(425, 420), at(560, 270), at(600, 165), at(840, 480), at(910, 375), at(985, 270), at(660, 480)],
 };
 
 /** Big: desert mesas joined by plank bridges, a mine and a saloon. */
@@ -131,7 +129,7 @@ export const redCanyon: GameMap = {
   loads: [{ x: 400, y: 260, w: 44, h: 20, top: 170, swing: 34, speed: 1.1, loot: 9, color: 'yellow' }, { x: 740, y: 330, w: 60, h: 24, top: 170, swing: 46, speed: 0.9, phase: 1.5, loot: 7, color: 'red' }],
   hatches: hatches([[0, 500, -1], [1184, 500, 1]]),
   props: [crate(20, 290), crate(38, 290, 9), crate(29, 272), crate(190, 500), crate(270, 500, 11), crate(610, 500), crate(628, 500, 10), crate(1060, 500), crate(1078, 500, 9), crate(1060, 290), crate(820, 500), drum(210, 500), drum(310, 500), drum(600, 395), drum(1050, 395), drum(1140, 500), drum(480, 500)],
-  spots: [at(130, 500, 4, 2), at(95, 445, 3, 8), at(140, 290, 5, 6), at(200, 290, 9, 10), at(300, 345, 11, 9), at(400, 500, 10, 11), at(530, 500, 7, 4), at(560, 290, 6, 5), at(540, 395, 8, 2), at(720, 500, 9, 11), at(880, 395, 3, 2), at(995, 450, 12), at(960, 500, 8, 4), at(980, 290, 5, 3), at(1155, 445, 2, 7), at(60, 500, 13), at(380, 330, 13), at(935, 395, 13), at(1000, 395, 13), at(530, 290, 14)],
+  spots: [at(130, 500), at(200, 290), at(400, 500), at(560, 290), at(540, 395), at(720, 500), at(880, 395), at(960, 500), at(980, 290), at(1155, 445)],
 };
 
 /** Small and lively: shops, awnings and neon signs in a narrow street. */
@@ -145,5 +143,5 @@ export const neonMarket: GameMap = {
   glass: [{ x: 202, y: 360, w: 4, h: 40 }, { x: 614, y: 360, w: 4, h: 40 }],
   hatches: hatches([[0, 400, -1], [0, 190, -1]], [[804, 400, 1], [804, 190, 1]]),
   props: [crate(110, 400), crate(128, 400, 9), crate(290, 400, 11), crate(470, 400), crate(670, 400, 10), crate(30, 295), crate(780, 295, 9), crate(400, 240), drum(180, 295), drum(630, 295), drum(350, 400), drum(500, 400)],
-  spots: [at(170, 400, 8, 2), at(85, 348, 3, 4), at(735, 348, 7, 3), at(650, 400, 4, 8), at(410, 376, 6, 5), at(290, 345, 9, 10), at(530, 345, 11, 9), at(110, 295, 2, 7), at(710, 295, 8, 2), at(340, 240, 5, 6), at(90, 190, 10, 11), at(730, 190, 9, 10), at(240, 400, 12), at(560, 400, 13), at(50, 190, 13), at(770, 190, 13), at(470, 240, 14)],
+  spots: [at(170, 400), at(650, 400), at(410, 376), at(340, 240), at(90, 190), at(730, 190)],
 };

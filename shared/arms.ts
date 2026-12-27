@@ -12,8 +12,9 @@ export interface Shot { id: number; owner: number; kind: number; x: number; y: n
 export interface Fire { x: number; y: number; t: number;
   /** What it burns on when that can move: 1 + a crate, or -1, -2 and so on for a crane load. */
   on?: number }
-/** The first items, one for each spot on the map, return after a while (t = time until then); the rest were dropped and vanish. */
-export interface Item { kind: number; x: number; y: number; n: number; t: number; turn: number }
+/** The first items belong to the places on the map: t is the time until something appears there, `left` how long it still lies there (0: it stays).
+ *  The rest were dropped and vanish when t is over. */
+export interface Item { kind: number; x: number; y: number; n: number; t: number; left: number }
 export interface Prop { x: number; y: number; vx: number; vy: number; hp: number; /** Above 0: a drum about to explode. */ fuse: number;
   /** 1 + the fighter who holds it or last threw it, 0 for none. */
   by: number;
@@ -24,13 +25,20 @@ export const RESTS = 0, DROPPED = 1, FLIES = 2, HELD = 3;
 export interface Boom { id: number; owner: number; x: number; y: number; r: number; t: number }
 /** A crane load. hp above 0: its cable holds; 0: it is falling, with x, y, vy and the height a tick before; -1: gone. */
 export interface Hung { hp: number; x: number; y: number; was: number; vy: number }
-export interface Room { map: number; loads: Hung[]; broken: boolean[]; shots: Shot[]; fires: Fire[]; items: Item[]; props: Prop[]; booms: Boom[] }
+export interface Room { map: number; loads: Hung[]; broken: boolean[]; shots: Shot[]; fires: Fire[]; items: Item[]; props: Prop[]; booms: Boom[];
+  /** Moves on with every random choice, so the same start always gives the same weapons. */
+  dice: number }
 
 export const fullCount = (kind: number) => kind <= W.LAST_GUN ? W.GUNS[kind]!.ammo : kind <= W.LAST_CAN ? W.CANS[kind - W.LAST_GUN]!.count : W.AID[kind] ? 1 : W.WRENCH.hits;
+/** The wait before the next thing, for a number from 0 to 1. */
+const pause = (luck: number) => Math.round(W.NEXT[0] + luck * (W.NEXT[1] - W.NEXT[0]));
+/** This place is empty now. */
+function empty(w: World, q: Item) { q.left = 0; q.t = pause(chance(w.dice++, 11)); }
 export const mapOf = (w: { map: number }) => MAPS[w.map];
-export const freshRoom = (map = 0): Room => ({
+export const freshRoom = (map = 0, dice = 1): Room => ({
+  dice: dice + 100,
   map, loads: MAPS[map].loads.map(() => ({ hp: W.LOAD.cable, x: 0, y: 0, was: 0, vy: 0 })), broken: MAPS[map].glass.map(() => false), shots: [], fires: [], booms: [],
-  items: MAPS[map].spots.map(s => ({ kind: s.kinds[0], x: s.x, y: s.y, n: fullCount(s.kinds[0]), t: 0, turn: 0 })),
+  items: MAPS[map].spots.map((s, i) => ({ kind: W.PISTOL, x: s.x, y: s.y, n: 1, t: pause(chance(dice + i, 11)), left: 0 })),
   props: MAPS[map].props.map(p => ({ x: p.x, y: p.y, vx: 0, vy: 0, by: 0, go: RESTS, hp: p.drum ? W.DRUM.hp : W.CRATE_HP, fuse: 0 })),
 });
 
@@ -147,12 +155,12 @@ export function stepArms(w: World, only?: Set<number>) {
   stepFires(w);
   for (const f of w.fighters) if (f.active && f.mode === 'ko' && f.gun > 1) { drop(w, f.gun, f.ammo, f.x, f.y - 2); f.gun = 0; f.ammo = 0; }
   for (const f of w.fighters) if (f.active && f.mode === 'move' && f.grounded) pickUp(w, f, true, true);
-  // What lay on glass falls once the glass is gone
-  for (const q of w.items) {
-    const floor = Math.min(...[...mapOf(w).solids, ...mapOf(w).platforms, ...mapOf(w).glass.filter((_, i) => !w.broken[i])].filter(b => q.x >= b.x && q.x <= b.x + b.w && b.y >= q.y - 0.5).map(b => b.y));
-    if (Number.isFinite(floor)) q.y = Math.min(floor, q.y + 4);
-  }
-  w.items = w.items.filter((q, i) => { if (q.t > 0) q.t--; return i < mapOf(w).spots.length || q.t > 0; });
+  w.items = w.items.filter((q, i) => {
+    if (i >= mapOf(w).spots.length) return --q.t > 0;
+    if (q.t > 0) { if (!--q.t) { q.kind = W.anything(chance(w.dice++, 23)); q.n = fullCount(q.kind); q.left = W.LIES; } }
+    else if (q.left > 0 && !--q.left) empty(w, q);
+    return true;
+  });
 }
 
 export const ridden = (s: Shot) => s.kind === W.S_ROCKET && s.stuck >= 0;
@@ -403,7 +411,7 @@ function stepFires(w: World) {
 /** Leave something on the floor below. */
 export function drop(w: World, kind: number, n: number, x: number, y: number) {
   const floor = Math.min(...[...mapOf(w).solids, ...mapOf(w).platforms].filter(b => x >= b.x && x <= b.x + b.w && b.y >= y - 2).map(b => b.y));
-  if (n > 0 && Number.isFinite(floor)) w.items.push({ kind, x, y: floor, n, t: W.DROPPED, turn: 0 });
+  if (n > 0 && Number.isFinite(floor)) w.items.push({ kind, x, y: floor, n, t: W.LIES, left: 0 });
 }
 /** The nearest thing lying within reach, with no wall in between. -1 when there is none. */
 export function itemNear(w: World, x: number, y: number, reach: number, ok: (q: Item) => unknown = () => true) {
@@ -419,7 +427,7 @@ export function pickUp(w: World, f: Fighter, full: boolean, free = false) {
   if (!full) return true; // the server decides; until then only skip the attack
   const q = w.items[i], got = { ...q };
   if (i >= mapOf(w).spots.length) w.items.splice(i, 1);
-  else { const kinds = mapOf(w).spots[i].kinds; q.turn++; q.kind = kinds[q.turn % kinds.length]; q.n = fullCount(q.kind); q.t = W.AID[q.kind]?.back ?? W.ITEM_BACK; }
+  else empty(w, q);
   take(f, got); return true;
 }
 const has = (f: Fighter, kind: number) => kind <= W.LAST_GUN ? f.gun : kind <= W.LAST_CAN ? f.cans : W.AID[kind] ? +(f.health >= 100) : f.tool;

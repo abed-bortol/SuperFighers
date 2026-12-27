@@ -16,16 +16,18 @@ export const send = (ws: WebSocket, m: ToClient) => { if (ws.readyState === ws.O
 const range = (n: unknown, most: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= most;
 const crewId = (n: unknown) => range(n, CREWS - 1) ? n as number : 0;
 
+/** Other weapons every time. */
+const luck = () => Math.floor(Math.random() * 1e9);
 export type Room = ReturnType<typeof newRoom>;
 export function newRoom(code: string, map: number) {
   let { starts } = MAPS[map], changed = 0, goal = 2, rise = false, host = -1, emptySince = Date.now();
   const players = new Map<number, Player>(), brains = new Map<number, Brain>();
   const nobody = (i: number): Seat => ({ kind: EMPTY, crew: i % CREWS, team: 0 }), seats = Array.from({ length: MAX_PLAYERS }, (_, i) => nobody(i));
-  const world: World = { tick: 0, ...freshRoom(map), fighters: starts.map(p => ({ ...newFighter(p.x, p.y), active: false })) };
+  const world: World = { tick: 0, ...freshRoom(map, luck()), fighters: starts.map(p => ({ ...newFighter(p.x, p.y), active: false })) };
   const here = () => [...players.values()].filter(p => !p.lost);
   const who = () => { for (const p of here()) send(p.ws, { t: 'who', p: seats, goal, rise, host }); };
   /** Back to walking around freely, without a match. */
-  const free = () => { brains.clear(); Object.assign(world, freshRoom(map), { match: undefined, fighters: starts.map((p, i) => ({ ...newFighter(p.x, p.y), face: p.face ?? 1, active: players.has(i) })) }); };
+  const free = () => { brains.clear(); Object.assign(world, freshRoom(map, luck()), { match: undefined, fighters: starts.map((p, i) => ({ ...newFighter(p.x, p.y), face: p.face ?? 1, active: players.has(i) })) }); };
 
   function join(ws: WebSocket, key: string, crew: unknown): Player | undefined {
     const known = key ? [...players.values()].find(p => p.key === key) : undefined;
@@ -71,7 +73,7 @@ export function newRoom(code: string, map: number) {
     else if (m.t === 'rise' && boss && !world.match && typeof m.on === 'boolean') { rise = m.on; who(); }
     else if (m.t === 'start' && boss && (!world.match || world.match.phase === MATCH_OVER)) {
       if (notReady(seats, 2)) return; brains.clear(); seats.forEach((s, i) => { if (s.kind >= BOT) brains.set(i, newBrain(s.kind - BOT)); });
-      map = arenaFor(map); starts = MAPS[map].starts; const { tick } = world; Object.assign(world, newMatch(map, seats.map(s => s.kind ? s.team : -1), goal, rise), { tick }); who();
+      map = arenaFor(map); starts = MAPS[map].starts; const { tick } = world; Object.assign(world, newMatch(map, seats.map(s => s.kind ? s.team : -1), goal, rise, luck()), { tick }); who();
     } else if (m.t === 'stop' && boss && world.match) { free(); who(); }
     else if (m.t === 'map' && boss && (!world.match || world.match.phase === MATCH_OVER) && Number.isInteger(m.m) && MAPS[m.m] && m.m !== map && Date.now() - changed > 300) {
       map = m.m; changed = Date.now(); ({ starts } = MAPS[map]); free();

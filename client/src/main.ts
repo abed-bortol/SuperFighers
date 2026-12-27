@@ -2,7 +2,7 @@ import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import { CRANE_DECK, MAPS, arenaFor, type Box } from '../../shared/map.ts';
 import { ESCAPE, STRIKES } from '../../shared/melee.ts';
-import { GUN_OUT, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, TAKE_REACH, itemName } from '../../shared/weapons.ts';
+import { BLINKS, GUN_OUT, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, TAKE_REACH, itemName } from '../../shared/weapons.ts';
 import { HELD, itemNear, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
 import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type World } from '../../shared/sim.ts';
@@ -13,7 +13,7 @@ import * as art from './scene.ts';
 import { WHEELS, wheel } from './themes.ts';
 import { frameAll, settle } from './camera.ts';
 import { NetGame, along, glide, type Shown, type Things } from './net.ts';
-import { BOT, EMPTY, GOALS, MAX_PLAYERS, PERSON, VERSION, notReady, roomCode, type Seat, type ToClient, type ToServer } from '../../shared/protocol.ts';
+import { timeLeft, BOT, EMPTY, GOALS, MAX_PLAYERS, PERSON, VERSION, notReady, roomCode, type Seat, type ToClient, type ToServer } from '../../shared/protocol.ts';
 import { sideOf, FIGHT, MATCH_OVER, READY, ROUND_OVER, TIDE_AT, TIDE_WARN, newMatch, seaOf, standing } from '../../shared/match.ts';
 import { botInput, newBrain, type Brain } from '../../shared/bots.ts';
 import { TEAM_COLORS, drawBoard, goalText, drawMenu, drawPause, drawResults, drawMaps, isBoss, seatName, winnerName, type MenuState } from './menu.ts';
@@ -95,7 +95,9 @@ const readInput = (p: 0 | 1) => { let b = tapped[p]; tapped[p] = 0; if (!p || se
 // ---------- drawing ----------
 const wanted = store.get('stormdock-map');
 let arena = wanted !== null && MAPS[+wanted] ? +wanted : CRANE_DECK; // the map to use on this computer
-let world: World = newWorld(arena); // the room on this computer; online, the predicted one
+/** Other weapons every time. */
+const luck = () => Math.floor(Math.random() * 1e9);
+let world: World = newWorld(arena, luck()); // the room on this computer; online, the predicted one
 const app = new Application();
 await app.init({ resizeTo: $('stage'), background: '#071a21', antialias: false, preference: 'webgl' });
 $('stage').prepend(app.canvas); new ResizeObserver(() => app.resize()).observe($('stage'));
@@ -248,7 +250,7 @@ function drawThings(t: Things, dt: number, now: number, shown: Shown[], near: Sh
     if (hadCrate[i] && !s.visible && !d.drum) spray(22, p.x + 9, p.y + 9, ['#c08b4c', '#96683a', '#e8c088'], 210, 600, 16, true);
     hadCrate[i] = s.visible;
   });
-  for (const q of t.items) { const a = GEAR[q.kind]!; place(gearTex[q.kind]!, q.x, q.y - 5 + (still ? 0 : Math.sin(now / 260 + q.x) * 1.5), .5, .5); if (Math.floor(now / 90 + q.x) % 14 === 0) fx.rect(q.x + a.cv.width / 2 - 2, q.y - 12, 2, 2).fill('#fff'); }
+  for (const q of t.items) { const left = timeLeft(q); if (left && left <= BLINKS && left % 12 < 6) continue; const a = GEAR[q.kind]!; place(gearTex[q.kind]!, q.x, q.y - 5 + (still ? 0 : Math.sin(now / 260 + q.x) * 1.5), .5, .5); if (Math.floor(now / 90 + q.x) % 14 === 0) fx.rect(q.x + a.cv.width / 2 - 2, q.y - 12, 2, 2).fill('#fff'); }
   for (const g of fallen) { g.t += dt; g.vy += 500 * dt; g.x += g.vx * dt; g.y += g.vy * dt; const a = GEAR[g.kind]!; place(gearTex[g.kind]!, g.x, g.y, a.ax, a.ay, g.t * 5 * Math.sign(g.vx)).alpha = Math.max(0, 1 - g.t / .7); }
   while (fallen.length && fallen[0].t > .7) fallen.shift();
   for (const s of t.shots) {
@@ -520,7 +522,7 @@ const state = (): MenuState => link ? { seats: link.game.seats, goal: link.game.
 function chooseMap(i: number) { if (link) { if (isBoss(state()) && world.map !== i) link.say({ t: 'map', m: i }); } else { arena = i; store.set('stormdock-map', String(i)); const was = playing; goLocal(); playing = was === 'practice' ? was : 'menu'; } }
 function startMatch() {
   if (link) { link.say({ t: 'start' }); return; } if (notReady(seats)) return;
-  arena = arenaFor(arena); world = newMatch(arena, seats.map(s => s.kind ? s.team : -1), goal, rise); here = -1; seenRound = 0; playing = 'match'; paused = false; two = false; menuKey = ''; down.clear();
+  arena = arenaFor(arena); world = newMatch(arena, seats.map(s => s.kind ? s.team : -1), goal, rise, luck()); here = -1; seenRound = 0; playing = 'match'; paused = false; two = false; menuKey = ''; down.clear();
   brains.clear(); seats.forEach((s, i) => { if (s.kind >= BOT) brains.set(i, newBrain(s.kind - BOT)); }); $('hint').hidden = true;
 }
 function toMenu() { if (link) { if (world.match && !isBoss(state())) return; if (world.match) link.say({ t: 'stop' }); lobby = true; } else { goLocal(); playing = 'menu'; } menuKey = ''; }
@@ -580,7 +582,7 @@ function showMode() {
 }
 /** Keep the room in the address of the page, so that a refresh comes back to it. */
 const address = (room = '') => { try { history.replaceState(null, '', room ? `?room=${room}` : location.pathname); } catch { /* not allowed here */ } };
-function goLocal() { if (link) { link.close(); link = undefined; address(); } invite = false; paused = false; brains.clear(); menuKey = ''; if (playing === 'match') playing = 'menu'; world = newWorld(arena); here = -1; prev = world.fighters.map(o => ({ x: o.x, y: o.y })); memory.clear(); broken = [...world.broken]; two = false; showMode(); }
+function goLocal() { if (link) { link.close(); link = undefined; address(); } invite = false; paused = false; brains.clear(); menuKey = ''; if (playing === 'match') playing = 'menu'; world = newWorld(arena, luck()); here = -1; prev = world.fighters.map(o => ({ x: o.x, y: o.y })); memory.clear(); broken = [...world.broken]; two = false; showMode(); }
 /** Leave a room, or a failed try, and show the screen for playing with friends. */
 function goEntry(why = '') { goLocal(); playing = 'menu'; entry = true; said = why; menuKey = ''; showMode(); }
 /** This page's own secret: with it the server gives us our place back after a lost connection or a refresh. */

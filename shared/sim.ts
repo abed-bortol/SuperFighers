@@ -124,9 +124,9 @@ export const newFighter = (x = SPAWN.x, y = SPAWN.y): Fighter => ({
   active: true, x, y, vx: 0, vy: 0, face: 1, mode: 'move', modeT: 0, grounded: false, onCargo: 0, crouch: false,
   energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, soft: 0, holding: -1, strike: 0, struck: 0, combo: 0, comboT: 0, attackBuf: 0, stun: 0, safeT: 0, guarded: 0, gun: 1, ammo: 15, can: 1, cans: 3, tool: 0, aim: 0, aimLock: 0, burst: 0, coolT: 0, shotN: 0, burn: 0, calm: 0, code: 0, codeN: 0, codeT: 0, aimT: 0, perch: 0, door: 0, home: { x, y },
 });
-export const newWorld = (map = 0): World => {
+export const newWorld = (map = 0, dice = 1): World => {
   const { starts: [a], partner: b } = MAPS[map];
-  return { tick: 0, fighters: [{ ...newFighter(a.x, a.y), face: a.face ?? 1 }, { ...newFighter(b.x, b.y), face: b.face ?? 1 }], ...freshRoom(map) };
+  return { tick: 0, fighters: [{ ...newFighter(a.x, a.y), face: a.face ?? 1 }, { ...newFighter(b.x, b.y), face: b.face ?? 1 }], ...freshRoom(map, dice) };
 };
 
 export const heightOf = (f: Fighter) =>
