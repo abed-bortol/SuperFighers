@@ -11,7 +11,7 @@ export const GUNS: (Gun | undefined)[] = [undefined,
   { name: 'Pistol', ammo: 12, cool: 14, kick: 15, shot: 0 },
   { name: 'SMG', ammo: 36, cool: 4, burst: 6, kick: 8, spread: 3, shot: 1, long: true },
   { name: 'Magnum', ammo: 6, cool: 34, kick: 70, shot: 2 },
-  { name: 'Shotgun', ammo: 6, cool: 46, kick: 120, long: true },
+  { name: 'Shotgun', ammo: 6, cool: 46, kick: 120, shot: 5, long: true },
   { name: 'Sniper rifle', ammo: 4, cool: 72, kick: 80, shot: 3, long: true },
   { name: 'RPG', ammo: 3, cool: 70, kick: 60, shot: 4, long: true },
   { name: 'Flamethrower', ammo: 60, cool: 4, burst: 10, kick: 0, long: true },
@@ -22,20 +22,27 @@ export const WRENCH = { name: 'Pipe wrench', hits: 10, damage: 6, reach: 5 };
 export const LAST_GUN = 7, LAST_CAN = 10;
 export const itemName = (kind: number) => kind <= LAST_GUN ? GUNS[kind]!.name : kind <= LAST_CAN ? CANS[kind - LAST_GUN]!.name : WRENCH.name;
 
-export const S_ROCKET = 4, S_FUSE = 5, S_TAR = 6, S_OIL = 7;
-export interface ShotKind { speed: number; gravity: number; damage: number; life: number; bounce?: number; blast?: { r: number; damage: number } }
+export const S_ROCKET = 4, S_PELLET = 5, S_FUSE = 6, S_TAR = 7, S_OIL = 8;
+export interface ShotKind { speed: number; gravity: number; life: number; bounce?: number; blast?: { r: number; damage: number };
+  damage: number;
+  /** Guns that care where they hit: damage to the head and the legs (`damage` is the body). */
+  head?: number; legs?: number }
 export const SHOTS: ShotKind[] = [
-  { speed: 700, gravity: 0, damage: 9, life: 70 },
-  { speed: 680, gravity: 0, damage: 5, life: 60 },
-  { speed: 800, gravity: 0, damage: 24, life: 70 },
-  { speed: 1200, gravity: 0, damage: 45, life: 60 },
-  { speed: 400, gravity: 0, damage: 0, life: 150, blast: { r: 60, damage: 50 } },
+  { speed: 380, gravity: 0, damage: 9, life: 130 },
+  { speed: 360, gravity: 0, damage: 5, life: 130 },
+  { speed: 430, gravity: 0, damage: 30, head: 40, legs: 20, life: 120 },
+  { speed: 600, gravity: 0, damage: 50, head: 100, legs: 30, life: 90 },
+  { speed: 230, gravity: 0, damage: 0, life: 220, blast: { r: 60, damage: 50 } },
+  { speed: 360, gravity: 0, damage: 6, life: 22 },
   { speed: 0, gravity: 800, damage: 0, life: 110, bounce: 0.45, blast: { r: 54, damage: 40 } },
   { speed: 0, gravity: 800, damage: 0, life: 150, blast: { r: 50, damage: 46 } },
   { speed: 0, gravity: 800, damage: 0, life: 300 },
 ];
+/** A fighter hit by a rocket is carried along and steers it, in degrees per tick, until it hits something. */
+export const RIDE = { speed: 210, turn: 4, life: 420, takes: 26 }; // takes: anyone this close to the crash goes down too
 export const TAR_FUSE = 90; // after it sticks
-export const PELLETS = { range: 125, angle: 10, near: 34, far: 8, knockWithin: 55 };
+/** `knock` pellets landing together within `within` ticks of flight knock a fighter down. */
+export const PELLETS = { count: 7, angle: 9, knock: 4, within: 10 };
 export const FLAME = { range: 64, angle: 13, damage: 2 };
 /** Aiming: degrees per tick while W or S is held, and where a throw starts. */
 export const AIM_STEP = 2, AIM_MAX = 90, TOSS_ANGLE = 38;

@@ -99,4 +99,16 @@ describe('online', () => {
     expect({ instant, seenShot, boomA, boomB, doubled }).toEqual({ instant: true, seenShot: true, boomA: 1, boomB: 1, doubled: 0 });
     expect(g.world.fighters[1].health).toBeLessThanOrEqual(91); expect(b.net.world!.fighters[1].health).toBe(g.world.fighters[1].health); expect(g.world.fighters[0].cans).toBe(2);
   }, 9000);
+  it('a rocket ride is steered by the one on it, with delay', async () => {
+    const g = await serve(), a = await join(g.port, 80), b = await join(g.port, 80); await wait(300);
+    Object.assign(g.world.fighters[0], { gun: 6, ammo: 3, x: 200, y: 180, face: -1 }); Object.assign(g.world.fighters[1], { x: 150, y: 180 }); await wait(250);
+    let jump = 0, last: { x: number; y: number } | undefined, rode = 0, up = 0, sawA = 0, doubled = 0;
+    await play(2600, (n, now) => {
+      a.net.tick(n > 5 && n < 9 ? Btn.shoot : 0); const riding = b.net.world!.fighters[1].mode === 'ride'; b.net.tick(riding ? Btn.right : 0);
+      const A = a.net.frame(now, 1), me = b.net.frame(now, 1).find(s => s.me); if (A.find(s => s.slot === 1)?.f.mode === 'ride') sawA++;
+      for (const q of [a.net.things(1), b.net.things(1)]) if (q.shots.length > 1) doubled++;
+      if (me?.f.mode === 'ride') { rode++; up = Math.max(up, 180 - me.y); if (last) jump = Math.max(jump, Math.hypot(me.x - last.x, me.y - last.y)); last = { x: me.x, y: me.y }; } else last = undefined;
+    });
+    expect(rode).toBeGreaterThan(15); expect(sawA).toBeGreaterThan(10); expect(up).toBeGreaterThan(20); expect(jump).toBeLessThan(12); expect(doubled).toBe(0);
+  }, 9000);
 });

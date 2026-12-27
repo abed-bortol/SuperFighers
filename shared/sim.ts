@@ -1,6 +1,6 @@
 // Game rules with no drawing, so the browser and a server can run the same code.
 import { GLASS, LADDERS, PARTNER, PLATFORMS, PROPS, ROOM, SPAWN, cargo, type Box } from './map.ts';
-import { damageProp, freshRoom, shoot, stepArms, toss, walls, type Room } from './arms.ts';
+import { damageProp, freshRoom, pickUp, ridden, shoot, stepArms, toss, walls, type Room } from './arms.ts';
 import { AIM_MAX, AIM_STEP, GUNS, TOSS_ANGLE, WRENCH } from './weapons.ts';
 import { AIR, BLOCK_COST, COMBO_TICKS, GRAB, GUARD_BREAK, HOLD_SECONDS, KICK, SAFE_TICKS, STRIKES, SWEEP, THROW, THROWN } from './melee.ts';
 
@@ -24,7 +24,7 @@ export type Tuning = typeof DEFAULT_TUNING;
 
 export type Mode = 'move' | 'roll' | 'dive' | 'slide' | 'climb' | 'stagger' | 'tumble' | 'tuck' | 'carried' | 'down' | 'ko'
   | 'attack' | 'block' | 'grab' | 'hold' | 'held' | 'hurt'
-  | 'aim' | 'toss';
+  | 'aim' | 'toss' | 'ride';
 
 export interface Fighter {
   /** False for an empty online place. */
@@ -109,7 +109,7 @@ export const newFighter = (x = SPAWN.x, y = SPAWN.y): Fighter => ({
 export const newWorld = (): World => ({ tick: 0, fighters: [newFighter(), { ...newFighter(PARTNER.x, PARTNER.y), face: -1 }], ...freshRoom() });
 
 export const heightOf = (f: Fighter) =>
-  f.mode === 'roll' || f.mode === 'dive' || f.mode === 'slide' || f.mode === 'tumble' || f.mode === 'tuck' || f.mode === 'carried' || f.mode === 'down' || f.mode === 'ko' || (f.mode === 'attack' && f.strike === SWEEP) || f.crouch ? LOW : TALL;
+  f.mode === 'roll' || f.mode === 'dive' || f.mode === 'slide' || f.mode === 'tumble' || f.mode === 'tuck' || f.mode === 'ride' || f.mode === 'carried' || f.mode === 'down' || f.mode === 'ko' || (f.mode === 'attack' && f.strike === SWEEP) || f.crouch ? LOW : TALL;
 
 const hits = (x: number, y: number, h: number, b: Box) =>
   x + HALF > b.x && x - HALF < b.x + b.w && y > b.y && y - h < b.y + b.h;
@@ -131,16 +131,16 @@ export function isFalling(w: World, f: Fighter) {
 /** Advance one tick. `only` limits it to some fighters, which the browser uses to predict its own. */
 export function step(w: World, inputs: number[], t: Tuning = DEFAULT_TUNING, only?: Set<number>) {
   const runs = (f: Fighter, i: number) => f.active && (!only || only.has(i));
-  const fresh = w.fighters.map((f, i) => (inputs[i] ?? 0) & ~f.prevInput);
   w.tick++;
   w.fighters.forEach((f, i) => { if (runs(f, i)) stepFighter(w, f, i, inputs[i] ?? 0, t, !only); });
-  stepArms(w, fresh, only);
+  stepArms(w, only);
   w.fighters.forEach((f, i) => { if (runs(f, i)) tackle(w, f, i); });
   fight(w, runs, !only);
   w.fighters.forEach((f, i) => { if (runs(f, i)) keepHold(w, f); });
   // Whoever was carrying or holding is gone (fell in the sea, knocked out): let go
   w.fighters.forEach((f, i) => {
     if (!runs(f, i)) return;
+    if (!only && f.mode === 'ride' && !w.shots.some(s => ridden(s) && s.stuck === i)) setMode(f, 'down');
     if (f.mode === 'carried' && !w.fighters.some(o => o.active && o.carrying === i)) setMode(f, 'down');
     if (f.mode === 'held' && !w.fighters.some(o => o.active && o.holding === i)) flinch(w, f, 0.15);
   });
@@ -216,7 +216,7 @@ function keepHold(w: World, f: Fighter) {
 function tackle(w: World, f: Fighter, i: number) {
   if (f.carrying >= 0 && w.fighters[f.carrying].mode !== 'carried') f.carrying = -1; // shot or blown out of our arms
   if (f.mode === 'dive' && f.carrying < 0) {
-    const safe: Mode[] = ['roll', 'dive', 'carried', 'down', 'ko', 'held', 'hold'];
+    const safe: Mode[] = ['roll', 'dive', 'carried', 'down', 'ko', 'held', 'hold', 'ride'];
     f.carrying = w.fighters.findIndex((o, j) => j !== i && o.active && !safe.includes(o.mode)
       && Math.abs(o.x - (f.x + f.face * 4)) < 12 && !o.safeT && f.y > o.y - heightOf(o) - GRAB_REACH && f.y - LOW < o.y);
     if (f.carrying >= 0) { const o = w.fighters[f.carrying]; setMode(o, 'carried'); o.sprint = 0; o.crouch = false; }
@@ -256,7 +256,7 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
   f.comboT = Math.max(0, f.comboT - 1);
   f.coolT = Math.max(0, f.coolT - 1);
   f.attackBuf = pressed(Btn.attack) ? 9 : Math.max(0, f.attackBuf - 1);
-  if (f.mode === 'carried' || f.mode === 'held') { f.prevInput = input; return; }
+  if (f.mode === 'carried' || f.mode === 'held' || f.mode === 'ride') { f.prevInput = input; return; }
   f.coyote = f.grounded ? 6 : Math.max(0, f.coyote - 1);
   f.jumpBuf = pressed(Btn.up) ? 7 : Math.max(0, f.jumpBuf - 1);
   f.dropT = Math.max(0, f.dropT - 1);
@@ -303,7 +303,8 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
     if (!f.attackBuf) setMode(f, 'block');
     else {
       const low = f.crouch || (f.grounded && held(Btn.down));
-      if (held(Btn.block) && f.grounded && !low) setMode(f, 'grab');
+      if (low && f.grounded && pickUp(w, f, full)) { /* took something instead of kicking */ }
+      else if (held(Btn.block) && f.grounded && !low) setMode(f, 'grab');
       else {
         setMode(f, 'attack'); f.struck = 0;
         f.strike = !f.grounded ? AIR : low ? SWEEP : f.comboT ? f.combo : 0;

@@ -3,7 +3,7 @@ import { GLASS, PROPS, SPOTS } from './map.ts';
 import type { Room } from './arms.ts';
 import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
-export const VERSION = 5;
+export const VERSION = 6;
 export const MAX_PLAYERS = 8;
 export const SNAPSHOT_EVERY = 1; // ticks, so 60 per second
 
@@ -19,7 +19,7 @@ export type ToClient =
   | { t: 's'; k: number; a: number; g: number; f: number[][]; r: number[][][] } // tick, last input used, broken glass bits, fighters, the rest of the room
   | { t: 'pong'; n: number };
 
-const MODES: Mode[] = ['move', 'roll', 'dive', 'slide', 'climb', 'stagger', 'tumble', 'tuck', 'carried', 'down', 'ko', 'attack', 'block', 'grab', 'hold', 'held', 'hurt', 'aim', 'toss'];
+const MODES: Mode[] = ['move', 'roll', 'dive', 'slide', 'climb', 'stagger', 'tumble', 'tuck', 'carried', 'down', 'ko', 'attack', 'block', 'grab', 'hold', 'held', 'hurt', 'aim', 'toss', 'ride'];
 const NUMS = ['x', 'y', 'vx', 'vy', 'face', 'modeT', 'energy', 'health', 'fallFrom', 'coyote', 'jumpBuf', 'dropT', 'climbLock', 'prevInput', 'sprint', 'tapDir', 'tapT', 'downT', 'splashes', 'carrying',
   'holding', 'strike', 'struck', 'combo', 'comboT', 'attackBuf', 'stun', 'safeT', 'guarded',
   'gun', 'ammo', 'can', 'cans', 'tool', 'aim', 'aimLock', 'burst', 'coolT', 'shotN', 'burn'] as const;

@@ -25,7 +25,7 @@ each other.
 | G | Block; G + F grabs, then F throws |
 | H | Shoot: hold and move the aim with W and S, let go to fire. A quick tap fires ahead |
 | J | Throw: aim the same way, hold longer to throw further |
-| S on an item | Swap what you hold for it |
+| S + F on an item | Take it, leaving what you held |
 | 4 6 8 5, 7 9, 1 3 | Second player, in "This computer only" |
 
 ## Work on it

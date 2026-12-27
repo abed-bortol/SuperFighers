@@ -24,17 +24,31 @@ describe('guns', () => {
   });
   it('block cancels without firing', () => { const w = pair(); run(w, 10, H); run(w, 3, H | G); expect([w.shots.length, w.fighters[0].ammo]).toEqual([0, 12]); });
   it('the SMG fires a burst of six after letting go', () => { const w = pair(80, SMG), [f, o] = w.fighters; run(w, 20, H); expect(f.ammo).toBe(36); run(w, 60); expect(f.ammo).toBe(30); expect(o.health).toBeLessThan(85); expect(f.mode).toBe('move'); });
-  it('magnum and sniper hit hard and need time between shots', () => {
-    for (const [gun, left] of [[MAGNUM, 76], [SNIPER, 55]]) { const w = pair(80, gun), [f, o] = w.fighters; tap(w, H, 12); expect(o.health).toBe(left); tap(w, H, 3); expect(f.ammo).toBe(GUNS[gun]!.ammo - 1); run(w, 75); tap(w, H, 3); expect(f.ammo).toBe(GUNS[gun]!.ammo - 2); }
+  it('sniper and magnum: head, body and legs do different damage', () => {
+    const at = (gun: number, up: number) => { const w = pair(60, gun), o = w.fighters[1]; tap(w, H, 1); w.shots[0].y = o.y - up; w.shots[0].vy = 0; run(w, 12); return 100 - o.health; };
+    expect([22, 14, 4].map(u => at(SNIPER, u))).toEqual([100, 50, 30]); expect([22, 14, 4].map(u => at(MAGNUM, u))).toEqual([40, 30, 20]); expect([22, 14, 4].map(u => at(PISTOL, u))).toEqual([9, 9, 9]);
   });
+  it('a sniper shot aimed at the head kills', () => { const w = pair(60, SNIPER), o = w.fighters[1]; run(w, 3, H); run(w, 3, H | U); run(w, 12); expect([o.mode, o.health]).toEqual(['ko', 0]); });
+  it('slow guns need time between shots', () => { for (const gun of [MAGNUM, SNIPER]) { const w = pair(200, gun), f = w.fighters[0]; tap(w, H, 3); tap(w, H, 3); expect(f.ammo).toBe(GUNS[gun]!.ammo - 1); run(w, 75); tap(w, H, 3); expect(f.ammo).toBe(GUNS[gun]!.ammo - 2); } });
   it('the shotgun knocks down when close, only stings from afar, and has a limit', () => {
-    let w = pair(30, SHOTGUN); tap(w, H, 1); expect(w.fighters[1].mode).toBe('down'); expect(w.fighters[1].health).toBeLessThan(80);
-    w = pair(100, SHOTGUN); tap(w); expect(w.fighters[1].mode).toBe('move'); expect(w.fighters[1].health).toBeGreaterThan(80); expect(w.fighters[1].health).toBeLessThan(100);
-    w = pair(160, SHOTGUN); tap(w); expect(w.fighters[1].health).toBe(100);
+    let w = pair(30, SHOTGUN); tap(w, H, 14); expect(w.fighters[1].mode).toBe('down'); expect(w.fighters[1].health).toBeLessThan(75);
+    w = pair(105, SHOTGUN); tap(w); expect(w.fighters[1].mode).toBe('move'); expect(w.fighters[1].health).toBeGreaterThan(60); expect(w.fighters[1].health).toBeLessThan(100);
+    w = pair(170, SHOTGUN); tap(w); expect(w.fighters[1].health).toBe(100);
   });
-  it('an RPG rocket explodes on a fighter, a wall or a crate', () => {
-    const w = pair(110, RPG); tap(w, H, 40); expect(w.fighters[1].health).toBeLessThan(60);
-    const v = pair(30, RPG, 590); v.fighters[1].x = 560; tap(v, H, 30); expect(v.shots).toHaveLength(0); expect(v.fighters[0].health).toBe(100); expect(v.fighters[0].ammo).toBe(2);
+  it('an RPG rocket explodes on a wall', () => { const v = pair(30, RPG, 590); v.fighters[1].x = 520; tap(v, H, 40); expect(v.shots).toHaveLength(0); expect(v.fighters[0]).toMatchObject({ health: 100, ammo: 2 }); });
+  it('a rocket carries the fighter it hits until it crashes, and then kills them', () => {
+    const w = pair(50, RPG, 510), [f, o] = w.fighters; w.broken[2] = true; tap(w, H, 14); expect([o.mode, o.health]).toEqual(['ride', 100]); const x = o.x; run(w, 10); expect(o.x).toBeGreaterThan(x + 25);
+    run(w, 40); expect(o.mode).toBe('ko'); expect(f.mode).toBe('move'); run(w, 130); expect([o.mode, o.health]).toEqual(['move', 100]);
+  });
+  it('the rider can turn the rocket around into the shooter, and both go down', () => {
+    const w = pair(60, RPG, 230), [f, o] = w.fighters; w.props.forEach(p => { p.hp = 0; }); f.x = 330; f.y = 100; f.home = { x: 70, y: 290 }; let both = false;
+    f.x = 200; f.y = 180; o.x = 130; o.y = 180; f.face = -1; tap(w, H, 0); // on the roof, shooting left
+    for (let i = 0; i < 400 && !both; i++) { const s = w.shots[0]; let b = 0; if (o.mode === 'ride' && s) { let d = Math.atan2(f.y - 14 - s.y, f.x - s.x) - Math.atan2(s.vy, s.vx); d = Math.atan2(Math.sin(d), Math.cos(d)); b = i < 60 ? R : Math.abs(d) < .06 ? 0 : d > 0 ? R : L; } step(w, [0, b]); both = f.mode === 'ko' && o.mode === 'ko'; }
+    expect(both).toBe(true);
+  });
+  it('a rocket that lands right beside the shooter takes them too, but not someone further away', () => {
+    const land = (gap: number) => { const w = pair(60, RPG, 100), [f, o] = w.fighters; tap(w, H, 18); expect(o.mode).toBe('ride'); const s = w.shots[0]; s.t = 200; s.x = f.x + gap; s.y = 270; s.vx = 0; s.vy = 200; run(w, 12); expect(o.mode).toBe('ko'); return f; };
+    expect(land(18).mode).toBe('ko'); expect(land(40).health).toBeGreaterThan(40);
   });
   it('the flamethrower burns in short range, rolling puts it out', () => {
     const w = pair(40, FLAMER), [f, o] = w.fighters; tap(w, H, 60); expect(o.burn).toBeGreaterThan(0); expect(o.health).toBeLessThan(85); expect(f.ammo).toBe(50); expect(w.fires.length).toBeGreaterThan(0);
@@ -76,18 +90,19 @@ describe('the room', () => {
 
 describe('pickups', () => {
   const room = () => { const w = pair(); w.items = newWorld().items; return w; };
-  it('better guns replace the pistol by walking over them, and come back later', () => {
-    const w = room(), f = w.fighters[0]; f.x = SPOTS[0].x; run(w, 1); expect([f.gun, f.ammo]).toEqual([SMG, 36]); expect(w.items[0].t).toBeGreaterThan(0); f.x = 100; run(w, 605); expect(w.items[0]).toMatchObject({ t: 0, kind: 4 });
+  it('nothing is taken by walking over it or only crouching; crouch and attack takes it', () => {
+    const w = room(), f = w.fighters[0]; f.x = SPOTS[0].x; run(w, 5); run(w, 20, D); expect(f.gun).toBe(PISTOL); run(w, 2, D | F); run(w, 5, D); expect([f.gun, f.ammo, f.mode]).toEqual([SMG, 36, 'move']); expect(w.items[0].t).toBeGreaterThan(0); f.x = 100; run(w, 605); expect(w.items[0]).toMatchObject({ t: 0, kind: 4 });
   });
-  it('with a gun in hand, only pressing down swaps, and the old one stays on the floor', () => {
-    const w = room(), f = w.fighters[0]; Object.assign(f, { gun: SHOTGUN, ammo: 2, x: SPOTS[0].x }); run(w, 5); expect(f.gun).toBe(SHOTGUN); run(w, 2, D); expect(f.gun).toBe(SMG); expect(w.items.at(-1)).toMatchObject({ kind: SHOTGUN, n: 2 }); run(w, 5); expect(f.gun).toBe(SMG);
+  it('taking a gun leaves the old one, which can be taken back; away from items the same keys sweep', () => {
+    const w = room(), f = w.fighters[0]; Object.assign(f, { gun: SHOTGUN, ammo: 2, x: SPOTS[0].x }); run(w, 2, D | F); expect(f.gun).toBe(SMG); expect(w.items.at(-1)).toMatchObject({ kind: SHOTGUN, n: 2 }); run(w, 10, D); run(w, 2, D | F); expect([f.gun, f.ammo]).toEqual([SHOTGUN, 2]);
+    f.x = 110; run(w, 10); run(w, 2, D | F); expect(f.mode).toBe('attack');
   });
   it('the wrench hits harder and wears out', () => { const w = pair(16), [f, o] = w.fighters; f.tool = 1; run(w, 2, F); run(w, 12); expect(o.health).toBe(89); expect(f.tool).toBe(0); });
   it('a knocked out fighter drops their gun and returns with a pistol', () => { const w = pair(16, SHOTGUN), o = w.fighters[1]; Object.assign(o, { gun: FLAMER, ammo: 50, health: 3, home: { x: 160, y: 290 } }); run(w, 2, F); run(w, 10); expect(w.items.at(-1)).toMatchObject({ kind: FLAMER, n: 50 }); run(w, 100); expect([o.gun, o.ammo]).toEqual([PISTOL, 12]); });
 });
 
 it('predicting only yourself fires the same shots as the server', () => {
-  for (const gun of [PISTOL, SMG, SNIPER, RPG]) {
+  for (const gun of [PISTOL, SMG, SHOTGUN, SNIPER, RPG]) {
     const a = pair(400, gun); a.props.forEach(p => { p.hp = 0; }); const b = structuredClone(a), me = new Set([0]);
     for (let i = 0; i < 50; i++) { const k = i % 25 < 12 ? H | R : 0; step(a, [k, 0]); step(b, [k, 0], undefined, me); }
     expect(b.shots.map(s => [s.id, s.x, s.y])).toEqual(a.shots.map(s => [s.id, s.x, s.y])); expect(b.fighters[0].ammo).toBe(a.fighters[0].ammo);
@@ -98,7 +113,7 @@ it('random fighting with every button never breaks, and survives the network for
   const stuck = w.fighters.map(() => 0); let keys = stuck.map(() => 0), booms = 0, picked = new Set<number>(), most = 0;
   for (let i = 0; i < 40000; i++) {
     if (i % 9 === 0) keys = keys.map(() => rnd() & rnd() & 255); if (i % 6000 === 5999) Object.assign(w.props, newWorld().props); step(w, keys); booms += w.booms.filter(b => b.t === 20).length;
-    w.fighters.forEach((f, j) => { picked.add(f.gun); if (!Number.isFinite(f.x + f.y + f.health + f.vx + f.vy) || f.health < 0 || f.ammo < 0 || f.cans < 0 || (f.health === 0 && f.mode !== 'ko')) throw new Error(JSON.stringify(f)); stuck[j] = ['held', 'carried', 'down', 'ko'].includes(f.mode) ? stuck[j] + 1 : 0; if (stuck[j] > 700) throw new Error('stuck ' + JSON.stringify(f)); });
+    w.fighters.forEach((f, j) => { picked.add(f.gun); if (!Number.isFinite(f.x + f.y + f.health + f.vx + f.vy) || f.health < 0 || f.ammo < 0 || f.cans < 0 || (f.health === 0 && f.mode !== 'ko')) throw new Error(JSON.stringify(f)); stuck[j] = ['held', 'carried', 'down', 'ko', 'ride'].includes(f.mode) ? stuck[j] + 1 : 0; if (stuck[j] > 700) throw new Error('stuck ' + JSON.stringify(f)); });
     if (i % 400 === 0) { const m = JSON.stringify(packWorld(w)); most = Math.max(most, m.length); const back = unpackWorld(JSON.parse(m)); expect(back.shots.length).toBe(w.shots.length); expect(back.props.map(p => p.hp)).toEqual(w.props.map(p => p.hp)); expect(back.fighters[0].gun).toBe(w.fighters[0].gun); }
   }
   console.log('explosions', booms, 'guns used', [...picked].sort().join(), 'largest message', most); expect(booms).toBeGreaterThan(10); expect(picked.size).toBeGreaterThan(5);

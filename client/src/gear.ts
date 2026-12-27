@@ -28,7 +28,7 @@ export const barrel = (kind: number) => { const a = GEAR[kind]!; return a.cv.wid
 const bullet = (row: string) => art([row], row.length - 1, 0);
 /** By entry of SHOTS. */
 export const FLYING: Art[] = [
-  bullet('nyw'), bullet('ny'), bullet('nyyww'), bullet('nnyyywwww'), art(['K.....rr', 'KKqqqqrrr', 'K.....RR'], 4, 1),
+  bullet('nyw'), bullet('ny'), bullet('nyyww'), bullet('nnyyywwww'), art(['K.....rr', 'KKqqqqrrr', 'K.....RR'], 4, 1), bullet('yw'),
   { ...GEAR[8]!, ax: .5, ay: .5 }, { ...GEAR[9]!, ax: .5, ay: .5 }, { ...GEAR[10]!, ax: .5, ay: .5 },
 ];
 const R = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(x, y, w, h); };

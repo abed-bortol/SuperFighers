@@ -1,6 +1,6 @@
 // Bullets, bombs, fire, pickups and breakable things.
 import { GLASS, PLATFORMS, PROPS, ROOM, SOLIDS, SPOTS, cargo, type Box } from './map.ts';
-import { Btn, DT, HALF, heightOf, hurt, wound, type Fighter, type Mode, type World } from './sim.ts';
+import { Btn, DT, HALF, heightOf, hurt, setMode, wound, type Fighter, type Mode, type World } from './sim.ts';
 import * as W from './weapons.ts';
 
 export interface Shot { id: number; owner: number; kind: number; x: number; y: number; vx: number; vy: number; t: number;
@@ -45,22 +45,25 @@ export const throwSpeed = (seconds: number) => W.TOSS.min + (W.TOSS.max - W.TOSS
 export function shoot(w: World, f: Fighter, i: number, full: boolean) {
   const g = W.GUNS[f.gun]; if (!g || f.ammo <= 0 || f.coolT) return;
   f.ammo--; f.shotN++; f.coolT = g.cool;
-  const a = (f.aim + (chance(f.shotN, i) - 0.5) * 2 * (g.spread ?? 0)) * Math.PI / 180;
-  const ux = Math.cos(a) * f.face, uy = -Math.sin(a), y = muzzleY(f);
+  const y = muzzleY(f), way = (deg: number) => { const a = deg * Math.PI / 180; return [Math.cos(a) * f.face, -Math.sin(a)]; };
+  const [ux, uy] = way(f.aim + (chance(f.shotN, i) - 0.5) * 2 * (g.spread ?? 0));
   f.vx -= ux * g.kick; if (!f.grounded) f.vy -= uy * g.kick;
-  if (g.shot !== undefined) { const s = W.SHOTS[g.shot]; add(w, f, i, g.shot, f.x, y, ux * s.speed, uy * s.speed); return; }
+  if (g.shot !== undefined) {
+    const v = W.SHOTS[g.shot].speed, n = f.gun === W.SHOTGUN ? W.PELLETS.count : 1;
+    for (let k = 0; k < n; k++) {
+      const [px, py] = n > 1 ? way(f.aim + (k / (n - 1) * 2 - 1) * W.PELLETS.angle) : [ux, uy];
+      if (k) f.shotN++;
+      add(w, f, i, g.shot, f.x, y, px * v, py * v);
+    }
+    return;
+  }
   if (!full) return;
-  const flame = f.gun === W.FLAMER, cone = flame ? W.FLAME : W.PELLETS, wide = Math.cos(cone.angle * Math.PI / 180);
-  const reach = (x: number, yy: number, size: number) => { const dx = x - f.x, dy = yy - y, d = Math.hypot(dx, dy); return d < cone.range + size && (d < 14 ? dx * ux + dy * uy > -4 : (dx * ux + dy * uy) / d > wide - size / Math.max(d, 1) * 0.5) && clear(f.x, y, x, yy) ? d : -1; };
-  w.fighters.forEach((o, j) => {
-    if (j === i || !canHit(o)) return; const d = reach(o.x, middle(o), 8); if (d < 0) return;
-    if (flame) { wound(w, o, W.FLAME.damage, ux * 10); o.burn = W.BURN; return; }
-    const dmg = Math.round(W.PELLETS.near + (W.PELLETS.far - W.PELLETS.near) * Math.min(1, d / cone.range));
-    if (d < W.PELLETS.knockWithin) hurt(w, o, dmg, Math.sign(o.x - f.x) || f.face, { x: 110 + 130 * Math.abs(ux), y: -120 + 120 * uy }); else wound(w, o, dmg, ux * 110);
-  });
-  PROPS.forEach((p, k) => { if (reach(p.x + p.w / 2, w.props[k].y + p.h / 2, 8) >= 0) damageProp(w, k, flame ? 2 : 20); });
-  if (!flame) GLASS.forEach((b, k) => { if (reach(b.x + b.w / 2, b.y + b.h / 2, 14) >= 0) w.broken[k] = true; });
-  else if (f.shotN % 4 === 0) { const x = f.x + ux * 48, yy = y + uy * 48; if (clear(f.x, y, x, yy)) addFire(w, x, yy, 100); } // the floor catches fire too
+  // Flamethrower: everything close in front
+  const wide = Math.cos(W.FLAME.angle * Math.PI / 180);
+  const reach = (x: number, yy: number, size: number) => { const dx = x - f.x, dy = yy - y, d = Math.hypot(dx, dy); return d < W.FLAME.range + size && (d < 14 ? dx * ux + dy * uy > -4 : (dx * ux + dy * uy) / d > wide - size / d * 0.5) && clear(f.x, y, x, yy); };
+  w.fighters.forEach((o, j) => { if (j !== i && canHit(o) && reach(o.x, middle(o), 8)) { wound(w, o, W.FLAME.damage, ux * 10); o.burn = W.BURN; } });
+  PROPS.forEach((p, k) => { if (reach(p.x + p.w / 2, w.props[k].y + p.h / 2, 8)) damageProp(w, k, 2); });
+  if (f.shotN % 4 === 0) { const x = f.x + ux * 48, yy = y + uy * 48; if (clear(f.x, y, x, yy)) addFire(w, x, yy, 100); } // the floor catches fire too
 }
 
 /** Throw what is in the other hand, at the angle aimed. Holding the button longer throws further. */
@@ -75,19 +78,45 @@ function add(w: World, f: Fighter, owner: number, kind: number, x: number, y: nu
   w.shots.push({ id: owner * 100000 + f.shotN % 100000, owner, kind, x, y, vx, vy, t: W.SHOTS[kind].life, stuck: -1, ox: drum + 1, oy: 0 });
 }
 
-/** One tick for everything that is not a fighter. `pressed` holds the buttons that just went down. */
-export function stepArms(w: World, pressed: number[], only?: Set<number>) {
-  const full = !only;
-  w.shots = w.shots.filter(s => (only && !only.has(s.owner)) || stepShot(w, s, full));
+/** One tick for everything that is not a fighter. */
+export function stepArms(w: World, only?: Set<number>) {
+  const full = !only, pellets = w.fighters.map(() => 0);
+  // A rocket with someone on it moves with that fighter's keys, any other shot belongs to whoever fired it
+  w.shots = w.shots.filter(s => (only && !only.has(ridden(s) ? s.stuck : s.owner)) || (ridden(s) ? ride(w, s, full) : stepShot(w, s, full, pellets)));
   if (!full) return;
+  pellets.forEach((n, i) => { const o = w.fighters[i]; if (n && Math.abs(n) >= W.PELLETS.knock && o.mode !== 'ko') hurt(w, o, 0, Math.sign(n), { x: 200, y: -150 }); });
   for (const b of w.booms) b.t--; w.booms = w.booms.filter(b => b.t > 0);
   stepProps(w); stepFires(w);
-  w.fighters.forEach((f, i) => { if (f.active) pickUp(w, f, pressed[i] ?? 0); });
+  for (const f of w.fighters) if (f.active && f.mode === 'ko' && f.gun > 1) { drop(w, f.gun, f.ammo, f.x, f.y - 2); f.gun = 0; f.ammo = 0; }
   w.items = w.items.filter((q, i) => { if (q.t > 0) q.t--; return i < SPOTS.length || q.t > 0; });
 }
 
+export const ridden = (s: Shot) => s.kind === W.S_ROCKET && s.stuck >= 0;
+/** A fighter carried by a rocket steers it with left and right. Whatever it hits, both sides pay for it. */
+function ride(w: World, s: Shot, full: boolean): boolean {
+  const o = w.fighters[s.stuck]; if (!o.active || o.mode !== 'ride') { s.stuck = -1; s.t = Math.min(s.t, W.SHOTS[s.kind].life); return true; }
+  const turn = (o.prevInput & Btn.right ? 1 : 0) - (o.prevInput & Btn.left ? 1 : 0), a = Math.atan2(s.vy, s.vx) + turn * W.RIDE.turn * Math.PI / 180;
+  const ux = Math.cos(a), uy = Math.sin(a), load = cargo(w.tick); s.vx = ux * W.RIDE.speed; s.vy = uy * W.RIDE.speed;
+  let crash = --s.t <= 0;
+  for (let n = 0; n < 2 && !crash; n++) {
+    s.x += s.vx * DT / 2; s.y += s.vy * DT / 2; const x = s.x + ux * 8, y = s.y + uy * 8;
+    GLASS.forEach((b, q) => { if (!w.broken[q] && inside(x, y, b, 2)) w.broken[q] = true; });
+    const met = w.fighters.some((q, j) => j !== s.stuck && canHit(q) && (j !== s.owner || s.t < W.RIDE.life - 12) && Math.abs(x - q.x) < HALF + 5 && y < q.y + 3 && y > q.y - heightOf(q) - 4);
+    crash = met || x < 2 || x > ROOM.w - 2 || y < 0 || y > ROOM.sea || inside(x, y, load) || [...SOLIDS, ...PLATFORMS].some(b => inside(x, y, b)) || PROPS.some((_, q) => w.props[q].hp > 0 && inside(x, y, crate(w, q)));
+  }
+  o.x = Math.max(HALF, Math.min(ROOM.w - HALF, s.x)); o.y = s.y + 6; o.vx = s.vx; o.vy = s.vy; o.face = ux >= 0 ? 1 : -1; o.fallFrom = o.y;
+  if (!crash) return true;
+  if (full) {
+    // Out of the wall or floor before falling down
+    for (let d = 0; d < 20 && walls(w).some(b => o.x + HALF > b.x && o.x - HALF < b.x + b.w && o.y > b.y && o.y - heightOf(o) < b.y + b.h); d++) { o.y -= Math.abs(uy) > 0.4 ? Math.sign(uy) : 1; o.x -= Math.abs(ux) > 0.4 ? Math.sign(ux) : 0; }
+    const x = s.x + ux * 8, y = s.y + uy * 8, close = w.fighters.filter(q => q !== o && canHit(q) && Math.hypot(q.x - x, middle(q) - y) < W.RIDE.takes && clear(s.x, s.y, q.x, middle(q)));
+    hurt(w, o, 999, -o.face, { x: 120, y: -200 }); for (const q of close) hurt(w, q, 999, Math.sign(q.x - x) || o.face, { x: 200, y: -220 });
+  }
+  s.owner = -1; burst(w, s, full); return false; // nobody gets the discount for their own rocket
+}
+
 /** Returns false when the shot is finished. */
-function stepShot(w: World, s: Shot, full: boolean): boolean {
+function stepShot(w: World, s: Shot, full: boolean, pellets: number[]): boolean {
   const k = W.SHOTS[s.kind];
   if (--s.t <= 0) { if (k.blast) burst(w, s, full); return false; }
   if (s.stuck === 8) return true;
@@ -101,7 +130,7 @@ function stepShot(w: World, s: Shot, full: boolean): boolean {
     // Fighters. Fuse cans roll past them
     if (s.kind !== W.S_FUSE) {
       const j = w.fighters.findIndex((o, j) => j !== s.owner && canHit(o) && Math.abs(s.x - o.x) < HALF + 2 && s.y < o.y && s.y > o.y - heightOf(o) - 1);
-      if (j >= 0) return meet(w, s, j, full);
+      if (j >= 0) { if (s.kind === W.S_PELLET && s.t > k.life - W.PELLETS.within) pellets[j] += Math.sign(s.vx) || 1; return meet(w, s, j, full); }
     }
     // Crates and drums
     const p = PROPS.findIndex((_, q) => w.props[q].hp > 0 && q !== s.ox - 1 && inside(s.x, s.y, crate(w, q)));
@@ -135,13 +164,17 @@ function stepShot(w: World, s: Shot, full: boolean): boolean {
 
 const burst = (w: World, s: Shot, full: boolean) => { const b = W.SHOTS[s.kind].blast!; explode(w, s.id, s.owner, s.x, s.y, b.r, b.damage, full); };
 
+/** `up`: how high on the body it hit, 0 at the feet and 1 at the top. */
+export const hitDamage = (k: W.ShotKind, up: number) => up > 0.7 ? k.head ?? k.damage : up < 0.36 ? k.legs ?? k.damage : k.damage;
+
 /** A shot touches a fighter. */
 function meet(w: World, s: Shot, j: number, full: boolean) {
   const o = w.fighters[j], k = W.SHOTS[s.kind], dir = Math.sign(s.vx) || 1;
   if (s.kind === W.S_TAR) { s.stuck = j; s.t = W.TAR_FUSE; s.ox = s.x - o.x; s.oy = s.y - o.y; return true; }
-  if (s.kind === W.S_ROCKET) { burst(w, s, full); return false; }
+  if (s.kind === W.S_ROCKET && o.mode === 'ride') { burst(w, s, full); return false; }
   if (!full) return false;
-  if (s.kind === W.S_OIL) { splash(w, s); o.burn = W.BURN; } else wound(w, o, k.damage, dir * 3 * k.damage);
+  if (s.kind === W.S_ROCKET) { setMode(o, 'ride'); o.sprint = 0; o.crouch = false; o.grounded = false; o.onCargo = false; s.stuck = j; s.t = W.RIDE.life; return true; }
+  if (s.kind === W.S_OIL) { splash(w, s); o.burn = W.BURN; } else { const damage = hitDamage(k, (o.y - s.y) / heightOf(o)); wound(w, o, damage, dir * 3 * Math.min(40, damage)); }
   return false;
 }
 
@@ -206,30 +239,27 @@ export function drop(w: World, kind: number, n: number, x: number, y: number) {
   const floor = Math.min(...[...SOLIDS, ...PLATFORMS].filter(b => x >= b.x && x <= b.x + b.w && b.y >= y - 2).map(b => b.y));
   if (n > 0 && Number.isFinite(floor)) w.items.push({ kind, x, y: floor, n, t: W.DROPPED, turn: 0 });
 }
-/** Walk over something to take it. If your hands are full of something else, press down to swap. */
-function pickUp(w: World, f: Fighter, pressed: number) {
-  if (f.mode === 'ko' && f.gun > 1) { drop(w, f.gun, f.ammo, f.x, f.y - 2); f.gun = 0; f.ammo = 0; return; }
-  if (f.mode !== 'move' || !f.grounded) return;
-  const swap = (pressed & Btn.down) !== 0;
-  const i = w.items.findIndex((q, i) => (i >= SPOTS.length || !q.t) && Math.abs(q.x - f.x) < 11 && Math.abs(q.y - f.y) < 8 && take(w, f, q, swap));
-  if (i < 0) return;
-  if (i >= SPOTS.length) { w.items.splice(i, 1); return; }
-  const q = w.items[i], kinds = SPOTS[i].kinds; q.turn++; q.kind = kinds[q.turn % kinds.length]; q.n = fullCount(q.kind); q.t = W.ITEM_BACK;
+/** Crouch on something and press attack to take it. Returns false when there is nothing to take. */
+export function pickUp(w: World, f: Fighter, full: boolean) {
+  const i = w.items.findIndex((q, i) => (i >= SPOTS.length || !q.t) && Math.abs(q.x - f.x) < 11 && Math.abs(q.y - f.y) < 8 && wants(f, q));
+  if (i < 0) return false;
+  if (!full) return true; // the server decides; until then only skip the attack
+  const q = w.items[i], got = { ...q };
+  if (i >= SPOTS.length) w.items.splice(i, 1);
+  else { const kinds = SPOTS[i].kinds; q.turn++; q.kind = kinds[q.turn % kinds.length]; q.n = fullCount(q.kind); q.t = W.ITEM_BACK; }
+  take(w, f, got); return true;
 }
-function take(w: World, f: Fighter, q: Item, swap: boolean) {
-  const most = fullCount(q.kind);
+/** Not if we already have as many as we can carry. */
+const wants = (f: Fighter, q: Item) => (q.kind <= W.LAST_GUN ? (q.kind === f.gun ? f.ammo : 0) : q.kind <= W.LAST_CAN ? (q.kind - W.LAST_GUN === f.can ? f.cans : 0) : f.tool) < fullCount(q.kind);
+function take(w: World, f: Fighter, q: Item) {
+  const add = (have: number) => Math.min(fullCount(q.kind), have + q.n);
   if (q.kind <= W.LAST_GUN) {
-    if (q.kind === f.gun) { if (f.ammo >= most) return false; f.ammo = Math.min(most, f.ammo + q.n); return true; }
-    if (f.gun > 1 && f.ammo && !swap) return false;
-    if (f.gun > 1) drop(w, f.gun, f.ammo, f.x, f.y - 1);
-    f.gun = q.kind; f.ammo = q.n; f.coolT = 12; return true;
-  }
-  if (q.kind <= W.LAST_CAN) {
-    const can = q.kind - W.LAST_GUN;
-    if (can === f.can) { if (f.cans >= most) return false; f.cans = Math.min(most, f.cans + q.n); return true; }
-    if (f.cans && !swap) return false;
+    if (q.kind === f.gun) { f.ammo = add(f.ammo); return; }
+    if (f.gun > 1) drop(w, f.gun, f.ammo, f.x, f.y - 1); // what we held stays on the floor
+    f.gun = q.kind; f.ammo = q.n; f.coolT = 12;
+  } else if (q.kind <= W.LAST_CAN) {
+    const can = q.kind - W.LAST_GUN; if (can === f.can) { f.cans = add(f.cans); return; }
     if (f.cans) drop(w, f.can + W.LAST_GUN, f.cans, f.x, f.y - 1);
-    f.can = can; f.cans = q.n; return true;
-  }
-  if (f.tool >= most) return false; f.tool = Math.min(most, f.tool + q.n); return true;
+    f.can = can; f.cans = q.n;
+  } else f.tool = add(f.tool);
 }

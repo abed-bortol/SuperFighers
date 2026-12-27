@@ -2,7 +2,7 @@ import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import { GLASS, PROPS, ROOM, SPOTS, cargo } from '../../shared/map.ts';
 import { STRIKES } from '../../shared/melee.ts';
-import { CANS, FLAMER, GUNS, LAST_GUN, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, itemName } from '../../shared/weapons.ts';
+import { FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, itemName } from '../../shared/weapons.ts';
 import { muzzleY, throwSpeed } from '../../shared/arms.ts';
 import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, TUCK, isFalling, newWorld, step, type Fighter, type Tuning, type World } from '../../shared/sim.ts';
@@ -130,6 +130,7 @@ function look(f: Fighter): [string, number] {
     const s = STRIKES[f.strike], name = 'strike' + f.strike;
     return [name, Math.min(ANIM[name].length - 1, t < s.start && f.strike < 5 ? 0 : t <= s.active + .04 ? 1 : 2)];
   }
+  if (f.mode === 'ride') return ['dive', 5]; // lying on the rocket
   if (f.mode === 'aim') return [(f.crouch ? 'aimLow' : 'aim') + (GUNS[f.gun]?.long ? 'Long' : ''), Math.round((f.aim + 90) / 15)];
   if (f.mode === 'carried') return ['carried', Math.floor(t * 15) % 8];
   if (f.mode === 'down' && t < TUMBLE) return ['carried', (2 + Math.floor(t / TUMBLE * 8)) % 8];
@@ -179,9 +180,9 @@ function muzzle(f: Fighter, x: number, y: number) {
   const a = f.aim * Math.PI / 180, ux = Math.cos(a) * f.face, uy = -Math.sin(a), my = y + muzzleY(f) - f.y, far = AIM_HAND + barrel(f.gun);
   const puff = (n: number, spread: number, speed: number, colors: string[], life: number, size: number) => { for (let i = 0; i < n; i++) { const t = (Math.random() - .5) * spread, c = Math.cos(t), s = Math.sin(t), v = speed * (.4 + Math.random() * .6); bits.push({ x: x + ux * far, y: my + uy * far, vx: (ux * c - uy * s) * v, vy: (ux * s + uy * c) * v, life: life * (.5 + Math.random() * .5), color: colors[i % colors.length], size: size + i % 2, g: 0 }); } };
   if (f.gun === FLAMER) { puff(9, .4, 270, ['#fff4c8', '#ffe27a', '#ff9d3b', '#ff5a2f'], .28, 3); return; }
-  if (f.gun === SHOTGUN) { puff(16, .32, 900, ['#fff', '#ffe27a'], .13, 1); shake = Math.max(shake, .14); }
+  if (f.gun === SHOTGUN) { shake = Math.max(shake, .14); }
   puff(7, .7, 150, ['#fff', '#ffe27a', '#ff9d3b'], .12, 2); puff(3, 1, 45, ['#9aa7ab', '#6d7b80'], .4, 2);
-  if (f.gun !== S_ROCKET + 2) bits.push({ x: x + f.face * 6, y: my, vx: -f.face * (30 + Math.random() * 40), vy: -90, life: .5, color: '#ffc62e', size: 1, g: 500 }); // empty case
+  if (f.gun !== RPG) bits.push({ x: x + f.face * 6, y: my, vx: -f.face * (30 + Math.random() * 40), vy: -90, life: .5, color: '#ffc62e', size: 1, g: 500 }); // empty case
 }
 
 /** Bombs, flames, pickups, crates and drums. */
@@ -212,7 +213,7 @@ function drawThings(t: Things, dt: number, now: number, near: Shown[]) {
   while (rings.length && rings[0].t > .3) rings.shift();
   // Say what is on the floor when a fighter stands on it
   labels.forEach(l => { l.visible = false; });
-  near.forEach((s, i) => { const q = t.items.find(q => Math.abs(q.x - s.x) < 11 && Math.abs(q.y - s.y) < 8); if (!q || !labels[i]) return; const l = labels[i]; l.visible = true; l.text = `${s.me ? 'S' : '5'}: ${itemName(q.kind)}`; l.position.set(Math.round(view.x + q.x * view.scale.x), Math.round(view.y + (q.y + 5) * view.scale.x)); });
+  near.forEach((s, i) => { const q = s.f.mode === 'move' && t.items.find(q => Math.abs(q.x - s.x) < 11 && Math.abs(q.y - s.y) < 8); if (!q || !labels[i]) return; const l = labels[i]; l.visible = true; l.text = s.me ? 'S + F' : '5 + 7'; l.position.set(Math.round(view.x + q.x * view.scale.x), Math.round(view.y + (q.y + 5) * view.scale.x)); });
 }
 /** The weapon in a fighter's hands. */
 function drawGun(s: Shown) {
@@ -245,6 +246,15 @@ function effects(shown: Shown[], dt: number) {
   broken = [...world.broken];
 }
 
+/** A picture of what the fighter holds, with how much is left. */
+const shownGear: Record<string, string> = {};
+function showGear(id: string, kind: number, left: number, size: number) {
+  const key = kind + ':' + left; if (shownGear[id] === key) return; const fresh = shownGear[id]?.split(':')[0] !== String(kind); shownGear[id] = key;
+  const box = $(id), img = box.querySelector('img')!; box.hidden = !kind; if (!kind) return;
+  if (fresh) { const c = GEAR[kind]!.cv; img.src = c.toDataURL(); img.width = c.width * size; img.height = c.height * size; img.alt = itemName(kind); img.title = itemName(kind); }
+  box.querySelector('b')!.textContent = String(left); box.classList.toggle('empty', !left);
+}
+
 function render(now: number, alpha: number, dt: number) {
   const W = app.screen.width, H = app.screen.height;
   const shown = everyone(now, alpha), self = shown.find(s => s.me);
@@ -254,6 +264,7 @@ function render(now: number, alpha: number, dt: number) {
     const h = heroes[s.slot], [anim, n] = look(s.f), hurt = memory.get(s.slot)!.hurt;
     h.visible = true; h.texture = frames[s.crew][anim][n]; h.position.set(Math.round(s.x * 4) / 4, Math.round(s.y * 4) / 4 + 1);
     h.scale.x = s.f.mode === 'climb' ? 1 : s.f.face; h.tint = hurt && Math.floor(hurt * 16) % 2 === 0 ? '#ff6b57' : '#ffffff'; h.zIndex = s.me ? 1 : 0;
+    h.rotation = 0; if (s.f.mode === 'ride') { h.rotation = Math.atan2(s.f.vy, s.f.vx) + (s.f.face < 0 ? Math.PI : 0); h.position.y = s.y - 6; }
     h.alpha = s.f.safeT && s.f.mode === 'move' && s.f.safeT % 8 < 4 ? .45 : 1; // cannot be hit yet
     drawGun(s);
   }
@@ -305,8 +316,7 @@ function render(now: number, alpha: number, dt: number) {
   if (f) {
     $('health').style.width = f.health + '%'; $('health').style.background = f.health > 35 ? '#5fd38a' : '#ff6b57';
     $('energy').style.width = f.energy + '%';
-    $('gun').textContent = f.gun ? `${GUNS[f.gun]!.name}: ${f.ammo}` : 'No gun';
-    $('can').textContent = [f.cans ? `${CANS[f.can]!.name}: ${f.cans}` : '', f.tool ? `Pipe wrench: ${f.tool}` : ''].filter(Boolean).join(', ');
+    showGear('gun', f.gun, f.ammo, 5); showGear('can', f.cans ? f.can + LAST_GUN : 0, f.cans, 3); showGear('tool', f.tool ? LAST_GUN + 4 : 0, f.tool, 3);
   }
   $('who').textContent = CREW[crew].name;
 }

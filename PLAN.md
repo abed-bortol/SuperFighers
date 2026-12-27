@@ -46,10 +46,10 @@ strikes metal, and waves wash loose objects across the deck.
 |---|---|
 | Pistol | Starter, quick single shots |
 | SMG | Burst of six, low damage |
-| Magnum | Slow, hits hard |
+| Magnum | Slow. Head 40, body 30, legs 20 |
 | Shotgun | Strong and knocks down when close |
-| Sniper rifle | Fast and very strong, few shots |
-| RPG | Rocket that explodes on contact |
+| Sniper rifle | Few shots. Head kills, body 50, legs 30 |
+| RPG | Explodes on walls. A fighter it hits flies along and steers it into something, or someone |
 | Flamethrower | Short burst of fire that sets things alight |
 
 ### Modes
@@ -79,7 +79,7 @@ strikes metal, and waves wash loose objects across the deck.
 | Move / jump / crouch | W A S D | Arrow keys |
 | Attack / block | F / G | K / L |
 | Shoot / throw | H / J | ; / ' (practice room: 1 / 3) |
-| Pick up / swap | Walk over it / S | Walk over it / down |
+| Pick up / swap | S + F on it | Down + attack on it |
 
 All keys can be changed; gamepads are supported.
 
