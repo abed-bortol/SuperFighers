@@ -33,9 +33,13 @@ export class KeyBook {
     const arrows: Record<string, string> = { ArrowLeft: '\u2190', ArrowRight: '\u2192', ArrowUp: '\u2191', ArrowDown: '\u2193' };
     return this.printed[code] ?? arrows[code] ?? code.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ').replace(/([a-z])([A-Z])/g, '$1 $2');
   }
-  /** The names of an action's keys. The same number on the pad and in the top row counts once. */
-  names(set: KeySet, action: number) { const c = this.keys[set][action]; return c.filter(x => !x.startsWith('Numpad') || !c.includes(x.replace('Numpad', 'Digit'))).map(x => this.name(x)); }
-  short(set: KeySet, action: number) { return this.names(set, action)[0]; }
+  /** The names of an action's keys, for the settings. The numbers above the letters and those on the right are different keys, so say which. */
+  names(set: KeySet, action: number) {
+    const c = this.keys[set][action], both = (x: string) => c.includes(x.replace('Numpad', 'Digit')) && c.includes(x.replace('Digit', 'Numpad'));
+    return c.filter(x => !(/^Numpad\d/.test(x) && both(x))).map(x => { const n = /^(Digit|Numpad)(\d)$/.exec(x); return n ? `${n[2]} (${both(x) ? 'top or right' : n[1] === 'Digit' ? 'top' : 'right'})` : this.name(x); });
+  }
+  /** A short name for the help and the keys shown in the game: "4", or "Num 4" when only the one on the right works. */
+  short(set: KeySet, action: number) { const c = this.keys[set][action]; return this.name(c.find(x => !x.startsWith('Numpad')) ?? c[0]); }
 }
 /** Keys the browser or the game needs for something else. */
 export const forbidden = (code: string) => !code || /^(Escape|Tab|F\d+|Control|Meta|Alt|OS|ContextMenu|CapsLock|NumLock|ScrollLock|PrintScreen|Pause|Browser|Audio|Media|Launch)/.test(code);

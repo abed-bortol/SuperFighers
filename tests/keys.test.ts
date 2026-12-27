@@ -24,4 +24,10 @@ describe('keys', () => {
     for (const bad of ['x', '{}', '{"keys":{"solo":[]}}', '{"keys":{"solo":[[1]],"one":3}}']) expect(book(bad).b.keys).toEqual(standardKeys()); again.reset(); expect(again.keys).toEqual(standardKeys());
     expect(['Escape', 'Tab', 'F5', 'ControlLeft', 'MetaLeft', '', 'KeyF', 'ShiftLeft', 'Enter'].map(forbidden)).toEqual([true, true, true, true, true, true, false, false, false]);
   });
+  it('the numbers above the letters and on the right are different keys', () => {
+    const { b } = book(); expect(b.names('two', 0)).toEqual(['4 (top or right)']);
+    expect(b.change('one', 4, 'Digit2', '2')).toBe(''); expect(b.change('two', 3, 'Numpad2', '2')).toBe('');
+    expect([b.bits('one', 'Digit2'), b.bits('two', 'Digit2'), b.bits('one', 'Numpad2'), b.bits('two', 'Numpad2')]).toEqual([Btn.attack, 0, 0, Btn.down]); expect([b.names('one', 4), b.names('two', 3), b.short('one', 4), b.short('two', 3)]).toEqual([['2 (top)'], ['2 (right)'], '2', 'Num 2']);
+    b.change('one', 5, 'Digit4', '4'); expect([b.bits('one', 'Digit4'), b.bits('two', 'Digit4'), b.bits('two', 'Numpad4')]).toEqual([Btn.block, 0, Btn.left]); // player 2 keeps the one on the right
+  });
 });
