@@ -169,7 +169,7 @@ const spray = (n: number, x: number, y: number, color: string[], speed: number, 
 const tumble = (): [V3, number] => [[Math.random() - .5, Math.random() - .5, Math.random() - .5], 8 + Math.random() * 16];
 const drops = Array.from({ length: 420 }, () => ({ x: Math.random(), y: Math.random(), v: .8 + Math.random() * .5 }));
 
-const TUMBLE = .44; // one more turn on the floor before lying flat
+const TUMBLE = .44; // one turn in the air, after a hard hit
 function look(f: Fighter, firing: boolean): [string, number] {
   const t = f.modeT;
   if (f.mode === 'roll') return ['roll', Math.floor(t / DEFAULT_TUNING.rollTime * 6) % 4];
@@ -180,8 +180,9 @@ function look(f: Fighter, firing: boolean): [string, number] {
   if (f.mode === 'ride') return ['dive', 5]; // lying on the rocket
   if (f.perch && (f.mode === 'aim' || (firing && f.mode === 'climb'))) return ['climbAim', Math.round((f.aim + 90) / 15)];
   if (f.mode === 'aim' || (firing && f.mode === 'move' && f.grounded && Math.abs(f.vx) < 12)) return [(f.crouch ? 'aimLow' : 'aim') + (GUNS[f.gun]?.long ? 'Long' : ''), Math.round((f.aim + 90) / 15)];
-  if (f.mode === 'carried') return ['carried', Math.floor(t * 15) % 8];
-  if (f.mode === 'down' && t < TUMBLE) return ['carried', (2 + Math.floor(t / TUMBLE * 8)) % 8];
+  if (f.mode === 'carried') return ['carried', 0];
+  if (f.mode === 'down' && !f.grounded && t < TUMBLE && Math.abs(f.vx) > 120) return ['spin', (2 + Math.floor(t / TUMBLE * 8)) % 8];
+  if (f.mode === 'down' && t < .06) return ['spin', 1]; // tipping over
   if (f.mode === 'tuck') return ['roll', (1 + Math.floor(t / TUCK.time * 4)) % 4];
   if (f.mode === 'tumble') return ['tumble', Math.floor(t * 12) % 4];
   if (f.mode === 'dive') {
@@ -433,6 +434,8 @@ function inView(shown: Shown[]) {
   const m = world.match, left = shown.filter(s => standing(s.f)); if (!m || left.length) return m ? left : shown;
   const won = m.phase >= ROUND_OVER ? shown.filter(s => sideOf(m, s.slot) === m.winner) : []; return won.length ? won : shown; // the winner fell too, a moment later
 }
+/** Where someone lies on a diver, from the middle of the diver: ahead and down. */
+const OVER = [-3, -4];
 function render(now: number, alpha: number, dt: number) {
   showMap(world.map); const map = MAPS[here];
   const W = app.screen.width, H = app.screen.height;
@@ -444,6 +447,11 @@ function render(now: number, alpha: number, dt: number) {
     h.visible = true; h.texture = s.f.health < BLEEDS ? bleeding(s.crew, anim, n) : (fancy() ? bareFrames : frames)[s.crew][anim][n]; h.position.set(Math.round(s.x * 4) / 4, Math.round(s.y * 4) / 4 + 1);
     h.scale.x = anim === 'climb' ? 1 : s.f.face; h.tint = hurt && Math.floor(hurt * 16) % 2 === 0 ? '#ff6b57' : '#ffffff'; h.zIndex = s.me ? 1 : 0;
     h.rotation = 0; if (s.f.mode === 'ride') { h.rotation = Math.atan2(s.f.vy, s.f.vx) + (s.f.face < 0 ? Math.PI : 0); h.position.y = s.y - 6; }
+    const diver = s.f.mode === 'carried' && shown.find(o => o.f.carrying === s.slot);
+    if (diver) { // over the shoulder, leaning with the dive
+      const tilt = DIVE_TILTS[look(diver.f, false)[1]] ?? 0, a = tilt * Math.PI / 180 * diver.f.face, x = diver.f.face * OVER[0], y = OVER[1];
+      h.rotation = a; h.position.set(diver.x + x * Math.cos(a) - y * Math.sin(a), diver.y - 6 + x * Math.sin(a) + y * Math.cos(a)); h.zIndex = 1.2;
+    }
     h.alpha = s.f.safeT && s.f.mode === 'move' && s.f.safeT % 8 < 4 ? .45 : 1; // cannot be hit yet
     drawGun(s);
   }

@@ -74,7 +74,7 @@ export const CUTS: Record<string, [number, number, 0 | 1][]> = {
 };
 
 type V = [number, number];
-interface Pose { hip: V; chest: V; head: V; hands: [V, V]; feet: [V, V]; knees?: [V, V]; spin?: 0 | 1 | 2 | 3; pivot?: number; blink?: boolean; back?: boolean; tilt?: number; about?: number }
+interface Pose { hip: V; chest: V; head: V; hands: [V, V]; feet: [V, V]; knees?: [V, V]; spin?: 0 | 1 | 2 | 3; pivot?: number; blink?: boolean; back?: boolean; tilt?: number; about?: number; /** How round the back is. */ bend?: number }
 
 const base: Pose = { hip: [0, -9], chest: [0, -17], head: [1, -18], hands: [[5, -11], [-4, -10]], feet: [[3, 0], [-3, 0]] };
 const pose = (p: Partial<Pose>): Pose => ({ ...base, ...p });
@@ -134,8 +134,10 @@ export const ANIM: Record<string, Pose[]> = {
   // One frame per body angle, from nose up to nose down
   dive: DIVE_TILTS.map(tilt => pose({ hands: [[3, -30], [-1, -29]], feet: [[1, 0], [-2, -1]], spin: 1, pivot: -13, tilt })),
   tumble: [0, 1, 2, 3].map(s => ({ ...tuck, spin: s as 0 | 1 | 2 | 3 })),
-  // Taken along by someone's dive: loosely curled, going head over heels, then flat on their back
-  carried: Array.from({ length: 8 }, (_, i) => pose({ hip: [-2, -6], chest: [1, -13], head: [3, -12], hands: [[7, -6], [5, -4]],
+  // Taken along by someone's dive: hanging over their shoulder, face down, with a round back
+  carried: [pose({ hip: [-1, -8], chest: [0, -15], head: [3, -15], hands: [[8, -14], [7, -17]], feet: [[5, -1], [3, 0]], knees: [[2, -4], [0, -4]], spin: 1, pivot: -13, bend: 2, blink: true })],
+  // Knocked through the air: loosely curled, going head over heels
+  spin: Array.from({ length: 8 }, (_, i) => pose({ hip: [-2, -6], chest: [1, -13], head: [3, -12], hands: [[7, -6], [5, -4]],
     feet: [[6, -1], [2, 0]], knees: [[6, -7], [4, -6]], tilt: -45 * i, about: 10, blink: true })),
   down: [pose({ hands: [[2, -23], [-4, -8]], feet: [[3, 0], [-3, 0]], spin: 3, pivot: -13, blink: true })],
   ko: [pose({ hands: [[5, -14], [-4, -8]], feet: [[2, 0], [-3, -1]], spin: 1, pivot: -13, blink: true })],
@@ -217,7 +219,7 @@ export function drawFrame(c: Crew, p: Pose, bare = false, bleeding = false): HTM
   // Coat, chest down past the hips
   const len = p.hip[1] - p.chest[1] + (c.coat === 'long' ? 4 : c.coat === 'cape' ? 2 : 1);
   for (let y = 0; y <= len; y++) {
-    const t = y / Math.max(1, len), cx = Math.round(p.chest[0] + (p.hip[0] - p.chest[0]) * Math.min(1, t));
+    const t = y / Math.max(1, len), cx = Math.round(p.chest[0] + (p.hip[0] - p.chest[0]) * Math.min(1, t) - (p.bend ?? 0) * Math.sin(Math.PI * t));
     const half = c.coat === 'cape' ? 4 + Math.round(t * 2) : y === 0 ? 3 : 4;
     for (let x = -half; x <= half; x++) {
       let col = p.back ? (Math.abs(x) === half || !x ? k.C : k.c) : x < -1 - Math.round(t) ? k.C : k.c;
