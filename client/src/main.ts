@@ -219,7 +219,7 @@ function drawThings(t: Things, dt: number, now: number, near: Shown[]) {
   while (rings.length && rings[0].t > .3) rings.shift();
   // Say what is on the floor when a fighter stands on it
   labels.forEach(l => { l.visible = false; });
-  near.forEach((s, i) => { const q = s.f.mode === 'move' && t.items.find(q => Math.abs(q.x - s.x) < 11 && Math.abs(q.y - s.y) < 8); if (!q || !labels[i]) return; const l = labels[i]; l.visible = true; l.text = s.me ? 'S + F' : '5 + 7'; l.position.set(Math.round(view.x + q.x * view.scale.x), Math.round(view.y + (q.y + 5) * view.scale.x)); });
+  near.forEach((s, i) => { const q = s.f.mode === 'move' && t.items.find(q => Math.abs(q.x - s.x) < 11 && Math.abs(q.y - s.y) < 8); if (!q || !labels[i]) return; const l = labels[i]; l.visible = true; l.text = itemName(q.kind); l.position.set(Math.round(view.x + q.x * view.scale.x), Math.round(view.y + (q.y + 5) * view.scale.x)); });
 }
 /** The weapon in a fighter's hands. Guns only come out to aim and shoot. */
 function drawGun(s: Shown) {
