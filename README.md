@@ -32,8 +32,8 @@ the leaderboard: every round won is a point. Esc pauses when you play on one com
 
 ## Controls
 
-These are the standard keys. Settings, in the lobby, changes them for one player and for two players on
-one keyboard, and has the volume and the switch for the sound. There is no music.
+These are the standard keys. Settings, in the lobby, changes them for player 1 and for a second player on
+the same keyboard, and has the volume and the switch for the sound. There is no music.
 
 | Keys | Move |
 |---|---|

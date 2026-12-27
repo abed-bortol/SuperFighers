@@ -193,4 +193,4 @@ speeds and jump heights will be tuned by playing step 1.
 - **Step 7, rooms:** ready to try on the same network. Room codes, invite link, QR code, several rooms at
   once, and your place back after a lost connection or a refresh. Internet play comes with step 8.
 - **Lobby, settings and sound:** fighter cards with arrows, all maps on one screen, keys that can be changed
-  (one player, and both players on one keyboard), and sounds made in code, with volume and mute. No music.
+  (both players on one keyboard), and sounds made in code, with volume and mute. No music.

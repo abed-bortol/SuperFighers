@@ -6,7 +6,7 @@ import type { Sound } from './sound.ts';
 export interface Waiting { set: KeySet; action: number }
 export function drawKeys(box: HTMLElement, book: KeyBook, wait: Waiting | undefined, said: string, sound: Sound, act: { pick: (w: Waiting) => void; reset: () => void; done: () => void }) {
   const keep = (document.activeElement as HTMLElement | null)?.dataset?.key;
-  const inner = make('div', 'panel keyset'), table = make('table'), head = make('tr'), top = make('thead'), body = make('tbody'), sets: [KeySet, string, string][] = [['solo', 'One player', 'and online'], ['one', 'Player 1', 'two on this keyboard'], ['two', 'Player 2', 'two on this keyboard']];
+  const inner = make('div', 'panel keyset'), table = make('table'), head = make('tr'), top = make('thead'), body = make('tbody'), sets: [KeySet, string, string][] = [['one', 'Player 1', 'also alone and online'], ['two', 'Player 2', 'on the same keyboard']];
   head.append(make('td')); for (const [, name, more] of sets) { const h = make('th', '', name); h.scope = 'col'; h.append(make('small', '', more)); head.append(h); } top.append(head);
   ACTIONS.forEach((name, action) => {
     const row = make('tr'), h = make('th', '', name); h.scope = 'row'; row.append(h);

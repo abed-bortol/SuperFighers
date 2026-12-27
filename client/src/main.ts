@@ -10,7 +10,7 @@ import { AIM_HAND, ANIM, CREW, DIVE_TILTS, FOOT, PERCH, SIZE, drawFrame } from '
 import * as art from './scene.ts';
 import { WHEELS, wheel } from './themes.ts';
 import { frameAll, settle } from './camera.ts';
-import { NetGame, SlowLine, along, glide, type Shown, type Things } from './net.ts';
+import { NetGame, along, glide, type Shown, type Things } from './net.ts';
 import { BOT, EMPTY, GOALS, MAX_PLAYERS, PERSON, VERSION, notReady, roomCode, type Seat, type ToClient, type ToServer } from '../../shared/protocol.ts';
 import { sideOf, FIGHT, MATCH_OVER, READY, ROUND_OVER, TIDE_AT, TIDE_WARN, newMatch, seaOf, standing } from '../../shared/match.ts';
 import { botInput, newBrain, type Brain } from '../../shared/bots.ts';
@@ -51,7 +51,7 @@ let playing: 'menu' | 'practice' | 'match' = 'menu', paused = false, lobby = tru
 let entry = false, said = '', invite = false, lan: string[] = [], lanPick = 0;
 const brains = new Map<number, Brain>();
 /** Fighters played on this keyboard. */
-const human = (slot: number) => link ? slot === link.game.me : slot === 0 || (slot === 1 && pair());
+const human = (slot: number) => link ? slot === link.game.me : slot === 0 || (slot === 1 && secondPlays() && (two || !!world.match));
 
 function pickCrew(i: number) {
   crew = i; store.set('stormdock-crew', String(i)); link?.say({ t: 'crew', c: i }); if (seats[0]) { seats[0].crew = i; menuKey = ''; }
@@ -64,8 +64,8 @@ const book = new KeyBook(store.get('stormdock-keys'), text => store.set('stormdo
 let sheet: '' | 'maps' | 'keys' = '', waiting: Waiting | undefined, keyNote = '', keyTurn = 0;
 const down = new Set<string>();
 const tapped = [0, 0]; let two = false; // `two`: someone is playing the second fighter
-/** Are two people playing on this keyboard? Then both have their own keys. */
-const pair = () => !link && (seats[1].kind === PERSON || (two && !world.match));
+/** Can player 2 play on this keyboard now? In practice always, in a match only with a place in it. */
+const secondPlays = () => !link && (!world.match || seats[1].kind === PERSON);
 // `tapped` keeps very quick taps that start and end between two game steps
 const typing = (e: Event) => e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement;
 addEventListener('keydown', e => { // choosing a new key comes before everything else
@@ -82,15 +82,13 @@ addEventListener('keydown', e => {
   if (!$('menu').hidden) return; // the menu has its own keys
   if (e.code === 'Tab' && world.match) { down.add(e.code); e.preventDefault(); return; }
   if ((e.code === 'Space' || e.code === 'Enter') && e.target instanceof HTMLButtonElement) return;
-  // In practice the second fighter wakes up when one of its keys is pressed
-  if (!link && !world.match && !pair() && book.bits('two', e.code) && !book.bits('solo', e.code)) two = true;
-  const a = book.bits(pair() ? 'one' : 'solo', e.code), b = pair() ? book.bits('two', e.code) : 0; if (!a && !b) return;
+  const a = book.bits('one', e.code), b = secondPlays() ? book.bits('two', e.code) : 0; if (!a && !b) return; if (b) two = true;
   down.add(e.code); if (!e.repeat) { tapped[0] |= a; tapped[1] |= b; } e.preventDefault(); $('hint').hidden = true;
 });
 addEventListener('keyup', e => down.delete(e.code));
 addEventListener('blur', () => down.clear());
 document.addEventListener('visibilitychange', () => down.clear());
-const readInput = (p: 0 | 1) => { let b = tapped[p]; tapped[p] = 0; const set = p ? 'two' : pair() ? 'one' : 'solo'; if (!p || pair()) for (const c of down) b |= book.bits(set, c); return b; };
+const readInput = (p: 0 | 1) => { let b = tapped[p]; tapped[p] = 0; if (!p || secondPlays()) for (const c of down) b |= book.bits(p ? 'two' : 'one', c); return b; };
 
 // ---------- drawing ----------
 const wanted = store.get('stormdock-map');
@@ -98,7 +96,7 @@ let arena = wanted !== null && MAPS[+wanted] ? +wanted : CRANE_DECK; // the map 
 let world: World = newWorld(arena); // the room on this computer; online, the predicted one
 const app = new Application();
 await app.init({ resizeTo: $('stage'), background: '#071a21', antialias: false, preference: 'webgl' });
-$('stage').prepend(app.canvas);
+$('stage').prepend(app.canvas); new ResizeObserver(() => app.resize()).observe($('stage'));
 
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sky = new TilingSprite({ texture: Texture.EMPTY, width: 10, height: 380 });
@@ -209,7 +207,7 @@ function everyone(now: number, alpha: number): Shown[] {
   return world.fighters.flatMap((f, i) => {
     if (!f.active) return [];
     const p = Math.hypot(f.x - prev[i].x, f.y - prev[i].y) > 40 ? f : prev[i];
-    return { slot: i, f, x: p.x + (f.x - p.x) * alpha, y: p.y + (f.y - p.y) * alpha, crew: world.match ? seats[i].crew : (crew + i) % CREW.length, me: i === 0 };
+    return { slot: i, f, x: p.x + (f.x - p.x) * alpha, y: p.y + (f.y - p.y) * alpha, crew: world.match || (i === 1 && seats[1].kind) ? seats[i].crew : (crew + i) % CREW.length, me: i === 0 };
   });
 }
 
@@ -353,7 +351,7 @@ function showKeys(shown: Shown[], z: number) {
   caps.forEach((el, i) => {
     const s = who[i]; el.hidden = !s; if (!s) return;
     const live = world.fighters[s.slot], done = live?.code === s.f.code ? live.codeN : live?.mode === 'held' && !live.code ? 0 : s.f.codeN, key = `${s.slot} ${s.f.code} ${done}`;
-    if (capKey[i] !== key) { capKey[i] = key; el.replaceChildren(...escapeKeys(s.f.code).map((b, n) => { const c = document.createElement('kbd'); c.textContent = book.short(link || !pair() ? 'solo' : s.slot ? 'two' : 'one', Math.log2(b)); c.className = n < done ? 'done' : ''; return c; })); }
+    if (capKey[i] !== key) { capKey[i] = key; el.replaceChildren(...escapeKeys(s.f.code).map((b, n) => { const c = document.createElement('kbd'); c.textContent = book.short(!link && s.slot ? 'two' : 'one', Math.log2(b)); c.className = n < done ? 'done' : ''; return c; })); }
     const half = el.offsetWidth / 2 + 6; el.style.left = Math.max(half, Math.min(app.screen.width - half, view.x + s.x * z)) + 'px'; el.style.top = Math.max(46, view.y + (s.y - 38) * z) + 'px';
   });
 }
@@ -505,17 +503,12 @@ app.ticker.add(() => {
 Object.assign(window, { stormdock: { get world() { return world; }, get link() { return link; } } });
 
 // ---------- online ----------
-const slow = new SlowLine();
 const note = (text: string) => { $('net').textContent = text; };
-/** Write the chosen keys into the hint and the help below the game. */
+/** Write the chosen keys into the hint. */
 function tellKeys() {
   const k = (set: KeySet, ...a: number[]) => a.map(i => book.short(set, i)).join(' '), line = (set: KeySet) => `${k(set, 2, 0, 3, 1)} move, ${k(set, 4)} attack, ${k(set, 5)} block, ${k(set, 6)} shoot, ${k(set, 7)} throw`;
-  $('hint').textContent = link ? `Click here. ${line('solo')}` : `Click here. Player 1: ${line(pair() ? 'one' : 'solo')}. Player 2: ${line('two')}`;
-  document.querySelectorAll<HTMLElement>('[data-action]').forEach(e => { e.textContent = book.short('solo', Number(e.dataset.action)); });
-  $('two-help').textContent = `${line('two')}. Same moves as player 1. Change the keys in Settings`;
+  $('hint').textContent = link ? `Click here. ${line('one')}` : `Click here. Player 1: ${line('one')}. Player 2: ${line('two')}`;
 }
-// The help is written with the standard letters: mark each one, so that it can follow the settings
-for (const e of document.querySelectorAll('main dt, main dd')) if (e.id !== 'two-help') e.replaceChildren(...(e.textContent ?? '').split(/(\bA(?= (?:and|\/) D\b)|\b[WSDFGHJ]\b)/).map((t, i) => { if (i % 2 === 0) return t; const s = document.createElement('span'); s.dataset.action = String('ADWSFGHJ'.indexOf(t)); s.textContent = t; return s; }));
 function showMode() {
   document.body.classList.toggle('online', !!link);
   $('go-online').setAttribute('aria-pressed', String(!!link || entry)); $('go-local').setAttribute('aria-pressed', String(!link && !entry)); if (!link) note('');
@@ -539,7 +532,7 @@ function goOnline(code = '') {
   const mine: Link = { game: new NetGame(() => {}), say: () => {}, room, lost: false, close: () => { stop = true; clearInterval(beat); ws.close(1000); } }; // 1000: we left on purpose
   const open = () => {
     let dead = false, heard = performance.now(), fixes = 0; const line = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-    const say = (m: ToServer) => slow.pass(0, () => { if (!dead && line.readyState === line.OPEN) line.send(JSON.stringify(m)); });
+    const say = (m: ToServer) => { if (!dead && line.readyState === line.OPEN) line.send(JSON.stringify(m)); };
     const game = new NetGame(say);
     const drop = () => { // broken: keep showing the last picture and try again
       if (dead) return; dead = true; clearInterval(beat); try { line.close(4001); } catch { /* already closed */ } if (stop) return;
@@ -547,13 +540,13 @@ function goOnline(code = '') {
     };
     note(mine.lost ? 'Connection lost. Trying again...' : 'Connecting...');
     line.onopen = () => { heard = performance.now(); line.send(JSON.stringify({ t: 'join', v: VERSION, crew, room, key } satisfies ToServer)); };
-    line.onmessage = e => { heard = performance.now(); const text = String(e.data); slow.pass(1, () => {
-      if (dead || stop) return; const m = JSON.parse(text) as ToClient;
+    line.onmessage = e => { heard = performance.now(); 
+      if (dead || stop) return; const m = JSON.parse(String(e.data)) as ToClient;
       if (m.t === 'no') { dead = true; goEntry(m.why === 'room' ? `Room ${room} is not open. Check the code, or create a new room.` : REFUSED[m.why]); return; }
       game.receive(m, performance.now());
       if (m.t === 'hi') { const first = !mine.room; mine.room = room = m.room; if (first) invite = true; address(room); }
       else if (m.t === 's' && game.world && mine.game !== game) { mine.game = game; mine.say = say; mine.lost = false; tries = 0; menuKey = ''; }
-    }); };
+    };
     beat = window.setInterval(() => {
       if (performance.now() - heard > 4000) { drop(); return; } // the server talks all the time, so silence means trouble
       if (line.readyState !== line.OPEN || game.me < 0) return;
@@ -569,7 +562,5 @@ $('to-menu').onclick = e => { toMenu(); (e.currentTarget as HTMLElement).blur();
 $('fresh').onclick = e => { goLocal(); playing = 'practice'; (e.currentTarget as HTMLElement).blur(); };
 $('go-online').onclick = e => { if (link) { if (!world.match) lobby = true; invite = true; } else goEntry(); (e.currentTarget as HTMLElement).blur(); };
 $('go-local').onclick = e => { entry = false; goLocal(); playing = 'menu'; (e.currentTarget as HTMLElement).blur(); };
-for (const [id, set] of [['delay', (n: number) => { slow.delay = n; }], ['loss', (n: number) => { slow.loss = n / 100; }]] as const)
-  $<HTMLInputElement>(id).oninput = e => { const i = e.target as HTMLInputElement; set(Number(i.value)); $(id + '-out').textContent = i.value + (id === 'loss' ? '%' : ' ms'); };
 // Online play appears only when this page comes from a Stormdock server
 if (location.protocol.startsWith('http')) fetch('info').then(r => r.json()).then(i => { if (i?.game === 'stormdock') { $('modes').hidden = false; lan = Array.isArray(i.lan) ? i.lan : []; const asked = new URLSearchParams(location.search).get('room'); if (asked && roomCode(asked)) goOnline(roomCode(asked)); else goEntry(asked ? 'That invite link has no valid room code.' : ''); } }).catch(() => { /* no server: this computer only */ });

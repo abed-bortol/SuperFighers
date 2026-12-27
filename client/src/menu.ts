@@ -32,11 +32,11 @@ export function drawMenu(box: HTMLElement, st: MenuState, act: MenuActions) {
   const keep = (document.activeElement as HTMLElement | null)?.dataset?.key;
   const list = make('div', 'slots'), boss = isBoss(st);
   st.seats.forEach((s, i) => {
-    const mine = i === st.me, person = s.kind === PERSON, card = make('section', 'slot' + (s.kind ? '' : ' off') + (mine ? ' mine' : '')), mayChange = !st.online || mine || (boss && !person); card.style.setProperty('--team', TEAM_COLORS[s.team] || 'transparent');
+    const mine = i === st.me, person = s.kind === PERSON, card = make('section', 'slot' + (s.kind ? '' : ' off') + (mine ? ' mine' : '')), mayChange = !st.online || mine || (boss && !person); card.style.setProperty('--team', (s.kind && TEAM_COLORS[s.team]) || 'transparent');
     card.setAttribute('aria-label', `Place ${i + 1}`);
     const turn = (by: number) => { const b = arrow(by, `Place ${i + 1}: ${by < 0 ? 'fighter before' : 'next fighter'}`, () => act.seat(i, { crew: (s.crew + by + CREW.length) % CREW.length })); b.dataset.key = `m${by}${i}`; b.hidden = !s.kind || !mayChange; return b; };
     const hero = make('div', 'hero'); hero.append(turn(-1), portrait(s.crew), turn(1));
-    const kinds: [number, string][] = [[EMPTY, 'Nobody'], ...(!st.online && i === 1 ? [[PERSON, 'Player 2, same keyboard'] as [number, string]] : []), ...LEVELS.map((l, k) => [BOT + k, `Computer, ${l.toLowerCase()}`] as [number, string])];
+    const kinds: [number, string][] = [[EMPTY, 'Nobody'], ...(!st.online && i === 1 ? [[PERSON, 'Player 2'] as [number, string]] : []), ...LEVELS.map((l, k) => [BOT + k, `Computer, ${l.toLowerCase()}`] as [number, string])];
     card.append(hero, make('b', '', s.kind ? CREW[s.crew].name : 'Empty'));
     if (mine || (person && st.online)) card.append(make('p', 'whose', seatName(s, i, st.me, true) + (st.online && i === st.host ? ', room maker' : '')));
     else { const kind = choice(`Place ${i + 1}: who plays`, kinds, s.kind, n => act.seat(i, { kind: n })); kind.disabled = !mayChange; kind.dataset.key = 'k' + i; card.append(kind); }
