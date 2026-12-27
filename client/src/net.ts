@@ -158,11 +158,12 @@ export class SlowLine {
   delay = 0; // both ways together, in ms
   loss = 0; // 0 to 1
   private due = [0, 0];
+  private line: (() => void)[][] = [[], []];
   pass(way: 0 | 1, go: () => void) {
-    if (!this.delay && !this.loss) { if (performance.now() >= this.due[way]) { go(); return; } }
+    if (!this.delay && !this.loss) { if (!this.line[way].length) { go(); return; } }
     const now = performance.now(), half = this.delay / 2;
     const at = now + half * (0.9 + Math.random() * 0.2) + (Math.random() < this.loss ? Math.max(40, this.delay) : 0);
     this.due[way] = Math.max(this.due[way], at);
-    setTimeout(go, this.due[way] - now);
+    this.line[way].push(go); setTimeout(() => this.line[way].shift()!(), this.due[way] - now); // whichever timer is first, the first in line goes: a real connection never swaps messages
   }
 }
