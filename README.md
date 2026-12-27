@@ -60,7 +60,7 @@ the same keyboard, and has the volume and the switch for the sound. There is no 
 
 Nothing lies there at the start. Weapons and healing share the same places: 6 on small maps, 10 on big ones. After 3 to
 10 seconds something appears, by luck. It lies there for 5 seconds, blinking in the last one, and is gone if nobody takes
-it. The more damage something does, the rarer it is (`share` in `shared/weapons.ts`).
+it. Everything is equally likely.
 
 ## Effects
 

@@ -70,15 +70,5 @@ export const BOX = { x: 270, y: -160, upX: 110, upY: -430, damage: 20, push: 190
 export const SELF_DAMAGE = 0.6; // your own explosions hurt you less
 /** A weapon or healing lies on the ground for 5 seconds and blinks in the last one. The next comes 3 to 10 seconds after it is gone. */
 export const LIES = 300, BLINKS = 60, NEXT = [180, 600] as const;
-/** What one go does to a fighter: one press of the button, one throw, or three hits with the wrench. For healing, the health it gives. */
-export const power = (kind: number) => {
-  if (AID[kind]) return AID[kind].heal; if (kind === TOOL) return WRENCH.damage * 3;
-  if (kind > LAST_GUN) return SHOTS[S_FUSE + kind - LAST_GUN - 1].blast?.damage ?? 20; // the oil only burns
-  if (kind === FLAMER) return 20; if (kind === RPG) return 100; // a rocket that hits knocks out
-  const g = GUNS[kind]!; return SHOTS[g.shot!].damage * (kind === SHOTGUN ? PELLETS.count : g.burst ?? 1);
-};
-const total = Array.from({ length: MEDKIT }, (_, i) => 1 / power(i + 1)).reduce((a, b) => a + b);
-/** How often something appears, 0 to 1: twice the damage, half as often. */
-export const share = (kind: number) => 1 / power(kind) / total;
-/** What a number from 0 to 1 stands for. */
-export function anything(luck: number) { for (let kind = 1; kind < MEDKIT; kind++) if ((luck -= share(kind)) < 0) return kind; return MEDKIT; }
+/** Any weapon or healing, all equally likely, for a number from 0 to 1. */
+export const anything = (luck: number) => 1 + Math.floor(luck * MEDKIT);

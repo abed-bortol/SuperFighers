@@ -3,7 +3,7 @@ import { itemNear, mapOf, explode } from '../shared/arms.ts';
 import { MAPS, PROPS, SPOTS, cargo } from '../shared/map.ts';
 import { packWorld, unpackWorld } from '../shared/protocol.ts';
 import { Btn, hurt, newFighter, newWorld, step, type World } from '../shared/sim.ts';
-import { BLINKS, LIES, NEXT, TOOL, anything, power, share, BANDAGE, FLAMER, GUNS, MAGNUM, MEDKIT, PISTOL, RIFLE, RPG, SHOTGUN, SMG, SNIPER } from '../shared/weapons.ts';
+import { BLINKS, LIES, NEXT, TOOL, anything, BANDAGE, FLAMER, GUNS, MAGNUM, MEDKIT, PISTOL, RIFLE, RPG, SHOTGUN, SMG, SNIPER } from '../shared/weapons.ts';
 
 const { shoot: H, toss: J, left: L, right: R, up: U, down: D, block: G, attack: F } = Btn;
 const pair = (gap = 60, gun = PISTOL, x = 100) => { const w = newWorld(); w.items = w.items.map(q => ({ ...q, t: 1e9 })); w.fighters = [{ ...newFighter(x, 290), gun, ammo: GUNS[gun]!.ammo }, { ...newFighter(x + gap, 290), face: -1 }]; run(w, 2); return w; };
@@ -221,10 +221,7 @@ describe('what appears on the ground', () => {
     for (let t = 1; t < 20000; t++) { run(w, 1); w.items.forEach((q, i) => { const now = !q.t; if (now) kinds.add(q.kind); if (now === shown[i]) return; (now ? gaps : out).push(t - since[i]); shown[i] = now; since[i] = t; }); }
     expect(new Set(out)).toEqual(new Set([LIES])); expect(Math.min(...gaps)).toBeGreaterThanOrEqual(NEXT[0]); expect(Math.max(...gaps)).toBeLessThanOrEqual(NEXT[1]); expect(Math.max(...gaps) - Math.min(...gaps)).toBeGreaterThan(300); expect(kinds.size).toBeGreaterThan(10); expect(BLINKS).toBe(60);
   });
-  it('the more damage, the rarer, in exact proportion; healing counts by the health it gives', () => {
-    const n = 20000, seen: number[] = Array(15).fill(0); for (let i = 0; i < n; i++) seen[anything((i + .5) / n)]++;
-    for (let k = 1; k <= MEDKIT; k++) { expect(share(k) * power(k)).toBeCloseTo(share(1) * power(1), 9); expect(seen[k] / n).toBeCloseTo(share(k), 3); } expect(share(PISTOL)).toBeGreaterThan(share(SMG)); expect(share(SNIPER)).toBeGreaterThan(share(RPG));
-  });
+  it('everything is equally likely, healing too', () => { const seen: number[] = Array(15).fill(0); for (let i = 0; i < 1400; i++) seen[anything((i + .5) / 1400)]++; expect(seen).toEqual([0, ...Array(MEDKIT).fill(100)]); expect([anything(0), anything(.9999999)]).toEqual([PISTOL, MEDKIT]); });
   it('another start gives other weapons, the same start the same', () => { const list = (d: number) => { const w = away(1, d), k: number[] = []; for (let i = 0; i < 1500; i++) { run(w, 1); w.items.forEach(q => { if (!q.t && q.left === LIES) k.push(q.kind); }); } return k.join(); }; expect(list(5)).toBe(list(5)); expect(list(5)).not.toBe(list(6)); });
   it('a dropped gun also vanishes after 5 seconds, and browsers know how long is left', () => { const w = away(); w.items.push({ kind: SMG, x: 300, y: 290, n: 9, t: LIES, left: 0 }); run(w, 250); expect(unpackWorld(packWorld(w)).items.at(-1)).toMatchObject({ kind: SMG, left: 50, t: 0 }); run(w, 50); expect(w.items).toHaveLength(SPOTS.length); });
 });
