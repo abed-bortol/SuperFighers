@@ -42,7 +42,8 @@ describe('boxes and drums', () => {
     const id = MAPS.findIndex(m => m.name === 'Wind Yard');
     for (const x of [130, 145, 155, 160, 165, 170]) for (const h of [18, 20]) {
       const w = newWorld(id), k = MAPS[id].props.findIndex(p => p.h === h); w.props.forEach((p, i) => { if (i !== k) p.hp = 0; }); w.fighters = [newFighter(x, 560)]; Object.assign(w.props[k], { x: x + 6, y: 560 - h }); run(w, 3); lift(w); expect(w.fighters[0].mode).toBe('hold'); run(w, 2, F); run(w, 90);
-      expect(w.props[k].x - x, `${x} ${h}`).toBeGreaterThan(55); expect(w.fighters[0].health).toBeGreaterThan(80);
+      expect(w.props[k].x, `${x} ${h}`).toBeGreaterThan(189); // right through
+      expect(w.fighters[0].health).toBeGreaterThan(80);
     }
   });
   it('shooting a drum someone carries blows it up over their head', () => {
