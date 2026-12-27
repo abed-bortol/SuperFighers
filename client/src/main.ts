@@ -56,11 +56,11 @@ $('copy').onclick = async () => {
 
 // ---------- the match on this computer ----------
 /** Who plays in a match on this computer. The first place is always yours. */
-let seats: Seat[] = [], goal = 2, menuKey = '';
-try { const s = JSON.parse(store.get('stormdock-seats') ?? 'null'); if (Array.isArray(s?.seats) && s.seats.length === MAX_PLAYERS && s.seats.every((q: Seat) => q.kind >= 0 && q.kind <= BOT + 2 && CREW[q.crew] && q.team >= 0 && q.team < 5)) { seats = s.seats; if (GOALS.includes(s.goal)) goal = s.goal; } } catch { /* ignore bad data */ }
+let seats: Seat[] = [], goal = 2, rise = false, menuKey = '';
+try { const s = JSON.parse(store.get('stormdock-seats') ?? 'null'); if (Array.isArray(s?.seats) && s.seats.length === MAX_PLAYERS && s.seats.every((q: Seat) => q.kind >= 0 && q.kind <= BOT + 2 && CREW[q.crew] && q.team >= 0 && q.team < 5)) { seats = s.seats; rise = s.rise === true; if (GOALS.includes(s.goal)) goal = s.goal; } } catch { /* ignore bad data */ }
 if (!seats.length) seats = Array.from({ length: MAX_PLAYERS }, (_, i) => ({ kind: i && i < 4 ? BOT + (i > 1 ? 0 : 1) : EMPTY, crew: (crew + i) % CREW.length, team: 0 }));
 seats[0].kind = PERSON; for (const [i, q] of seats.entries()) if (i > 1 && q.kind === PERSON) q.kind = EMPTY;
-const saveSeats = () => store.set('stormdock-seats', JSON.stringify({ seats, goal }));
+const saveSeats = () => store.set('stormdock-seats', JSON.stringify({ seats, goal, rise }));
 /** On this computer: the menu, walking around, or a match. Online the server decides, and `lobby` only shows or hides the menu. */
 let playing: 'menu' | 'practice' | 'match' = 'menu', paused = false, lobby = true;
 const brains = new Map<number, Brain>();
@@ -356,15 +356,8 @@ function showKeys(shown: Shown[], z: number) {
   });
 }
 
-/** In a match: the people, and as many of the nearest others as fit without everyone getting tiny. */
-function inView(shown: Shown[]) {
-  const alive = shown.filter(s => standing(s.f)), people = alive.filter(s => link ? link.game.seats[s.slot]?.kind === PERSON : human(s.slot)); if (!alive.length) return shown;
-  const mine = people.filter(s => human(s.slot)), all = mine.length ? [...people] : [...alive.slice(0, 1)], c = all[0]; let left = Math.min(...all.map(s => s.x)), right = Math.max(...all.map(s => s.x));
-  for (const s of alive.filter(s => !all.includes(s)).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))) {
-    const l = Math.min(left, s.x), q = Math.max(right, s.x); if (q - l > 620 && all.length > 1) continue; if (q - l > 900) continue; left = l; right = q; all.push(s);
-  }
-  return all;
-}
+/** Everyone is always in the picture. In a match, those who are out no longer count. */
+function inView(shown: Shown[]) { const left = shown.filter(s => standing(s.f)); return world.match && left.length ? left : shown; }
 function render(now: number, alpha: number, dt: number) {
   showMap(world.map); const map = MAPS[here];
   const W = app.screen.width, H = app.screen.height;
@@ -383,7 +376,7 @@ function render(now: number, alpha: number, dt: number) {
   // Camera: close when everyone is together, wide enough for all of them when they spread out
   const x = self?.x ?? (cam.x || map.w / 2), y = self?.y ?? cam.y + 34, f = self?.f, aspect = W / H;
   const want = 380 + Math.min(1, Math.hypot(f?.vx ?? 0, f?.vy ?? 0) / 330) * 90 + Math.max(0, map.sea - 144 - y) * .5;
-  const near = Math.max(300, Math.min(want, 330 * aspect)), group = world.match ? inView(shown) : link || two ? shown : shown.slice(0, 1);
+  const near = Math.max(300, Math.min(want, 330 * aspect)), group = inView(shown);
   if (Number.isNaN(cam.x)) Object.assign(cam, { x, y: y - 34, wide: near }); // a new map: start at our fighter
   const goal = group.length > 1 ? frameAll(group, near, aspect, map) : { x: x + (f?.face ?? 0) * 26, y: y - 34, wide: near };
   const ease = (r: number) => 1 - Math.exp(-dt * r);
@@ -451,11 +444,11 @@ function render(now: number, alpha: number, dt: number) {
 }
 
 // ---------- menu, results and calls ----------
-const state = (): MenuState => link ? { seats: link.game.seats, goal: link.game.goal, map: arenaFor(world.map), me: link.game.me, online: true, running: !!world.match } : { seats, goal, map: arenaFor(arena), me: 0, online: false, running: playing === 'match' };
+const state = (): MenuState => link ? { seats: link.game.seats, goal: link.game.goal, rise: link.game.rise, map: arenaFor(world.map), me: link.game.me, online: true, running: !!world.match } : { seats, goal, rise, map: arenaFor(arena), me: 0, online: false, running: playing === 'match' };
 function chooseMap(i: number) { if (link) { if (world.map !== i) link.say({ t: 'map', m: i }); } else { arena = i; store.set('stormdock-map', String(i)); const was = playing; goLocal(); playing = was === 'practice' ? was : 'menu'; } }
 function startMatch() {
   if (link) { link.say({ t: 'start' }); return; } if (notReady(seats)) return;
-  arena = arenaFor(arena); world = newMatch(arena, seats.map(s => s.kind ? s.team : -1), goal); here = -1; seenRound = 0; playing = 'match'; paused = false; two = false; menuKey = ''; down.clear();
+  arena = arenaFor(arena); world = newMatch(arena, seats.map(s => s.kind ? s.team : -1), goal, rise); here = -1; seenRound = 0; playing = 'match'; paused = false; two = false; menuKey = ''; down.clear();
   brains.clear(); seats.forEach((s, i) => { if (s.kind >= BOT) brains.set(i, newBrain(s.kind - BOT)); }); $('hint').hidden = true;
 }
 function toMenu() { if (link) { if (world.match) link.say({ t: 'stop' }); lobby = true; } else { goLocal(); playing = 'menu'; } menuKey = ''; }
@@ -463,7 +456,7 @@ function toMenu() { if (link) { if (world.match) link.say({ t: 'stop' }); lobby 
 function overlay() {
   $('fresh').hidden = !!link || playing !== 'practice';
   const box = $('menu'), m = world.match, st = state(), open = link ? lobby && !m : playing === 'menu', ready = !link || (link.game.me >= 0 && st.seats.length > 0);
-  const key = m?.phase === MATCH_OVER ? 'over' + m.winner + JSON.stringify(st.seats) : paused ? 'pause' : open && ready ? 'menu' + st.map + st.goal + st.online + st.me + JSON.stringify(st.seats) : 'none';
+  const key = m?.phase === MATCH_OVER ? 'over' + m.winner + JSON.stringify(st.seats) : paused ? 'pause' : open && ready ? 'menu' + st.map + st.goal + st.rise + st.online + st.me + JSON.stringify(st.seats) : 'none';
   if (key !== menuKey) {
     menuKey = key;
     if (key === 'none') { box.hidden = true; box.replaceChildren(); }
@@ -471,7 +464,7 @@ function overlay() {
     else if (m?.phase === MATCH_OVER) drawResults(box, m, st, startMatch, toMenu);
     else drawMenu(box, st, {
       seat: (i, s) => { if (link) { link.say({ t: 'seat', i, s }); if (i === link.game.me && s.crew !== undefined) pickCrew(s.crew); return; } Object.assign(seats[i], s); saveSeats(); if (!i && s.crew !== undefined) pickCrew(s.crew); menuKey = ''; },
-      goal: n => { if (link) link.say({ t: 'goal', n }); else { goal = n; saveSeats(); menuKey = ''; } }, map: chooseMap, start: startMatch,
+      goal: n => { if (link) link.say({ t: 'goal', n }); else { goal = n; saveSeats(); menuKey = ''; } }, rise: on => { if (link) link.say({ t: 'rise', on }); else { rise = on; saveSeats(); menuKey = ''; } }, map: chooseMap, start: startMatch,
       walk: () => { if (link) lobby = false; else { goLocal(); playing = 'practice'; } menuKey = ''; $('hint').hidden = false; }, leave: toMenu,
     });
   }
@@ -479,7 +472,7 @@ function overlay() {
   if (points !== boardKey) { boardKey = points; board.hidden = !points; if (points) drawBoard(board, m!, st); }
   let big = '', small = '';
   if (m?.phase === READY) { big = `Round ${m.round}`; small = goalText(m.goal); }
-  else if (m?.phase === FIGHT) { if (m.t < 50) big = 'Fight!'; else if (m.t > TIDE_WARN && m.t < TIDE_AT + 90) { big = 'The water is rising'; small = 'Climb!'; } }
+  else if (m?.phase === FIGHT) { if (m.t < 50) big = 'Fight!'; else if (m.rise && m.t > TIDE_WARN && m.t < TIDE_AT + 90) { big = 'The water is rising'; small = 'Climb!'; } }
   else if (m?.phase === ROUND_OVER) { const who = m.winner && winnerName(m, m.winner, st.seats, st.me, st.online); big = !who ? 'Nobody wins this round' : who === 'You' ? 'You win the round' : `${who} wins the round`; }
   if (callKey !== big) { callKey = big; const s = document.createElement('small'); s.textContent = small; $('call').replaceChildren(...(big ? [big, s] : [])); $('call').style.color = m?.phase === ROUND_OVER && m.winner < 10 ? TEAM_COLORS[m.winner] ?? '' : ''; }
 }

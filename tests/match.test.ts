@@ -7,7 +7,7 @@ import { navOf, routes } from '../shared/nav.ts';
 import { Btn, step, type World } from '../shared/sim.ts';
 
 const run = (w: World, n: number, keys: number[] = []) => { for (let i = 0; i < n; i++) step(w, keys); };
-const fighting = (teams: number[], goal = 2, map = PRACTICE) => { const w = newMatch(map, teams, goal); run(w, READY_TICKS); expect(w.match!.phase).toBe(FIGHT); return w; };
+const fighting = (teams: number[], goal = 2, map = PRACTICE, rise = false) => { const w = newMatch(map, teams, goal, rise); run(w, READY_TICKS); expect(w.match!.phase).toBe(FIGHT); return w; };
 const beside = (w: World) => { const [a, b] = w.fighters; Object.assign(a, { x: 130, y: 290, face: 1, vx: 0, vy: 0 }); Object.assign(b, { x: 148, y: 290, face: -1, vx: 0, vy: 0 }); };
 
 describe('a match', () => {
@@ -49,9 +49,9 @@ describe('a match', () => {
       expect(o.mode).toBe('carried'); o.fallFrom = 100; run(w, 90); expect(o.mode).not.toBe('carried'); expect(o.health < 100).toBe(hurt);
     }
   });
-  it('the water rises after a minute, on every map, until nobody is dry', () => {
+  it('if chosen, the water rises after a minute, on every map, until nobody is dry', () => {
     MAPS.forEach((m, map) => {
-      const w = fighting([0, 0], 1, map); w.match!.t = TIDE_AT; const sea = seaOf(w); run(w, 60); expect(seaOf(w)).toBeLessThan(sea);
+      const calm = fighting([0, 0], 1, map), w = fighting([0, 0], 1, map, true); w.match!.t = calm.match!.t = TIDE_AT; const sea = seaOf(w); run(calm, 60); expect(seaOf(calm)).toBe(sea); run(w, 60); expect(seaOf(w)).toBeLessThan(sea);
       const top = Math.min(...m.platforms.map(p => p.y), ...m.solids.filter(b => b.y > 0).map(b => b.y)); w.match!.tide = m.sea - top + 60; run(w, DECIDE + 80); expect(w.match!.phase, m.name).not.toBe(FIGHT);
     });
   });

@@ -21,8 +21,10 @@ export interface Brain {
   skip: number; bad: number; sulk: number; same: number; at: number;
   /** Stepping back for a run-up. */
   back: boolean;
+  /** Ticks left of simply walking away from where we are stuck, to the right or (below 0) to the left. */
+  off: number;
 }
-export const newBrain = (level: number): Brain => ({ level, path: [], think: 0, foe: -1, fire: 40, hit: 0, aim: 0, low: 0, sprint: 0, roll: 0, stuck: 0, x: 0, y: 0, dodge: 0, key: 0, pause: 0, begun: -1, want: -1, skip: -1, bad: -1, sulk: 0, same: 0, at: -1, back: false });
+export const newBrain = (level: number): Brain => ({ level, path: [], think: 0, foe: -1, fire: 40, hit: 0, aim: 0, low: 0, sprint: 0, roll: 0, stuck: 0, x: 0, y: 0, dodge: 0, key: 0, pause: 0, begun: -1, want: -1, skip: -1, bad: -1, sulk: 0, same: 0, at: -1, back: false, off: 0 });
 const RANGE = [0, 260, 210, 280, 105, 460, 300, 56, 280]; // from how far each gun is worth firing
 const { left: L, right: R, up: U, down: D, attack: F, block: G, shoot: H, toss: J } = Btn;
 const middle = (o: Fighter) => o.y - heightOf(o) / 2;
@@ -77,7 +79,7 @@ function decide(w: World, i: number, b: Brain): number {
   }
   if (f.mode === 'carried' || f.mode === 'down') return 0;
 
-  const nav = navOf(w.map), here = f.grounded ? nav.near(f.x, f.y) : -1, lost = f.grounded && f.mode === 'move' && !w.fighters.some(o => o.holding === i) && walls(w).some(o => o.w < 30 && o.h < 30 && Math.abs(o.y - f.y) < 1 && f.x + HALF > o.x && f.x - HALF < o.x + o.w), sea = seaOf(w), rising = !!w.match && w.match.t > TIDE_AT - 240 && sea - f.y < 200;
+  const nav = navOf(w.map), here = f.grounded ? nav.near(f.x, f.y) : -1, lost = f.grounded && f.mode === 'move' && !w.fighters.some(o => o.holding === i) && walls(w).some(o => o.w < 30 && o.h < 30 && Math.abs(o.y - f.y) < 1 && f.x + HALF > o.x && f.x - HALF < o.x + o.w), sea = seaOf(w), rising = !!w.match?.rise && w.match.t > TIDE_AT - 240 && sea - f.y < 200;
   const moving = b.path[0]?.edge.way, busy = f.mode === 'climb' || (moving && moving !== 'walk' && !f.grounded);
 
   // ---- Decide where to go, a few times a second ----
@@ -196,7 +198,10 @@ function decide(w: World, i: number, b: Brain): number {
     return Math.abs(dy) < 24 && far > 14 ? to | ahead(w, f, Math.sign(dx)) : b.stuck > 90 ? (luck(14) < 0.5 ? L : R) | (luck(15) < 0.3 ? U : 0) : 0;
   }
   const a = nav.spots[step.at], q = nav.spots[step.edge.to], way = step.edge.way, go = (x: number, slack = 3) => f.x < x - slack ? R : f.x > x + slack ? L : 0;
-  if (b.stuck > 70) { b.stuck = 30; b.think = 0; b.path = []; b.sprint = 0; return (luck(16) < 0.5 ? L : R) | (luck(17) < 0.6 ? fresh(U) : fresh(F)); }
+  if (b.off) { const d = Math.sign(b.off); b.off -= d; return (d > 0 ? R : L) | (b.stuck > 12 ? fresh(U) : 0); }
+  if (b.stuck > 70) {
+    if (b.stuck > 95 || luck(20) < 0.5) b.off = luck(21) < 0.5 ? 34 : -34;
+    b.stuck = 30; b.think = 0; b.path = []; b.sprint = 0; return (luck(16) < 0.5 ? L : R) | (luck(17) < 0.6 ? fresh(U) : fresh(F)); }
   if (f.grounded && way !== 'up' && way !== 'down' && Math.abs(f.y - a.y) > 20 && Math.abs(f.y - q.y) > 20) { if (way === 'leap') { b.bad = step.edge.to; b.sulk = 600; } b.path = []; b.think = 0; return 0; }
   switch (way) {
     case 'walk': case 'pass': {

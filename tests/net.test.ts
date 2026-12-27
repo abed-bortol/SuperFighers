@@ -194,8 +194,8 @@ describe('online', () => {
     const b = await join(g.port); await wait(80); expect(b.net.me).toBe(1); expect(people(a.net)).toBe(2);
   });
   it('endless rounds online: points start at zero for a new person, and it stops when one is left alone', async () => {
-    const g = await serve(), a = await join(g.port), b = await join(g.port); await wait(80); a.ws.send(JSON.stringify({ t: 'goal', n: 0 })); a.ws.send(JSON.stringify({ t: 'goal', n: 7 })); a.ws.send(JSON.stringify({ t: 'start' })); await wait(100);
-    expect(b.net.world!.match!.goal).toBe(0); g.world.match!.wins = [9, 4, 0, 0, 0, 0, 0, 0]; const c = await join(g.port); await wait(80); expect(c.net.world!.match!.wins).toEqual([9, 4, 0, 0, 0, 0, 0, 0]);
+    const g = await serve(), a = await join(g.port), b = await join(g.port); await wait(80); a.ws.send(JSON.stringify({ t: 'goal', n: 0 })); a.ws.send(JSON.stringify({ t: 'goal', n: 7 })); a.ws.send(JSON.stringify({ t: 'rise', on: true })); a.ws.send(JSON.stringify({ t: 'rise', on: 'x' })); a.ws.send(JSON.stringify({ t: 'start' })); await wait(100);
+    expect(b.net.world!.match).toMatchObject({ goal: 0, rise: true }); expect(b.net.rise).toBe(true); g.world.match!.wins = [9, 4, 0, 0, 0, 0, 0, 0]; const c = await join(g.port); await wait(80); expect(c.net.world!.match!.wins).toEqual([9, 4, 0, 0, 0, 0, 0, 0]);
     b.ws.close(); await wait(80); const d = await join(g.port); await wait(80); expect(d.net.me).toBe(1); expect(d.net.world!.match!.wins[1]).toBe(0);
     c.ws.close(); d.ws.close(); await wait(100); expect(g.world.match).toBeUndefined(); expect(a.net.world!.match).toBeUndefined();
   });

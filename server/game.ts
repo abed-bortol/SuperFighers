@@ -17,7 +17,7 @@ const WAIT_FOR = 2; // inputs kept in hand to hide small delivery gaps
 export function startGame(port: number, page: string, map = CRANE_DECK) {
   let { starts } = MAPS[map], changed = 0;
   const players = new Map<number, Player>(), brains = new Map<number, Brain>();
-  const nobody = (i: number): Seat => ({ kind: EMPTY, crew: i % CREWS, team: 0 }), seats = Array.from({ length: MAX_PLAYERS }, (_, i) => nobody(i)); let goal = 2;
+  const nobody = (i: number): Seat => ({ kind: EMPTY, crew: i % CREWS, team: 0 }), seats = Array.from({ length: MAX_PLAYERS }, (_, i) => nobody(i)); let goal = 2, rise = false;
   const world: World = { tick: 0, ...freshRoom(map), fighters: starts.map(p => ({ ...newFighter(p.x, p.y), active: false })) };
 
   const http = createServer(async (req, res) => {
@@ -33,7 +33,7 @@ export function startGame(port: number, page: string, map = CRANE_DECK) {
 
   const send = (ws: WebSocket, m: ToClient) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); };
   const everyone = (m: ToClient) => { for (const p of players.values()) send(p.ws, m); };
-  const who = () => everyone({ t: 'who', p: seats, goal });
+  const who = () => everyone({ t: 'who', p: seats, goal, rise });
   const range = (n: unknown, most: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= most;
   /** Back to walking around freely, without a match. */
   const free = () => { brains.clear(); Object.assign(world, freshRoom(map), { match: undefined, fighters: starts.map((p, i) => ({ ...newFighter(p.x, p.y), face: p.face ?? 1, active: players.has(i) })) }); };
@@ -52,7 +52,7 @@ export function startGame(port: number, page: string, map = CRANE_DECK) {
         if (!m.goal && new Set(m.teams.flatMap((t, i) => t < 0 ? [] : [sideOf(m, i)])).size < 2) free(); // nobody left to play against, and it would never end
       }
       who();
-      if (!players.size) { free(); seats.forEach((_, i) => { seats[i] = nobody(i); }); goal = 2; } // an empty room is a fresh room
+      if (!players.size) { free(); seats.forEach((_, i) => { seats[i] = nobody(i); }); goal = 2; rise = false; } // an empty room is a fresh room
     });
     ws.on('message', raw => {
       let m: any; try { m = JSON.parse(String(raw)); } catch { return; }
@@ -77,9 +77,10 @@ export function startGame(port: number, page: string, map = CRANE_DECK) {
         if (!own && range(m.s.kind, BOT + 2) && m.s.kind !== PERSON) s.kind = m.s.kind;
         who();
       } else if (m.t === 'goal' && me && !world.match && GOALS.includes(m.n)) { goal = m.n; who(); }
+      else if (m.t === 'rise' && me && !world.match && typeof m.on === 'boolean') { rise = m.on; who(); }
       else if (m.t === 'start' && me && (!world.match || world.match.phase === MATCH_OVER)) {
         if (notReady(seats, 2)) return; brains.clear(); seats.forEach((s, i) => { if (s.kind >= BOT) brains.set(i, newBrain(s.kind - BOT)); });
-        map = arenaFor(map); starts = MAPS[map].starts; const { tick } = world; Object.assign(world, newMatch(map, seats.map(s => s.kind ? s.team : -1), goal), { tick }); who();
+        map = arenaFor(map); starts = MAPS[map].starts; const { tick } = world; Object.assign(world, newMatch(map, seats.map(s => s.kind ? s.team : -1), goal, rise), { tick }); who();
       } else if (m.t === 'stop' && me && world.match) { free(); who(); }
       else if (m.t === 'map' && me && (!world.match || world.match.phase === MATCH_OVER) && Number.isInteger(m.m) && MAPS[m.m] && m.m !== map && Date.now() - changed > 300) {
         map = m.m; changed = Date.now(); ({ starts } = MAPS[map]); free();

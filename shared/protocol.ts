@@ -6,7 +6,7 @@ import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
 /** How many fighters there are to pick from. */
 export const CREWS = 9;
-export const VERSION = 27;
+export const VERSION = 28;
 export const MAX_PLAYERS = 8;
 export const SNAPSHOT_EVERY = 1; // ticks, so 60 per second
 
@@ -28,12 +28,13 @@ export type ToServer =
   | { t: 'map'; m: number } // play on another map, for everyone
   | { t: 'seat'; i: number; s: Partial<Seat> } // your own team, or a computer fighter in a free place
   | { t: 'goal'; n: number }
+  | { t: 'rise'; on: boolean } // rising water
   | { t: 'start' } | { t: 'stop' } // a match, for everyone
   | { t: 'ping'; n: number };
 export type ToClient =
   | { t: 'hi'; i: number }
   | { t: 'no'; why: 'full' | 'version' }
-  | { t: 'who'; p: Seat[]; goal: number } // one seat for each place
+  | { t: 'who'; p: Seat[]; goal: number; rise: boolean } // one seat for each place
   | { t: 's'; k: number; m: number; a: number; b: PackedMatch | 0; g: number; f: number[][]; r: number[][][] } // tick, map, last input used, broken glass bits, fighters, the rest of the room
   | { t: 'pong'; n: number };
 
@@ -51,10 +52,10 @@ function unpack(a: number[]): Fighter {
   NUMS.forEach((k, i) => { (f as unknown as Record<string, number>)[k] = a[5 + i]; });
   return f;
 }
-export type PackedMatch = [phase: number, t: number, round: number, goal: number, winner: number, tide: number, teams: number[], wins: number[], bolt: [number, number, number] | 0];
-const unpackMatch = (b?: PackedMatch | 0): Match | undefined => { if (!b) return; const [phase, t, round, goal, winner, tide, teams, wins, z] = b; return { phase, t, round, goal, winner, tide, teams, wins, bolt: z ? { x: z[0], y: z[1], t: z[2] } : undefined }; };
+export type PackedMatch = [phase: number, t: number, round: number, goal: number, winner: number, tide: number, teams: number[], wins: number[], bolt: [number, number, number] | 0, rise: 0 | 1];
+const unpackMatch = (b?: PackedMatch | 0): Match | undefined => { if (!b) return; const [phase, t, round, goal, winner, tide, teams, wins, z, rise] = b; return { phase, t, round, goal, winner, tide, rise: !!rise, teams, wins, bolt: z ? { x: z[0], y: z[1], t: z[2] } : undefined }; };
 export const packWorld = (w: World) => ({
-  k: w.tick, m: w.map, b: w.match ? [w.match.phase, w.match.t, w.match.round, w.match.goal, w.match.winner, round(w.match.tide), w.match.teams, w.match.wins, w.match.bolt ? [Math.round(w.match.bolt.x), w.match.bolt.y, w.match.bolt.t] : 0] as PackedMatch : 0 as const, g: w.broken.reduce((bits, b, i) => bits | +b << i, 0), f: w.fighters.flatMap((f, i) => f.active ? [pack(f, i)] : []),
+  k: w.tick, m: w.map, b: w.match ? [w.match.phase, w.match.t, w.match.round, w.match.goal, w.match.winner, round(w.match.tide), w.match.teams, w.match.wins, w.match.bolt ? [Math.round(w.match.bolt.x), w.match.bolt.y, w.match.bolt.t] : 0, w.match.rise ? 1 : 0] as PackedMatch : 0 as const, g: w.broken.reduce((bits, b, i) => bits | +b << i, 0), f: w.fighters.flatMap((f, i) => f.active ? [pack(f, i)] : []),
   r: [
     w.shots.map(s => [s.id, s.owner, s.kind, round(s.x), round(s.y), round(s.vx), round(s.vy), s.t, s.stuck, round(s.ox), round(s.oy)]),
     w.fires.map(f => [Math.round(f.x), Math.round(f.y), f.t]),

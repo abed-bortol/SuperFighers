@@ -7,8 +7,8 @@ import { ANIM, CREW, drawFrame } from './fighters.ts';
 import { thumb } from './scene.ts';
 
 export const TEAM_COLORS = ['', '#ff6b57', '#5fb4ff', '#5fd38a', '#ffd24a'];
-export interface MenuState { seats: Seat[]; goal: number; map: number; me: number; online: boolean; running: boolean }
-export interface MenuActions { seat: (i: number, s: Partial<Seat>) => void; goal: (n: number) => void; map: (i: number) => void; start: () => void; walk: () => void; leave: () => void }
+export interface MenuState { seats: Seat[]; goal: number; rise: boolean; map: number; me: number; online: boolean; running: boolean }
+export interface MenuActions { seat: (i: number, s: Partial<Seat>) => void; goal: (n: number) => void; rise: (on: boolean) => void; map: (i: number) => void; start: () => void; walk: () => void; leave: () => void }
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 const button = (text: string, go: () => void, cls = '') => { const b = make('button', cls, text); b.onclick = () => { b.blur(); go(); }; return b; };
@@ -36,9 +36,10 @@ export function drawMenu(box: HTMLElement, st: MenuState, act: MenuActions) {
   const back = button('\u25C0', move(-1)), next = button('\u25B6', move(1)); back.setAttribute('aria-label', 'Map before'); next.setAttribute('aria-label', 'Next map'); back.dataset.key = 'b'; next.dataset.key = 'n';
   pic.append(thumbs[st.map] ??= thumb(st.map)); const bar = make('div', 'mapbar'); bar.append(back, make('b', '', MAPS[st.map].name), next);
   const goal = choice('Rounds to win', GOALS.map(n => [n, goalText(n)]), st.goal, act.goal); goal.dataset.key = 'g';
+  const rise = choice('Rising water', [[0, 'Rising water: off'], [1, 'Rising water: on']], st.rise ? 1 : 0, n => act.rise(n === 1)); rise.dataset.key = 'r';
   const why = notReady(st.seats, st.online ? 2 : 1), start = button('Start match', act.start, 'go'); start.disabled = !!why; start.dataset.key = 's';
   const walk = button(st.online ? 'Warm up together' : 'Practice', act.walk); walk.dataset.key = 'w';
-  side.append(pic, bar, goal, start, make('p', 'why', why), walk);
+  side.append(pic, bar, goal, rise, start, make('p', 'why', why), walk);
   const inner = make('div', 'inner'); inner.append(list, side); box.replaceChildren(inner); box.hidden = false;
   if (keep) box.querySelector<HTMLElement>(`[data-key=${keep}]`)?.focus();
 }

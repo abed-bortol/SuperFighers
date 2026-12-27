@@ -19,11 +19,13 @@ export interface Match {
   winner: number;
   /** How far the water has risen. */
   tide: number;
+  /** Chosen before the match: does the water rise after a minute? */
+  rise: boolean;
   /** Lightning: where, and the ticks until it strikes. Below 0 it has just struck. */
   bolt?: { x: number; y: number; t: number };
 }
 export const READY_TICKS = 110, OVER_TICKS = 210, DECIDE = 45;
-/** The water starts to rise after a minute and covers any map in about 70 seconds more. */
+/** If chosen, the water starts to rise after a minute and covers any map in about 70 seconds more. */
 export const TIDE_AT = 3600, TIDE_WARN = 3300;
 const TIDE_SECONDS = 70, BOLT_AT = 900, BOLT_WARN = 80;
 export const TEAMS = ['No team', 'Red team', 'Blue team', 'Green team', 'Yellow team'];
@@ -35,9 +37,9 @@ export const seaOf = (w: World) => mapOf(w).sea - (w.match?.tide ?? 0);
 export const standing = (f: Fighter) => f.active && f.mode !== 'ko' && f.health > 0;
 
 /** `teams` as in Match, one entry for each place. */
-export function newMatch(map: number, teams: number[], goal: number): World {
+export function newMatch(map: number, teams: number[], goal: number, rise = false): World {
   const w: World = { tick: 0, fighters: [], ...freshRoom(map) };
-  w.match = { phase: READY, t: 0, round: 0, goal, teams, wins: teams.map(() => 0), winner: 0, tide: 0 };
+  w.match = { phase: READY, t: 0, round: 0, goal, teams, wins: teams.map(() => 0), winner: 0, tide: 0, rise };
   nextRound(w); return w;
 }
 /** Everyone back in, spread over the map, team mates close to each other. */
@@ -61,7 +63,7 @@ export function stepMatch(w: World) {
     if (m.goal && Math.max(...m.wins) >= m.goal) { m.phase = MATCH_OVER; m.t = 0; } else nextRound(w);
     return;
   }
-  if (m.t > TIDE_AT) m.tide += map.h / TIDE_SECONDS / 60;
+  if (m.rise && m.t > TIDE_AT) m.tide += map.h / TIDE_SECONDS / 60;
   // Lightning looks for someone, and strikes the highest thing there. Indoors is safe
   if (map.theme !== 'pump' && !m.bolt && m.t > BOLT_AT && (m.t - BOLT_AT) % 600 === 1) {
     const alive = w.fighters.filter(standing), f = alive[Math.floor(chance(w.tick, 3) * alive.length)];

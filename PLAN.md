@@ -189,4 +189,4 @@ speeds and jump heights will be tuned by playing step 1.
   the practice room; online, any player can move everyone to another map.
 - **Step 6, computer fighters and matches:** ready to try, on one computer and online. Up to 8 places,
   each a person or a computer fighter (easy, normal, hard), four teams, rounds, results, a pause
-  screen, a rising tide after one minute and lightning. The practice room is not used for matches.
+  screen, lightning, and rising water after one minute if chosen in the menu. The practice room is not used for matches.
