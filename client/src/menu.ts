@@ -8,7 +8,7 @@ import { thumb } from './scene.ts';
 
 export const TEAM_COLORS = ['', '#ff6b57', '#5fb4ff', '#5fd38a', '#ffd24a'];
 export interface MenuState { seats: Seat[]; goal: number; rise: boolean; map: number; me: number; online: boolean; running: boolean; host: number; room?: string }
-export interface MenuActions { seat: (i: number, s: Partial<Seat>) => void; goal: (n: number) => void; rise: (on: boolean) => void; map: (i: number) => void; start: () => void; walk: () => void; leave: () => void; invite: () => void }
+export interface MenuActions { seat: (i: number, s: Partial<Seat>) => void; goal: (n: number) => void; rise: (on: boolean) => void; map: (i: number) => void; start: () => void; walk: () => void; leave: () => void; invite: () => void; maps: () => void; keys: () => void }
 
 export const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 export const button = (text: string, go: () => void, cls = '') => { const b = make('button', cls, text); b.onclick = () => { b.blur(); go(); }; return b; };
@@ -17,7 +17,11 @@ const choice = (label: string, options: [number, string][], value: number, go: (
 };
 const faces = CREW.map(c => { const big = drawFrame(c, ANIM.guard[0]), cv = make('canvas'); cv.width = cv.height = 20; cv.getContext('2d')!.drawImage(big, big.width / 2 - 10, 10, 20, 20, 0, 0, 20, 20); return cv.toDataURL(); });
 export const face = (crew: number) => { const i = make('img', 'mug'); i.src = faces[crew]; i.alt = ''; return i; };
-const thumbs: HTMLCanvasElement[] = [];
+const arrow = (by: number, label: string, go: () => void) => { const b = make('button', 'arrow', by < 0 ? '\u25C0' : '\u25B6'); b.onclick = go; b.setAttribute('aria-label', label); return b; };
+const bodies = CREW.map(c => { const cv = make('canvas'); cv.width = 30; cv.height = 32; cv.getContext('2d')!.drawImage(drawFrame(c, ANIM.guard[0]), -9, -11); return cv.toDataURL(); });
+const portrait = (crew: number) => { const i = make('img'); i.src = bodies[crew]; i.alt = ''; return i; };
+const thumbs: string[] = [];
+const picture = (map: number) => { const i = make('img'); i.src = thumbs[map] ??= thumb(map).toDataURL(); i.alt = ''; return i; };
 export const seatName = (s: Seat, i: number, me: number, online: boolean) => s.kind !== PERSON ? CREW[s.crew].name : i === me ? 'You' : online ? `Player ${i + 1}${s.away ? ' (away)' : ''}` : 'Player 2';
 
 /** On one computer everything is yours to set; online that is up to the person who made the room. */
@@ -26,32 +30,44 @@ const hostName = (st: MenuState) => st.seats[st.host] ? seatName(st.seats[st.hos
 
 export function drawMenu(box: HTMLElement, st: MenuState, act: MenuActions) {
   const keep = (document.activeElement as HTMLElement | null)?.dataset?.key;
-  const list = make('div', 'seats'), boss = isBoss(st);
+  const list = make('div', 'slots'), boss = isBoss(st);
   st.seats.forEach((s, i) => {
-    const row = make('div', 'seat' + (s.kind ? '' : ' off')), mine = i === st.me, person = s.kind === PERSON; row.style.setProperty('--team', TEAM_COLORS[s.team] || 'transparent');
-    const mug = button('', () => act.seat(i, { crew: (s.crew + 1) % CREW.length }), 'pick'); mug.append(face(s.crew)); mug.title = 'Next fighter'; mug.setAttribute('aria-label', `${CREW[s.crew].name}, change fighter`); const mayChange = !st.online || mine || (boss && !person); mug.disabled = !s.kind || !mayChange;
-    const who = make('b', '', s.kind ? CREW[s.crew].name : 'Empty');
-    const kinds: [number, string][] = person && (mine || st.online) ? [[PERSON, seatName(s, i, st.me, true) + (st.online && i === st.host ? ', room maker' : '')]] : [[EMPTY, 'Nobody'], ...(!st.online && i === 1 ? [[PERSON, 'Player 2, same keyboard'] as [number, string]] : []), ...LEVELS.map((l, k) => [BOT + k, `Computer, ${l.toLowerCase()}`] as [number, string])];
-    const kind = choice(`Place ${i + 1}: who plays`, kinds, s.kind, n => act.seat(i, { kind: n })), team = choice(`Place ${i + 1}: team`, TEAMS.map((t, k) => [k, t]), s.team, n => act.seat(i, { team: n }));
-    kind.disabled = kinds.length < 2 || !mayChange; team.disabled = !s.kind || !mayChange; kind.dataset.key = 'k' + i; team.dataset.key = 't' + i; mug.dataset.key = 'm' + i;
-    row.append(mug, who, kind, team); list.append(row);
+    const mine = i === st.me, person = s.kind === PERSON, card = make('section', 'slot' + (s.kind ? '' : ' off') + (mine ? ' mine' : '')), mayChange = !st.online || mine || (boss && !person); card.style.setProperty('--team', TEAM_COLORS[s.team] || 'transparent');
+    card.setAttribute('aria-label', `Place ${i + 1}`);
+    const turn = (by: number) => { const b = arrow(by, `Place ${i + 1}: ${by < 0 ? 'fighter before' : 'next fighter'}`, () => act.seat(i, { crew: (s.crew + by + CREW.length) % CREW.length })); b.dataset.key = `m${by}${i}`; b.hidden = !s.kind || !mayChange; return b; };
+    const hero = make('div', 'hero'); hero.append(turn(-1), portrait(s.crew), turn(1));
+    const kinds: [number, string][] = [[EMPTY, 'Nobody'], ...(!st.online && i === 1 ? [[PERSON, 'Player 2, same keyboard'] as [number, string]] : []), ...LEVELS.map((l, k) => [BOT + k, `Computer, ${l.toLowerCase()}`] as [number, string])];
+    card.append(hero, make('b', '', s.kind ? CREW[s.crew].name : 'Empty'));
+    if (mine || (person && st.online)) card.append(make('p', 'whose', seatName(s, i, st.me, true) + (st.online && i === st.host ? ', room maker' : '')));
+    else { const kind = choice(`Place ${i + 1}: who plays`, kinds, s.kind, n => act.seat(i, { kind: n })); kind.disabled = !mayChange; kind.dataset.key = 'k' + i; card.append(kind); }
+    const team = choice(`Place ${i + 1}: team`, TEAMS.map((t, k) => [k, t]), s.team, n => act.seat(i, { team: n })); team.disabled = !s.kind || !mayChange; team.dataset.key = 't' + i; if (s.kind) card.append(team);
+    list.append(card);
   });
-  const side = make('div', 'side'), pic = make('div', 'pic'), move = (n: number) => () => act.map((st.map - 1 + n + MAPS.length - 1) % (MAPS.length - 1) + 1); // all but the practice room
-  const back = button('\u25C0', move(-1)), next = button('\u25B6', move(1)); back.setAttribute('aria-label', 'Map before'); next.setAttribute('aria-label', 'Next map'); back.dataset.key = 'b'; next.dataset.key = 'n';
-  pic.append(thumbs[st.map] ??= thumb(st.map)); const bar = make('div', 'mapbar'); bar.append(back, make('b', '', MAPS[st.map].name), next);
+  const side = make('div', 'side'), move = (n: number) => () => act.map((st.map - 1 + n + MAPS.length - 1) % (MAPS.length - 1) + 1); // all but the practice room
+  const pic = make('button', 'pic'), back = arrow(-1, 'Map before', move(-1)), next = arrow(1, 'Next map', move(1)); pic.onclick = act.maps; pic.dataset.key = 'p'; back.dataset.key = 'b'; next.dataset.key = 'n';
+  pic.setAttribute('aria-label', 'Show all maps'); pic.append(picture(st.map)); if (boss) pic.append(make('span', '', 'All maps')); const bar = make('div', 'mapbar'); bar.append(back, make('b', '', MAPS[st.map].name), next);
   const goal = choice('Rounds to win', GOALS.map(n => [n, goalText(n)]), st.goal, act.goal); goal.dataset.key = 'g';
   const rise = choice('Rising water', [[0, 'Rising water: off'], [1, 'Rising water: on']], st.rise ? 1 : 0, n => act.rise(n === 1)); rise.dataset.key = 'r';
   const why = notReady(st.seats, st.online ? 2 : 1), start = button('Start match', act.start, 'go'); start.disabled = !!why; start.dataset.key = 's';
-  if (!boss) for (const e of [back, next, goal, rise]) e.disabled = true;
-  const walk = button(st.online ? 'Warm up together' : 'Practice', act.walk); walk.dataset.key = 'w';
+  if (!boss) for (const e of [pic, back, next, goal, rise]) e.disabled = true;
+  const walk = button(st.online ? 'Warm up' : 'Practice', act.walk), keys = button('Settings', act.keys), two = make('div', 'pair'); walk.dataset.key = 'w'; keys.dataset.key = 'e'; two.append(walk, keys);
   if (st.room) { const ask = button(`Invite friends: ${st.room}`, act.invite); ask.dataset.key = 'i'; side.append(ask); }
-  side.append(pic, bar, goal, rise, ...(boss ? [start, make('p', 'why', why)] : [make('p', 'why', `${hostName(st)} made this room, picks the map and the rules, and starts the match.`)]), walk);
+  side.append(pic, bar, goal, rise, ...(boss ? [start, make('p', 'why', why)] : [make('p', 'why', `${hostName(st)} made this room, picks the map and the rules, and starts the match.`)]), two);
   const inner = make('div', 'inner'); inner.append(list, side); box.replaceChildren(inner); box.hidden = false;
-  if (keep) box.querySelector<HTMLElement>(`[data-key=${keep}]`)?.focus();
+  if (keep) box.querySelector<HTMLElement>(`[data-key="${keep}"]`)?.focus();
 }
 
-export function drawPause(box: HTMLElement, resume: () => void, again: () => void, menu: () => void) {
-  const inner = make('div', 'panel'); inner.append(make('h2', '', 'Paused'), button('Go on', resume, 'go'), button('Start again', again), button('Back to the menu', menu)); box.replaceChildren(inner); box.hidden = false; inner.querySelector('button')!.focus();
+/** Every map at a glance. The practice room is only for walking around. */
+export function drawMaps(box: HTMLElement, now: number, pick: (i: number) => void, done: () => void) {
+  const inner = make('div', 'panel atlas'), grid = make('div', 'maps');
+  for (let k = 1; k <= MAPS.length; k++) {
+    const i = k % MAPS.length, b = button('', () => pick(i)); b.append(picture(i), make('b', '', MAPS[i].name)); if (!i) b.append(make('small', '', 'Only for practice')); b.setAttribute('aria-pressed', String(i === now)); grid.append(b);
+  }
+  inner.append(make('h2', '', 'Choose a map'), grid, button('Back', done)); box.replaceChildren(inner); box.hidden = false; inner.querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
+}
+
+export function drawPause(box: HTMLElement, resume: () => void, again: () => void, keys: () => void, menu: () => void) {
+  const inner = make('div', 'panel'); inner.append(make('h2', '', 'Paused'), button('Go on', resume, 'go'), button('Start again', again), button('Settings', keys), button('Back to the menu', menu)); box.replaceChildren(inner); box.hidden = false; inner.querySelector('button')!.focus();
 }
 export const goalText = (n: number) => n === 0 ? 'Endless rounds' : n === 1 ? 'One round' : `First to win ${n}`;
 export const winnerName = (m: Match, side: number, seats: Seat[], me: number, online: boolean) => side >= 10 ? seatName(seats[side - 10], side - 10, me, online) : TEAMS[side];

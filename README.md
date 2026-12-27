@@ -21,7 +21,8 @@ each other.
 
 ## Matches
 
-In the menu, choose who takes each place (you, a second player on this keyboard, or a computer
+In the lobby, use the arrows beside a fighter to change it and click the map picture to see all maps.
+Choose who takes each place (you, a second player on this keyboard, or a computer
 fighter), the teams, the map and how many rounds win. Online, the person who made the room
 sets the map, the rounds, the water and the computer fighters, and starts the match; everyone picks
 their own fighter and team. When that person leaves, the next one takes over. A match needs at least two people;
@@ -30,6 +31,9 @@ With "Rising water" on, the water comes up after a minute. "Endless rounds" goes
 the leaderboard: every round won is a point. Esc pauses when you play on one computer.
 
 ## Controls
+
+These are the standard keys. Settings, in the lobby, changes them for one player and for two players on
+one keyboard, and has the volume and the switch for the sound. There is no music.
 
 | Keys | Move |
 |---|---|

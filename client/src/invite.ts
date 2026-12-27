@@ -3,12 +3,12 @@ import qrcode from 'qrcode-generator';
 import { CODE_SIZE, PERSON, roomCode, type Seat } from '../../shared/protocol.ts';
 import { button, face, make, seatName } from './menu.ts';
 
-export function drawEntry(box: HTMLElement, said: string, act: { create: () => void; join: (code: string) => void; alone: () => void }) {
+export function drawEntry(box: HTMLElement, said: string, act: { create: () => void; join: (code: string) => void; alone: () => void; keys: () => void }) {
   const inner = make('div', 'panel entry'), form = make('form', 'join'), code = make('input'), go = make('button', '', 'Join'), why = make('p', 'why', said); why.setAttribute('role', 'status');
   Object.assign(code, { placeholder: 'Room code', autocomplete: 'off', spellcheck: false }); code.setAttribute('aria-label', 'Room code or invite link'); go.type = 'submit';
   form.onsubmit = e => { e.preventDefault(); const c = roomCode(code.value); if (c) act.join(c); else { why.textContent = `A room code has ${CODE_SIZE} letters. Check it and try again.`; code.focus(); } };
   form.append(code, go);
-  inner.append(make('h2', '', 'Play with friends'), why, button('Create a room', act.create, 'go'), form, button('Play on this computer', act.alone)); box.replaceChildren(inner); box.hidden = false;
+  inner.append(make('h2', '', 'Play with friends'), why, button('Create a room', act.create, 'go'), form, button('Play on this computer', act.alone), button('Settings', act.keys)); box.replaceChildren(inner); box.hidden = false;
 }
 
 /** The addresses friends can open. "localhost" only works on this computer, so use its network address instead. */

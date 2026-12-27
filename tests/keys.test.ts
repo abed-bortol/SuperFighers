@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import { ACTIONS, KeyBook, forbidden, standardKeys, type KeySet } from '../client/src/keybook.ts';
+import { Btn } from '../shared/sim.ts';
+
+const book = (saved: string | null = null) => { const kept: string[] = []; return { b: new KeyBook(saved, t => kept.push(t)), kept }; };
+describe('keys', () => {
+  it('the standard keys press the right buttons', () => {
+    const { b } = book(); expect(['KeyA', 'ArrowRight', 'Space', 'KeyS', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyQ'].map(c => b.bits('solo', c))).toEqual([Btn.left, Btn.right, Btn.up, Btn.down, Btn.attack, Btn.block, Btn.shoot, Btn.toss, 0]);
+    expect(['Numpad4', 'Digit8', 'Digit7'].map(c => b.bits('two', c))).toEqual([Btn.left, Btn.up, Btn.attack]); expect([b.short('two', 0), b.names('solo', 0).length]).toEqual(['4', 2]);
+  });
+  it('a busy key swaps, also between two players on one keyboard, but not with the keys for one player', () => {
+    const { b } = book(); expect(b.change('two', 6, 'KeyF', 'f')).toContain('Attack'); expect([b.bits('two', 'KeyF'), b.bits('one', 'KeyF'), b.bits('one', 'Digit1'), b.bits('solo', 'KeyF')]).toEqual([Btn.shoot, 0, Btn.attack, Btn.attack]);
+    expect(b.change('one', 1, 'ArrowLeft')).toBe(''); expect([b.bits('one', 'ArrowLeft'), b.bits('one', 'KeyA'), b.bits('one', 'KeyD')]).toEqual([Btn.right, Btn.left, 0]); // Left still has A
+  });
+  it('after any changes every action has a key and no key does two things', () => {
+    const { b } = book(), codes = ['KeyA', 'KeyF', 'KeyJ', 'ArrowUp', 'Digit4', 'Numpad4', 'Space', 'KeyP', 'KeyL'], sets: KeySet[] = ['solo', 'one', 'two'];
+    for (let i = 0; i < 400; i++) {
+      b.change(sets[i * 7 % 3], (i * 5 + (i >> 3)) % ACTIONS.length, codes[(i * 11 + (i >> 2)) % codes.length]);
+      for (const domain of [b.keys.solo, [...b.keys.one, ...b.keys.two]]) { expect(domain.every(c => c.length > 0)).toBe(true); expect(new Set(domain.flat()).size).toBe(domain.flat().length); }
+    }
+  });
+  it('is kept for next time, and bad data gives the standard keys', () => {
+    const { b, kept } = book(); b.change('solo', 4, 'Semicolon', 'm'); const again = book(kept.at(-1)!).b; expect([again.bits('solo', 'Semicolon'), again.short('solo', 4)]).toEqual([Btn.attack, 'M']);
+    for (const bad of ['x', '{}', '{"keys":{"solo":[]}}', '{"keys":{"solo":[[1]],"one":3}}']) expect(book(bad).b.keys).toEqual(standardKeys()); again.reset(); expect(again.keys).toEqual(standardKeys());
+    expect(['Escape', 'Tab', 'F5', 'ControlLeft', 'MetaLeft', '', 'KeyF', 'ShiftLeft', 'Enter'].map(forbidden)).toEqual([true, true, true, true, true, true, false, false, false]);
+  });
+});

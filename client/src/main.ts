@@ -14,7 +14,10 @@ import { NetGame, SlowLine, along, glide, type Shown, type Things } from './net.
 import { BOT, EMPTY, GOALS, MAX_PLAYERS, PERSON, VERSION, notReady, roomCode, type Seat, type ToClient, type ToServer } from '../../shared/protocol.ts';
 import { sideOf, FIGHT, MATCH_OVER, READY, ROUND_OVER, TIDE_AT, TIDE_WARN, newMatch, seaOf, standing } from '../../shared/match.ts';
 import { botInput, newBrain, type Brain } from '../../shared/bots.ts';
-import { TEAM_COLORS, drawBoard, goalText, drawMenu, drawPause, drawResults, isBoss, seatName, winnerName, type MenuState } from './menu.ts';
+import { TEAM_COLORS, drawBoard, goalText, drawMenu, drawPause, drawResults, drawMaps, isBoss, seatName, winnerName, type MenuState } from './menu.ts';
+import { KeyBook, forbidden, type KeySet } from './keybook.ts';
+import { drawKeys, type Waiting } from './keys.ts';
+import { Sound, type SoundName } from './sound.ts';
 import { drawEntry, drawInvite, inviteLinks } from './invite.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -55,6 +58,14 @@ $('copy').onclick = async () => {
   setTimeout(() => { $('copy').textContent = 'Copy my settings'; }, 1500);
 };
 
+// ---------- sound ----------
+const sound = new Sound(store.get('stormdock-sound'), text => store.set('stormdock-sound', text));
+for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, () => sound.wake(), true);
+addEventListener('click', e => { if (e.target instanceof Element && e.target.closest('button')) sound.play('click'); });
+/** A sound somewhere in the room: softer when it is far outside the picture, and from the side it is on. */
+const hear = (name: SoundName, x: number, y: number, vol = 1, who: number | string = '') => { const [v, side] = nearness(x, y); sound.play(name, vol * v, side, who); };
+const nearness = (x: number, y: number): [number, number] => { const half = cam.wide / 2 || 200, dx = (x - (cam.x || x)) / half, dy = (y - (cam.y || y)) / half, out = Math.max(0, Math.hypot(dx, dy) - 1); return [Math.max(0, 1 - out * .9), dx]; };
+
 // ---------- the match on this computer ----------
 /** Who plays in a match on this computer. The first place is always yours. */
 let seats: Seat[] = [], goal = 2, rise = false, menuKey = '';
@@ -68,46 +79,46 @@ let playing: 'menu' | 'practice' | 'match' = 'menu', paused = false, lobby = tru
 let entry = false, said = '', invite = false, lan: string[] = [], lanPick = 0;
 const brains = new Map<number, Brain>();
 /** Fighters played on this keyboard. */
-const human = (slot: number) => link ? slot === link.game.me : slot === 0 || (slot === 1 && (world.match ? seats[1].kind === PERSON : two));
+const human = (slot: number) => link ? slot === link.game.me : slot === 0 || (slot === 1 && pair());
 
 function pickCrew(i: number) {
   crew = i; store.set('stormdock-crew', String(i)); link?.say({ t: 'crew', c: i }); if (seats[0]) { seats[0].crew = i; menuKey = ''; }
-  document.querySelectorAll('#crew button').forEach((b, j) => b.setAttribute('aria-pressed', String(j === i)));
 }
-$('crew').replaceChildren(...CREW.map((c, i) => {
-  const b = document.createElement('button'), name = document.createElement('b'), role = document.createElement('span');
-  name.textContent = c.name; role.textContent = c.role;
-  b.append(drawFrame(c, ANIM.guard[0]), name, role); b.onclick = () => { pickCrew(i); b.blur(); }; return b;
-}));
 pickCrew(crew);
 
 // ---------- input ----------
-const KEYS: Record<string, number> = {
-  KeyA: Btn.left, ArrowLeft: Btn.left, KeyD: Btn.right, ArrowRight: Btn.right, KeyW: Btn.up, ArrowUp: Btn.up, Space: Btn.up,
-  KeyS: Btn.down, ArrowDown: Btn.down, KeyF: Btn.attack, KeyG: Btn.block, KeyH: Btn.shoot, KeyJ: Btn.toss,
-};
-// Second player: 4 8 6 5 to move, 7 attack, 9 block, 1 shoot, 3 throw, on the number pad or the top row
-const KEYS2: Record<string, number> = {
-  Numpad4: Btn.left, Digit4: Btn.left, Numpad6: Btn.right, Digit6: Btn.right, Numpad8: Btn.up, Digit8: Btn.up, Numpad5: Btn.down, Digit5: Btn.down,
-  Numpad7: Btn.attack, Digit7: Btn.attack, Numpad9: Btn.block, Digit9: Btn.block,
-  Numpad1: Btn.shoot, Digit1: Btn.shoot, Numpad3: Btn.toss, Digit3: Btn.toss,
-};
+const book = new KeyBook(store.get('stormdock-keys'), text => store.set('stormdock-keys', text));
+/** A screen on top of the menu: all maps, or the keys. `waiting`: the next key pressed is for this action. */
+let sheet: '' | 'maps' | 'keys' = '', waiting: Waiting | undefined, keyNote = '', keyTurn = 0;
 const down = new Set<string>();
 const tapped = [0, 0]; let two = false; // `two`: someone is playing the second fighter
+/** Are two people playing on this keyboard? Then both have their own keys. */
+const pair = () => !link && (seats[1].kind === PERSON || (two && !world.match));
 // `tapped` keeps very quick taps that start and end between two game steps
 const typing = (e: Event) => e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement;
+addEventListener('keydown', e => { // choosing a new key comes before everything else
+  if (!waiting) return; e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return;
+  if (e.code === 'Escape') { keyNote = ''; waiting = undefined; }
+  else if (forbidden(e.code)) { keyNote = ''; return; }
+  else { keyNote = book.change(waiting.set, waiting.action, e.code, e.key); waiting = undefined; tellKeys(); }
+  keyTurn++;
+}, true);
 addEventListener('keydown', e => {
+  if (e.code === 'Escape' && sheet) { sheet = ''; return; }
   if (typing(e) || e.ctrlKey || e.metaKey) return;
   if (e.code === 'Escape' && !link && playing === 'match' && world.match?.phase !== MATCH_OVER) { paused = !paused; menuKey = ''; return; }
   if (!$('menu').hidden) return; // the menu has its own keys
   if (e.code === 'Tab' && world.match) { down.add(e.code); e.preventDefault(); return; }
-  if (e.code in KEYS2) { down.add(e.code); if (!e.repeat) tapped[1] |= KEYS2[e.code]; two = !link && !world.match; e.preventDefault(); $('hint').hidden = true; }
-  if (e.code in KEYS) { if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return; down.add(e.code); if (!e.repeat) tapped[0] |= KEYS[e.code]; e.preventDefault(); $('hint').hidden = true; }
+  if ((e.code === 'Space' || e.code === 'Enter') && e.target instanceof HTMLButtonElement) return;
+  // In practice the second fighter wakes up when one of its keys is pressed
+  if (!link && !world.match && !pair() && book.bits('two', e.code) && !book.bits('solo', e.code)) two = true;
+  const a = book.bits(pair() ? 'one' : 'solo', e.code), b = pair() ? book.bits('two', e.code) : 0; if (!a && !b) return;
+  down.add(e.code); if (!e.repeat) { tapped[0] |= a; tapped[1] |= b; } e.preventDefault(); $('hint').hidden = true;
 });
 addEventListener('keyup', e => down.delete(e.code));
 addEventListener('blur', () => down.clear());
 document.addEventListener('visibilitychange', () => down.clear());
-const readInput = (p: 0 | 1) => { let b = tapped[p]; tapped[p] = 0; for (const c of down) b |= (p ? KEYS2 : KEYS)[c] ?? 0; return b; };
+const readInput = (p: 0 | 1) => { let b = tapped[p]; tapped[p] = 0; const set = p ? 'two' : pair() ? 'one' : 'solo'; if (!p || pair()) for (const c of down) b |= book.bits(set, c); return b; };
 
 // ---------- drawing ----------
 const wanted = store.get('stormdock-map');
@@ -156,7 +167,7 @@ function showMap(i: number) {
   backSea.position.set(-880, m.sea - 22); frontSea.position.set(-880, m.sea);
   deep.clear().rect(-880, 88, 2600, 1400).fill(scene.low);
   broken = [...world.broken]; hadCrate = []; hadLoad = []; cam.x = NaN;
-  $('place').textContent = m.name; document.querySelectorAll('#maps button').forEach(b => b.setAttribute('aria-pressed', String(b.textContent === m.name)));
+  $('place').textContent = m.name;
 }
 
 const frames = CREW.map(c => Object.fromEntries(Object.entries(ANIM).map(([k, ps]) => [k, ps.map(p => tex(drawFrame(c, p)))])));
@@ -201,7 +212,7 @@ let prev = world.fighters.map(o => ({ x: o.x, y: o.y }));
 const cam = { x: NaN, y: 240, wide: 400 };
 let hadCrate: boolean[] = [], hadLoad: number[] = [];
 let shake = 0, acc = 0, last = performance.now(), storm = 4, flashA = 0, broken = [...world.broken];
-interface Memory { mode: string; health: number; grounded: boolean; vy: number; splashes: number; guarded: number; shotN: number; fired: number; gun: number; x: number; hurt: number }
+interface Memory { mode: string; health: number; grounded: boolean; vy: number; splashes: number; guarded: number; shotN: number; fired: number; gun: number; x: number; hurt: number; strike: number; burn: number; ammo: number; can: number; cans: number; tool: number }
 const memory = new Map<number, Memory>();
 const tags = heroes.map(() => { const t = new Text({ text: '', style: { fontFamily: 'Rubik, sans-serif', fontSize: 13, fontWeight: '600', fill: '#e6f6ef', stroke: { color: '#0a1519', width: 4 } } }); t.anchor.set(.5, 1); t.visible = false; app.stage.addChild(t); return t; });
 
@@ -248,13 +259,14 @@ let boltAt = NaN;
 function drawThings(t: Things, dt: number, now: number, shown: Shown[], near: Shown[]) {
   used = 0;
   for (const b of t.booms) if (!seenBooms.has(b.id)) {
-    seenBooms.add(b.id); shake = .38; rings.push({ x: b.x, y: b.y, r: b.r, t: 0 });
+    seenBooms.add(b.id); hear('boom', b.x, b.y, Math.min(1, .55 + b.r / 130), b.id); shake = .38; rings.push({ x: b.x, y: b.y, r: b.r, t: 0 });
     for (let i = 0; i < 46; i++) { const a = Math.random() * 7, v = b.r * (1 + Math.random() * 3.4); bits.push({ x: b.x, y: b.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, life: .25 + Math.random() * .55, color: ['#fff', '#ffe27a', '#ff9d3b', '#d9483b', '#3a4a50'][i % 5], size: 2 + i % 3, g: 160 }); }
   }
   for (const id of seenBooms) if (!t.booms.some(b => b.id === id)) seenBooms.delete(id);
   scene.props.forEach((s, i) => {
     const p = t.props[i], d = MAPS[here].props[i]; if (!p) return; const lit = p.fuse > 0; s.visible = p.hp > 0 || lit; const o = p.go === HELD ? shown.find(q => q.slot === p.by - 1) : undefined; // held: exactly above whoever we see holding it
     s.position.set((o ? o.x - d.w / 2 : p.x) + (lit ? Math.round(Math.sin(now / 18)) : 0), o ? p.y + o.y - o.f.y : p.y); s.tint = lit && Math.floor(now / 60) % 2 ? '#ffd48a' : '#ffffff';
+    if (hadCrate[i] && !s.visible && !d.drum) hear('wood', p.x + 9, p.y + 9, 1, i);
     if (hadCrate[i] && !s.visible && !d.drum) spray(22, p.x + 9, p.y + 9, ['#c08b4c', '#96683a', '#e8c088'], 210, 600, 16);
     hadCrate[i] = s.visible;
   });
@@ -285,18 +297,32 @@ function drawGun(s: Shown) {
   g.position.set(heroes[s.slot].x + hx * f.face, heroes[s.slot].y + hy); g.rotation = f.face * (swing ? (f.modeT < .05 ? -2 : 2.9) : aim || out ? -at : 0);
 }
 
+/** What a fighter just did, as sound. */
+function noises(f: Fighter, m: Memory, x: number, y: number, slot: number) {
+  const say = (name: SoundName, vol = 1) => hear(name, x, y, vol, slot), began = m.mode !== f.mode, lost = m.health - f.health;
+  if (f.shotN > m.shotN && f.mode !== 'attack' && (f.gun || m.gun)) say(`gun${f.gun || m.gun}` as SoundName);
+  if (f.splashes > m.splashes) say('splash');
+  if (began && f.mode === 'ko') say('out'); if (lost >= 3) say(lost >= 8 ? 'heavy' : 'hit'); else if (lost < -3 && m.mode !== 'ko') say('heal');
+  if (f.guarded > m.guarded) say('block'); if (f.burn && !m.burn) say('ignite');
+  if (f.mode === 'attack' && (began || f.strike !== m.strike)) say('swing');
+  if (began && ['roll', 'dive', 'slide'].includes(f.mode)) say('dash'); if (began && ['hold', 'carried'].includes(f.mode)) say('grab'); if (began && m.mode === 'hold') say('throw');
+  if (m.grounded && !f.grounded && f.vy < -120 && f.mode === 'move') say('jump'); if (!m.grounded && f.grounded && m.vy > 140) say('land', Math.min(1, m.vy / 380));
+  if (f.can === m.can && f.cans < m.cans && f.mode !== 'ko') say('throw');
+  if ((f.gun && (f.gun !== m.gun || f.ammo > m.ammo)) || (f.cans && (f.can !== m.can || f.cans > m.cans)) || f.tool > m.tool) say('take');
+}
 /** Dust, splashes and hit flashes, found by comparing each fighter with the frame before. */
 function effects(shown: Shown[], dt: number) {
   for (const slot of memory.keys()) if (!shown.some(s => s.slot === slot)) memory.delete(slot);
   for (const { slot, f, x, y } of shown) {
-    const m = memory.get(slot) ?? { mode: f.mode, health: f.health, grounded: f.grounded, vy: 0, splashes: f.splashes, guarded: f.guarded, shotN: f.shotN, fired: 0, gun: f.gun, x, hurt: 0 };
+    const m = memory.get(slot) ?? { mode: f.mode, health: f.health, grounded: f.grounded, vy: 0, splashes: f.splashes, guarded: f.guarded, shotN: f.shotN, fired: 0, gun: f.gun, x, hurt: 0, strike: f.strike, burn: f.burn, ammo: f.ammo, can: f.can, cans: f.cans, tool: f.tool };
+    noises(f, m, x, y, slot);
     if (f.splashes > m.splashes) spray(34, m.x, seaOf(world), ['#8fd6cf', '#e9fbf5', '#2a8188'], 260, 520, 16);
     if (f.health < m.health) { const big = m.health - f.health >= 8; m.hurt = big ? .4 : .22; spray(big ? 16 : m.health - f.health < 3 ? 3 : 9, x + f.face * 5, y - 15, ['#fff', '#ffd48a', '#ff6b57'], big ? 230 : 150, 400); if (big) shake = .16; }
     if (f.guarded > m.guarded) spray(8, x + f.face * 9, y - 17, ['#8ce0d2', '#fff'], 170, 200, 3);
     if (f.shotN > m.shotN && f.mode !== 'attack') { muzzle(f, x, y, f.gun || m.gun); m.fired = GUN_OUT / 60; if (f.gun) m.gun = f.gun; }
     // Out of bullets, or punched out of the hand: the gun falls and is gone. After a knock-out it may lie on the floor instead
     const lies = f.mode === 'ko' && world.items.some(q => q.kind === m.gun && Math.abs(q.x - x) < 40 && Math.abs(q.y - y) < 60); if (lies) m.gun = 0;
-    if (m.gun && !f.gun && (m.fired <= dt || ['hurt', 'down', 'ko'].includes(f.mode))) { fallen.push({ kind: m.gun, x: x + f.face * 8, y: y - 14, vx: f.face * 25, vy: -70, t: 0 }); m.gun = 0; }
+    if (m.gun && !f.gun && (m.fired <= dt || ['hurt', 'down', 'ko'].includes(f.mode))) { hear('empty', x, y, 1, slot); fallen.push({ kind: m.gun, x: x + f.face * 8, y: y - 14, vx: f.face * 25, vy: -70, t: 0 }); m.gun = 0; }
     if (f.burn && Math.random() < dt * 28 * f.burn) bits.push({ x: x + (Math.random() - .5) * 9, y: y - Math.random() * 20, vx: 0, vy: -40, life: .3 + Math.random() * .3, color: ['#ffe27a', '#ff9d3b', '#ff5a2f'][Math.floor(Math.random() * 3)], size: 2, g: -60 });
     if (!m.grounded && f.grounded && m.vy > 200) spray(8, x, y, ['#d8cdb4', '#8d9a94'], 90, 120, 12);
     // Healed: green crosses rise
@@ -305,15 +331,17 @@ function effects(shown: Shown[], dt: number) {
     if (m.mode !== f.mode && f.mode === 'carried') spray(10, x, y - 10, ['#fff', '#ffd48a'], 170, 300);
     if (f.sprint && f.grounded && f.mode === 'move' && Math.random() < dt * 9) spray(2, x - f.face * 5, y, ['#d8cdb4', '#8d9a94'], 50, 60, 3);
     if (f.mode === 'slide' && Math.random() < dt * 20) spray(1, x, y, ['#d8cdb4'], 60, 60);
-    memory.set(slot, { mode: f.mode, health: f.health, grounded: f.grounded, vy: f.vy, splashes: f.splashes, guarded: f.guarded, shotN: f.shotN, fired: Math.max(0, m.fired - dt), gun: f.gun || (m.fired > dt ? m.gun : 0), x, hurt: Math.max(0, m.hurt - dt) });
+    memory.set(slot, { mode: f.mode, health: f.health, grounded: f.grounded, vy: f.vy, splashes: f.splashes, guarded: f.guarded, shotN: f.shotN, fired: Math.max(0, m.fired - dt), gun: f.gun || (m.fired > dt ? m.gun : 0), x, hurt: Math.max(0, m.hurt - dt), strike: f.strike, burn: f.burn, ammo: f.gun ? f.ammo : 0, can: f.can, cans: f.cans, tool: f.tool });
   }
-  MAPS[here].glass.forEach((g, i) => { if (world.broken[i] && !broken[i]) for (let k = 0; k < 5; k++) spray(6, g.x + g.w * k / 5 + 2, g.y + g.h * k / 5, ['#bdf4ef', '#fff', '#5fc4c2'], 190, 560, 6); });
+  MAPS[here].glass.forEach((g, i) => { if (world.broken[i] && !broken[i]) hear('glass', g.x + g.w / 2, g.y + g.h / 2, 1, i); if (world.broken[i] && !broken[i]) for (let k = 0; k < 5; k++) spray(6, g.x + g.w * k / 5 + 2, g.y + g.h * k / 5, ['#bdf4ef', '#fff', '#5fc4c2'], 190, 560, 6); });
   broken = [...world.broken];
   // Crane loads: sparks when the cable is hit, dust or a splash when they land
   world.loads.forEach((s, i) => {
     const d = MAPS[here].loads[i], was = hadLoad[i] ?? s.hp, b = loadAt(world, i);
+    if (b && s.hp < was) hear('spark', b.x + b.w / 2, b.y - 14, 1, i);
     if (b && s.hp < was) spray(14, b.x + b.w / 2, b.y - 14, ['#fff', '#ffe27a', '#ff9d3b'], 230, 400, 4);
     if (s.hp < 0 && was >= 0) {
+      hear(s.y >= seaOf(world) ? 'splash' : 'crash', s.x + d.w / 2, s.y);
       if (s.y >= seaOf(world)) spray(60, s.x + d.w / 2, seaOf(world), ['#8fd6cf', '#e9fbf5', '#2a8188'], 380, 520, d.w);
       else { shake = .4; spray(46, s.x + d.w / 2, s.y + d.h - 4, [...art.loadColors(d.color), '#d8cdb4'], 330, 600, d.w); }
     }
@@ -348,13 +376,12 @@ const cards = heroes.map((_, slot) => {
 
 // The keys that free someone who is being carried. They show for a second; online only to that player
 const caps = [0, 1].map(() => { const el = document.createElement('div'); el.className = 'keys'; el.hidden = true; $('stage').append(el); return el; }), capKey = ['', ''];
-const NAMES = [['A', 'D', 'W', 'S', 'F', 'G'], ['4', '6', '8', '5', '7', '9']];
 function showKeys(shown: Shown[], z: number) {
   const who = shown.filter(s => s.f.mode === 'held' && s.f.code && s.f.codeT <= ESCAPE.show && (human(s.slot) || (!link && !world.match && s.slot < 2)));
   caps.forEach((el, i) => {
     const s = who[i]; el.hidden = !s; if (!s) return;
     const live = world.fighters[s.slot], done = live?.code === s.f.code ? live.codeN : live?.mode === 'held' && !live.code ? 0 : s.f.codeN, key = `${s.slot} ${s.f.code} ${done}`;
-    if (capKey[i] !== key) { capKey[i] = key; el.replaceChildren(...escapeKeys(s.f.code).map((b, n) => { const c = document.createElement('kbd'); c.textContent = NAMES[link ? 0 : s.slot][Math.log2(b)]; c.className = n < done ? 'done' : ''; return c; })); }
+    if (capKey[i] !== key) { capKey[i] = key; el.replaceChildren(...escapeKeys(s.f.code).map((b, n) => { const c = document.createElement('kbd'); c.textContent = book.short(link || !pair() ? 'solo' : s.slot ? 'two' : 'one', Math.log2(b)); c.className = n < done ? 'done' : ''; return c; })); }
     const half = el.offsetWidth / 2 + 6; el.style.left = Math.max(half, Math.min(app.screen.width - half, view.x + s.x * z)) + 'px'; el.style.top = Math.max(46, view.y + (s.y - 38) * z) + 'px';
   });
 }
@@ -412,10 +439,13 @@ function render(now: number, alpha: number, dt: number) {
   const z0 = world.match?.bolt; // lightning: a flicker first, then the strike
   if (z0) {
     if (z0.t > 0) { if (still || Math.floor(now / 60) % 3) for (let i = 0; i < 9; i++) { const h = (now / 9 + i * 17) % 60; fx.rect(z0.x + Math.sin(i * 7 + now / 70) * 13, z0.y - h, 2, 5).fill({ color: '#d9fff4', alpha: .9 - h / 80 }); } fx.rect(z0.x - 16, z0.y - 2, 32, 2).fill({ color: '#ffe27a', alpha: .55 }); }
-    else { if (boltAt !== z0.x) { boltAt = z0.x; flashA = still ? 0 : .4; } let bx = z0.x, by = z0.y; while (by > -260) { const nx = z0.x + (Math.sin(by * 12.9 + z0.x) * 43758 % 1) * 16, ny = by - 22; fx.moveTo(bx, by).lineTo(nx, ny).stroke({ width: 5, color: '#8fd6ff', alpha: 1 + z0.t / 15 }).moveTo(bx, by).lineTo(nx, ny).stroke({ width: 2, color: '#ffffff', alpha: 1 + z0.t / 15 }); bx = nx; by = ny; } }
+    else { if (boltAt !== z0.x) { boltAt = z0.x; hear('thunder', z0.x, z0.y); flashA = still ? 0 : .4; } let bx = z0.x, by = z0.y; while (by > -260) { const nx = z0.x + (Math.sin(by * 12.9 + z0.x) * 43758 % 1) * 16, ny = by - 22; fx.moveTo(bx, by).lineTo(nx, ny).stroke({ width: 5, color: '#8fd6ff', alpha: 1 + z0.t / 15 }).moveTo(bx, by).lineTo(nx, ny).stroke({ width: 2, color: '#ffffff', alpha: 1 + z0.t / 15 }); bx = nx; by = ny; } }
   } else boltAt = NaN;
   for (const b of bits) fx.rect(Math.round(b.x), Math.round(b.y), b.size, b.size).fill(b.color);
   const alphaNow = alpha - 1, seen: Things | undefined = link ? (shown.length ? link.game.things(alpha) : undefined) : { ...world, shots: world.shots.map(s => along(s, alphaNow)), props: world.props.map(p => glide(p, alphaNow)), items: world.items.filter((q, i) => i >= map.spots.length || !q.t) };
+  // Fire crackles louder the more of it is near
+  let burning = 0; if (!paused && (link || playing !== 'menu')) { for (const q of seen?.fires ?? []) burning += nearness(q.x, q.y)[0] * .07; for (const s of shown) if (s.f.burn && s.f.mode !== 'ko') burning += nearness(s.x, s.y)[0] * .2; }
+  sound.fire(burning);
   if (seen) drawThings(seen, dt, now, shown, shown.filter(s => human(s.slot)));
   // Where the shot or throw will go. Online you only see your own
   for (const s of shown) if (human(s.slot) || (!link && !world.match)) {
@@ -443,7 +473,7 @@ function render(now: number, alpha: number, dt: number) {
     d.y += dt * d.v * (snow ? .16 : dust ? .03 : 1.5); d.x -= dt * (snow ? .03 + Math.sin(now / 900 + i) * .03 : dust ? .3 * d.v : .16); if (d.y > 1) d.y -= 1; if (d.x < 0) d.x += 1;
     rain.rect(cx - halfW + d.x * halfW * 2, cy - halfH + d.y * halfH * 2, snow ? 1 + i % 2 : dust ? 5 : 1, snow ? 1 + i % 2 : dust ? 1 : 7).fill({ color: weather.drop, alpha: snow ? .8 : .34 });
   });
-  if (!still && weather.storm && (storm -= dt) < 0) { storm = 6 + Math.random() * 8; flashA = .28; }
+  if (!still && weather.storm && (storm -= dt) < 0) { storm = 6 + Math.random() * 8; flashA = .28; if ($('menu').hidden) sound.play('rumble'); }
   flashA = Math.max(0, flashA - dt * .7);
   flash.clear(); if (flashA) flash.rect(0, 0, W, H).fill({ color: '#d9fff4', alpha: flashA });
   showKeys(shown, z);
@@ -460,23 +490,27 @@ function startMatch() {
   brains.clear(); seats.forEach((s, i) => { if (s.kind >= BOT) brains.set(i, newBrain(s.kind - BOT)); }); $('hint').hidden = true;
 }
 function toMenu() { if (link) { if (world.match && !isBoss(state())) return; if (world.match) link.say({ t: 'stop' }); lobby = true; } else { goLocal(); playing = 'menu'; } menuKey = ''; }
+const openKeys = () => { sheet = 'keys'; keyNote = ''; waiting = undefined; };
 /** Shows the right screen over the game, and only touches the page when something changed. */
 function overlay() {
   const box = $('menu'), m = world.match, st = state(), open = link ? lobby && !m : playing === 'menu', ready = !link || (link.game.me >= 0 && st.seats.length > 0);
   const boss = isBoss(st); $('fresh').hidden = !!link || playing !== 'practice'; $('to-menu').hidden = !boss && !!m; // it would end the match for everyone
-  if (mapsOpen !== boss) { mapsOpen = boss; document.querySelectorAll<HTMLButtonElement>('#maps button').forEach(b => { b.disabled = !boss; }); }
-  const key = m?.phase === MATCH_OVER ? 'over' + m.winner + st.host + JSON.stringify(st.seats) : paused ? 'pause' : entry && !link && playing === 'menu' ? 'entry' + said : open && ready && link && invite ? 'invite' + link.room + lanPick + st.me + JSON.stringify(st.seats) : open && ready ? 'menu' + st.map + st.goal + st.rise + st.online + st.me + '/' + st.host + JSON.stringify(st.seats) : 'none';
+  const base = m?.phase === MATCH_OVER ? 'over' + m.winner + st.host + JSON.stringify(st.seats) : paused ? 'pause' : entry && !link && playing === 'menu' ? 'entry' + said : open && ready && link && invite ? 'invite' + link.room + lanPick + st.me + JSON.stringify(st.seats) : open && ready ? 'menu' + st.map + st.goal + st.rise + st.online + st.me + '/' + st.host + JSON.stringify(st.seats) : 'none';
+  if (base === 'none' || base.startsWith('over') || (sheet === 'maps' && !boss)) { sheet = ''; waiting = undefined; }
+  const key = sheet ? `sheet ${sheet} ${st.map} ${keyTurn}` : base;
   if (key !== menuKey) {
     menuKey = key;
     if (key === 'none') { box.hidden = true; box.replaceChildren(); }
-    else if (key.startsWith('entry')) drawEntry(box, said, { create: () => goOnline(), join: goOnline, alone: () => { entry = false; menuKey = ''; showMode(); } });
+    else if (sheet === 'keys') drawKeys(box, book, waiting, keyNote, sound, { pick: w => { waiting = w; keyNote = ''; keyTurn++; }, reset: () => { book.reset(); waiting = undefined; keyNote = 'The standard keys are back.'; keyTurn++; tellKeys(); }, done: () => { sheet = ''; waiting = undefined; } });
+    else if (sheet === 'maps') drawMaps(box, st.map, i => { sheet = ''; chooseMap(i); if (!i) { if (link) lobby = false; else playing = 'practice'; menuKey = ''; } }, () => { sheet = ''; });
+    else if (key.startsWith('entry')) drawEntry(box, said, { create: () => goOnline(), join: goOnline, alone: () => { entry = false; menuKey = ''; showMode(); }, keys: openKeys });
     else if (key.startsWith('invite')) drawInvite(box, link!.room, inviteLinks(link!.room, lan), lanPick, st.seats, st.me, { pick: i => { lanPick = i; }, done: () => { invite = false; } });
-    else if (key === 'pause') drawPause(box, () => { paused = false; menuKey = ''; }, startMatch, toMenu);
+    else if (key === 'pause') drawPause(box, () => { paused = false; menuKey = ''; }, startMatch, openKeys, toMenu);
     else if (m?.phase === MATCH_OVER) drawResults(box, m, st, startMatch, toMenu);
     else drawMenu(box, st, {
       seat: (i, s) => { if (link) { link.say({ t: 'seat', i, s }); if (i === link.game.me && s.crew !== undefined) pickCrew(s.crew); return; } Object.assign(seats[i], s); saveSeats(); if (!i && s.crew !== undefined) pickCrew(s.crew); menuKey = ''; },
       goal: n => { if (link) link.say({ t: 'goal', n }); else { goal = n; saveSeats(); menuKey = ''; } }, rise: on => { if (link) link.say({ t: 'rise', on }); else { rise = on; saveSeats(); menuKey = ''; } }, map: chooseMap, start: startMatch,
-      walk: () => { if (link) lobby = false; else { goLocal(); playing = 'practice'; } menuKey = ''; $('hint').hidden = false; }, leave: toMenu, invite: () => { invite = true; },
+      walk: () => { if (link) lobby = false; else { goLocal(); playing = 'practice'; } menuKey = ''; $('hint').hidden = false; }, leave: toMenu, invite: () => { invite = true; }, maps: () => { sheet = 'maps'; }, keys: openKeys,
     });
   }
   const board = $('board'), points = m && box.hidden && down.has('Tab') ? [m.round, m.goal, m.teams, m.wins, st.seats].join() + JSON.stringify(st.seats) : '';
@@ -486,9 +520,9 @@ function overlay() {
   else if (m?.phase === READY) { big = `Round ${m.round}`; small = goalText(m.goal); }
   else if (m?.phase === FIGHT) { if (m.t < 50) big = 'Fight!'; else if (m.rise && m.t > TIDE_WARN && m.t < TIDE_AT + 90) { big = 'The water is rising'; small = 'Climb!'; } }
   else if (m?.phase === ROUND_OVER) { const who = m.winner && winnerName(m, m.winner, st.seats, st.me, st.online); big = !who ? 'Nobody wins this round' : who === 'You' ? 'You win the round' : `${who} wins the round`; }
-  if (callKey !== big) { callKey = big; const s = document.createElement('small'); s.textContent = small; $('call').replaceChildren(...(big ? [big, s] : [])); $('call').style.color = !link?.lost && m?.phase === ROUND_OVER && m.winner < 10 ? TEAM_COLORS[m.winner] ?? '' : ''; }
+  if (callKey !== big) { callKey = big; if (big && !link?.lost) sound.play(m?.phase === READY ? 'round' : m?.phase === FIGHT ? 'fight' : 'over'); const s = document.createElement('small'); s.textContent = small; $('call').replaceChildren(...(big ? [big, s] : [])); $('call').style.color = !link?.lost && m?.phase === ROUND_OVER && m.winner < 10 ? TEAM_COLORS[m.winner] ?? '' : ''; }
 }
-let mapsOpen = true, callKey = '', boardKey = '';
+let callKey = '', boardKey = '';
 
 app.ticker.add(() => {
   const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now; acc += dt;
@@ -501,10 +535,19 @@ Object.assign(window, { stormdock: { get world() { return world; }, get link() {
 // ---------- online ----------
 const slow = new SlowLine();
 const note = (text: string) => { $('net').textContent = text; };
+/** Write the chosen keys into the hint and the help below the game. */
+function tellKeys() {
+  const k = (set: KeySet, ...a: number[]) => a.map(i => book.short(set, i)).join(' '), line = (set: KeySet) => `${k(set, 2, 0, 3, 1)} move, ${k(set, 4)} attack, ${k(set, 5)} block, ${k(set, 6)} shoot, ${k(set, 7)} throw`;
+  $('hint').textContent = link ? `Click here. ${line('solo')}` : `Click here. Player 1: ${line(pair() ? 'one' : 'solo')}. Player 2: ${line('two')}`;
+  document.querySelectorAll<HTMLElement>('[data-action]').forEach(e => { e.textContent = book.short('solo', Number(e.dataset.action)); });
+  $('two-help').textContent = `${line('two')}. Same moves as player 1. Change the keys in Settings`;
+}
+// The help is written with the standard letters: mark each one, so that it can follow the settings
+for (const e of document.querySelectorAll('main dt, main dd')) if (e.id !== 'two-help') e.replaceChildren(...(e.textContent ?? '').split(/(\bA(?= (?:and|\/) D\b)|\b[WSDFGHJ]\b)/).map((t, i) => { if (i % 2 === 0) return t; const s = document.createElement('span'); s.dataset.action = String('ADWSFGHJ'.indexOf(t)); s.textContent = t; return s; }));
 function showMode() {
   document.body.classList.toggle('online', !!link);
   $('go-online').setAttribute('aria-pressed', String(!!link || entry)); $('go-local').setAttribute('aria-pressed', String(!link && !entry)); if (!link) note('');
-  $('hint').textContent = link ? 'Click here. Move: W A S D or the arrows. F attack, G block, H shoot, J throw' : 'Click here. Player 1: W A S D, F G fight, H shoot, J throw. Player 2: 8 4 5 6, 7 9 fight, 1 shoot, 3 throw';
+  tellKeys();
 }
 /** Keep the room in the address of the page, so that a refresh comes back to it. */
 const address = (room = '') => { try { history.replaceState(null, '', room ? `?room=${room}` : location.pathname); } catch { /* not allowed here */ } };
@@ -550,10 +593,6 @@ function goOnline(code = '') {
   };
   link = mine; open(); showMode();
 }
-$('maps').replaceChildren(...[1, 2, 3, 4, 5, 6, 7, 8, 0].map(i => {
-  const b = document.createElement('button'), name = document.createElement('b'); name.textContent = MAPS[i].name; b.append(art.thumb(i), name);
-  b.onclick = () => { b.blur(); chooseMap(i); $('stage').scrollIntoView({ block: 'nearest' }); }; return b;
-}));
 $('to-menu').onclick = e => { toMenu(); (e.currentTarget as HTMLElement).blur(); };
 $('fresh').onclick = e => { goLocal(); playing = 'practice'; (e.currentTarget as HTMLElement).blur(); };
 $('go-online').onclick = e => { if (link) { if (!world.match) lobby = true; invite = true; } else goEntry(); (e.currentTarget as HTMLElement).blur(); };
