@@ -22,7 +22,7 @@ describe('keys', () => {
   it('is kept for next time, and bad data gives the standard keys', () => {
     const { b, kept } = book(); b.change('one', 4, 'Semicolon', 'm'); const again = book(kept.at(-1)!).b; expect([again.bits('one', 'Semicolon'), again.short('one', 4)]).toEqual([Btn.attack, 'M']);
     for (const bad of ['x', '{}', '{"keys":{"solo":[]}}', '{"keys":{"solo":[[1]],"one":3}}']) expect(book(bad).b.keys).toEqual(standardKeys()); again.reset(); expect(again.keys).toEqual(standardKeys());
-    expect(['Escape', 'Tab', 'F5', 'ControlLeft', 'MetaLeft', '', 'KeyF', 'ShiftLeft', 'Enter'].map(forbidden)).toEqual([true, true, true, true, true, true, false, false, false]);
+    expect(['Escape', 'Tab', 'F5', 'ControlLeft', 'MetaLeft', '', 'KeyF', 'ShiftLeft', 'Enter'].map(forbidden)).toEqual([true, true, true, true, true, true, false, false, true]);
   });
   it('the numbers above the letters and on the right are different keys', () => {
     const { b } = book(); expect(b.names('two', 0)).toEqual(['4 (top or right)']);

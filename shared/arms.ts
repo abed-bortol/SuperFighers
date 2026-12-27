@@ -330,7 +330,7 @@ export function stepHeld(w: World, only?: Set<number>) {
   });
 }
 
-function blowDrum(w: World, i: number, owner: number, full: boolean) {
+export function blowDrum(w: World, i: number, owner: number, full: boolean) {
   const p = w.props[i], d = mapOf(w).props[i], x = p.x + d.w / 2; p.hp = p.fuse = 0; p.go = RESTS;
   explode(w, 900000 + i, owner, x, p.y + 10, W.DRUM.r, W.DRUM.damage, full); if (full) for (const o of [-24, -8, 8, 24]) addFire(w, x + o, p.y, W.FIRE_LIFE);
 }

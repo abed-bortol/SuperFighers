@@ -16,6 +16,7 @@ import { NetGame, along, glide, type Shown, type Things } from './net.ts';
 import { timeLeft, BOT, EMPTY, GOALS, MAX_PLAYERS, PERSON, VERSION, notReady, roomCode, type Seat, type ToClient, type ToServer } from '../../shared/protocol.ts';
 import { sideOf, FIGHT, MATCH_OVER, READY, ROUND_OVER, TIDE_AT, TIDE_WARN, newMatch, seaOf, standing } from '../../shared/match.ts';
 import { botInput, newBrain, type Brain } from '../../shared/bots.ts';
+import { LONGEST, cheat, drumNumber } from '../../shared/cheats.ts';
 import { TEAM_COLORS, drawBoard, goalText, drawMenu, drawPause, drawResults, drawMaps, isBoss, seatName, winnerName, type MenuState } from './menu.ts';
 import { KeyBook, forbidden, type KeySet } from './keybook.ts';
 import { drawKeys, type Waiting } from './keys.ts';
@@ -77,11 +78,18 @@ addEventListener('keydown', e => { // choosing a new key comes before everything
   else { keyNote = book.change(waiting.set, waiting.action, e.code, e.key); waiting = undefined; tellKeys(); }
   keyTurn++;
 }, true);
+/** The cheat box: Enter twice opens it, Esc closes it. The game goes on behind it. */
+const cheats = $<HTMLFormElement>('cheats'), typed = $<HTMLInputElement>('typed'), answer = $('answer'); let entered = -1e9;
+typed.maxLength = LONGEST;
+function openCheats(on: boolean) { if (cheats.hidden !== on) return; cheats.hidden = !on; typed.value = answer.textContent = ''; down.clear(); if (on) typed.focus(); else typed.blur(); }
+cheats.onsubmit = e => { e.preventDefault(); const c = typed.value.trim(); if (!c) return; typed.value = ''; if (link) link.say({ t: 'cheat', c }); else answer.textContent = cheat(world, c); };
 addEventListener('keydown', e => {
+  if (e.code === 'Escape' && !cheats.hidden) { openCheats(false); return; }
   if (e.code === 'Escape' && sheet) { sheet = ''; return; }
   if (typing(e) || e.ctrlKey || e.metaKey) return;
   if (e.code === 'Escape' && !link && playing === 'match' && world.match?.phase !== MATCH_OVER) { paused = !paused; menuKey = ''; return; }
   if (!$('menu').hidden) return; // the menu has its own keys
+  if (/Enter$/.test(e.code) && !e.repeat && !(e.target instanceof HTMLButtonElement)) { const twice = e.timeStamp - entered < 450; entered = twice ? -1e9 : e.timeStamp; if (twice) { openCheats(true); e.preventDefault(); return; } }
   if (e.code === 'Tab' && world.match) { down.add(e.code); e.preventDefault(); return; }
   if ((e.code === 'Space' || e.code === 'Enter') && e.target instanceof HTMLButtonElement) return;
   const a = book.bits('one', e.code), b = secondPlays() ? book.bits('two', e.code) : 0; if (!a && !b) return; if (b) two = true;
@@ -113,7 +121,7 @@ for (const h of heroes) h.anchor.set(FOOT.x, FOOT.y);
 view.addChild(backSea, roomArt, cable, hung, panes, lights);
 const glowTex = tex(art.glow());
 const crowd = new Container({ sortableChildren: true }); crowd.addChild(...heroes);
-const gearTex = GEAR.map(a => a && tex(a.cv)), flyTex = FLYING.map(a => tex(a.cv)), crateTex = tex(crate()), drumTex = tex(drum());
+const gearTex = GEAR.map(a => a && tex(a.cv)), flyTex = FLYING.map(a => tex(a.cv)), crateTex = tex(crate()), drumTex = Array.from({ length: 10 }, (_, n) => tex(drum(n)));
 const propBox = new Container(), things = new Container(), guns = heroes.map(() => new Sprite());
 /** Sprites handed out anew each frame, for things that come and go. */
 const pool: Sprite[] = []; let used = 0;
@@ -132,7 +140,7 @@ function showMap(i: number) {
   if (i === here) return; here = i; const m = MAPS[i], look = art.themeOf(i), own = look?.water, water: [string, string, string][] = own ?? [['#8fd6cf', '#2a8188', '#0f4a55'], ['#3a8c8f', '#1b5f68', '#113f49']];
   scene = scenes[i] ??= {
     art: tex(art.room(i)), sky: tex(art.sky(i)), far: tex(art.farRigs(i)), front: tex(art.sea(...water[0])), back: tex(art.sea(...water[1])), wet: !look || !!own, low: water[0][2],
-    wheel: WHEELS[m.name] && (() => { const [x, y, r] = WHEELS[m.name], s = new Sprite(tex(wheel(r))); s.anchor.set(.5); s.position.set(x, y); return s; })(), props: m.props.map(p => new Sprite(p.drum ? drumTex : crateTex)), loads: m.loads.map(d => new Sprite(tex(art.container(d.w, d.h, d.color)))),
+    wheel: WHEELS[m.name] && (() => { const [x, y, r] = WHEELS[m.name], s = new Sprite(tex(wheel(r))); s.anchor.set(.5); s.position.set(x, y); return s; })(), props: m.props.map((p, k) => new Sprite(p.drum ? drumTex[drumNumber(i, k)] : crateTex)), loads: m.loads.map(d => new Sprite(tex(art.container(d.w, d.h, d.color)))),
     lights: [...art.LAMPS[i].map(([x, y]) => { const s = new Sprite(glowTex); s.anchor.set(.5); s.position.set(x, y + 14); return s; }), ...art.FLOODS[i].map(([x, y, reach, lean]) => { const s = new Sprite(tex(art.beam(reach, lean))); s.position.set(x - 100, y + 6); return s; })],
   };
   for (const s of scene.lights) { s.blendMode = 'add'; if (look) s.tint = look.glow; }
@@ -549,6 +557,7 @@ function overlay() {
       walk: () => { if (link) lobby = false; else { goLocal(); playing = 'practice'; } menuKey = ''; $('hint').hidden = false; }, leave: toMenu, invite: () => { invite = true; }, maps: () => { sheet = 'maps'; }, keys: openKeys,
     });
   }
+  if (!box.hidden || link?.lost) openCheats(false); // a menu came up
   const board = $('board'), points = m && box.hidden && down.has('Tab') ? [m.round, m.goal, m.teams, m.wins, st.seats].join() + JSON.stringify(st.seats) : '';
   if (points !== boardKey) { boardKey = points; board.hidden = !points; if (points) drawBoard(board, m!, st); }
   let big = '', small = '';
@@ -609,6 +618,7 @@ function goOnline(code = '') {
     line.onmessage = e => { heard = performance.now(); 
       if (dead || stop) return; const m = JSON.parse(String(e.data)) as ToClient;
       if (m.t === 'no') { dead = true; goEntry(m.why === 'room' ? `Room ${room} is not open. Check the code, or create a new room.` : REFUSED[m.why]); return; }
+      if (m.t === 'said') { answer.textContent = m.text; return; }
       game.receive(m, performance.now());
       if (m.t === 'hi') { const first = !mine.room; mine.room = room = m.room; if (first) invite = true; address(room); }
       else if (m.t === 's' && game.world && mine.game !== game) { mine.game = game; mine.say = say; mine.lost = false; tries = 0; menuKey = ''; }

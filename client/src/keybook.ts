@@ -51,4 +51,4 @@ export class KeyBook {
   short(set: KeySet, action: number) { const c = this.keys[set][action]; return this.name(c.find(x => !x.startsWith('Numpad')) ?? c[0]); }
 }
 /** Keys the browser or the game needs for something else. */
-export const forbidden = (code: string) => !code || /^(Escape|Tab|F\d+|Control|Meta|Alt|OS|ContextMenu|CapsLock|NumLock|ScrollLock|PrintScreen|Pause|Browser|Audio|Media|Launch)/.test(code);
+export const forbidden = (code: string) => !code || /^(Escape|Tab|Enter|NumpadEnter|F\d+|Control|Meta|Alt|OS|ContextMenu|CapsLock|NumLock|ScrollLock|PrintScreen|Pause|Browser|Audio|Media|Launch)/.test(code);

@@ -6,7 +6,7 @@ import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
 /** How many fighters there are to pick from. */
 export const CREWS = 10;
-export const VERSION = 35;
+export const VERSION = 36;
 export const MAX_PLAYERS = 8;
 export const SNAPSHOT_EVERY = 1; // ticks, so 60 per second
 
@@ -35,12 +35,14 @@ export type ToServer =
   | { t: 'goal'; n: number }
   | { t: 'rise'; on: boolean } // rising water
   | { t: 'start' } | { t: 'stop' } // a match, for everyone
+  | { t: 'cheat'; c: string } // a typed command
   | { t: 'ping'; n: number };
 export type ToClient =
   | { t: 'hi'; i: number; room: string }
   | { t: 'no'; why: 'full' | 'version' | 'room' | 'busy' | 'moved' | 'slow' }
   | { t: 'who'; p: Seat[]; goal: number; rise: boolean; host: number } // one seat for each place, and which one made the room
   | { t: 's'; k: number; m: number; a: number; b: PackedMatch | 0; g: number; f: number[][]; r: number[][][] } // tick, map, last input used, broken glass bits, fighters, the rest of the room
+  | { t: 'said'; text: string } // the answer to a command
   | { t: 'pong'; n: number };
 
 const MODES: Mode[] = ['move', 'roll', 'dive', 'slide', 'climb', 'stagger', 'tumble', 'tuck', 'carried', 'down', 'ko', 'attack', 'block', 'grab', 'hold', 'held', 'hurt', 'aim', 'toss', 'ride'];

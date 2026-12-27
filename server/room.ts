@@ -4,6 +4,7 @@ import { freshRoom, spotOf, type Spot } from '../shared/arms.ts';
 import { MAPS, arenaFor } from '../shared/map.ts';
 import { DEFAULT_TUNING, leave, newFighter, step, type World } from '../shared/sim.ts';
 import { botInput, newBrain, type Brain } from '../shared/bots.ts';
+import { cheat } from '../shared/cheats.ts';
 import { MATCH_OVER, newMatch, sideOf } from '../shared/match.ts';
 import { BOT, CREWS, EMPTY, GOALS, MAX_PLAYERS, PERSON, SNAPSHOT_EVERY, notReady, packWorld, type Seat, type ToClient } from '../shared/protocol.ts';
 
@@ -72,7 +73,8 @@ export function newRoom(code: string, map: number) {
       if (range(m.s.team, 4)) s.team = m.s.team; if (range(m.s.crew, CREWS - 1)) s.crew = m.s.crew;
       if (!own && range(m.s.kind, BOT + 2) && m.s.kind !== PERSON) s.kind = m.s.kind;
       who();
-    } else if (m.t === 'goal' && boss && !world.match && GOALS.includes(m.n)) { goal = m.n; who(); }
+    } else if (m.t === 'cheat' && typeof m.c === 'string') send(me.ws, { t: 'said', text: cheat(world, m.c) });
+    else if (m.t === 'goal' && boss && !world.match && GOALS.includes(m.n)) { goal = m.n; who(); }
     else if (m.t === 'rise' && boss && !world.match && typeof m.on === 'boolean') { rise = m.on; who(); }
     else if (m.t === 'start' && boss && (!world.match || world.match.phase === MATCH_OVER)) {
       if (notReady(seats, 2)) return; brains.clear(); seats.forEach((s, i) => { if (s.kind >= BOT) brains.set(i, newBrain(s.kind - BOT)); });

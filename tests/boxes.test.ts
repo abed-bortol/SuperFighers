@@ -1,3 +1,5 @@
+import { newMatch } from '../shared/match.ts';
+import { cheat, drumNumber } from '../shared/cheats.ts';
 import { describe, expect, it } from 'vitest';
 import { HELD, RESTS } from '../shared/arms.ts';
 import { MAPS, PROPS, SPOTS } from '../shared/map.ts';
@@ -78,5 +80,20 @@ describe('boxes and drums', () => {
       }
     });
     expect(lifts).toBeGreaterThan(20); expect(throws).toBeGreaterThan(3);
+  });
+});
+
+describe('typed commands', () => {
+  it('every fire barrel has its own number, from 1 on, and crates have none', () => { MAPS.forEach((m, id) => expect(m.props.flatMap((_, i) => drumNumber(id, i) || [])).toEqual(Array.from({ length: m.props.filter(p => p.drum).length }, (_, i) => i + 1))); });
+  it('boom<number> blows up that barrel at once and no other one far away, once', () => MAPS.forEach((m, id) => m.props.forEach((_, i) => {
+    const n = drumNumber(id, i); if (!n) return; const w = newWorld(id); expect(cheat(w, ` Boom ${n} `)).toBe(`Boom! Fire barrel ${n}.`); expect([w.props[i].hp, w.booms.length]).toEqual([0, 1]);
+    expect(w.booms[0].x).toBeCloseTo(m.props[i].x + m.props[i].w / 2); expect(cheat(w, `boom${n}`)).toContain('already gone'); expect(w.booms).toHaveLength(1); run(w, 120);
+  })));
+  it('it hits whoever carries the barrel, who then lets go', () => {
+    const w = scene(DRUM), [f] = w.fighters; lift(w); expect([f.mode, w.props[DRUM].go]).toEqual(['hold', HELD]); expect(cheat(w, 'boom' + drumNumber(w.map, DRUM))).toContain('Boom'); expect(f.health).toBeLessThan(70); run(w, 2); expect(f.mode).not.toBe('hold'); expect(w.props[DRUM].hp).toBe(0);
+  });
+  it('says what is wrong, and waits for the round to start', () => {
+    const w = newWorld(1); expect(cheat(w, 'boom0')).toBe('There is no fire barrel 0. This map has 1 to 5.'); expect(cheat(w, 'boom99')).toContain('1 to 5'); for (const t of ['', 'boom', 'boom1x', 'x'.repeat(999)]) expect(cheat(w, t)).toBe('Unknown command.'); expect(w.booms).toEqual([]);
+    const m = newMatch(1, [0, 0, -1, -1, -1, -1, -1, -1], 1); expect(cheat(m, 'boom1')).toContain('Wait'); expect(m.booms).toEqual([]);
   });
 });

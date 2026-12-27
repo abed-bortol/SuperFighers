@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { NetGame, SlowLine } from '../client/src/net.ts';
 import { startGame } from '../server/game.ts';
+import { drumNumber } from '../shared/cheats.ts';
 import { LOOK_BACK, newRoom } from '../server/room.ts';
 import { CRANE_DECK, MAPS, PRACTICE } from '../shared/map.ts';
 import { loadAt } from '../shared/arms.ts';
@@ -243,6 +244,12 @@ describe('online', () => {
     say(a, { t: 'start' }); await wait(80); say(b, { t: 'stop' }); await wait(80); expect(g.world.match).toBeDefined();
     a.ws.close(); await wait(100); expect(c.net.host).toBe(1); say(b, { t: 'stop' }); await wait(80); expect(g.world.match).toBeUndefined(); // the next one takes over
   });
+});
+
+it('commands online: from anyone in the room, and everyone sees the explosion', async () => {
+  const g = await serve(CRANE_DECK), a = await join(g.port, 60), b = await join(g.port, 60); await wait(250); const say = (n: typeof a, c: unknown) => n.ws.send(JSON.stringify({ t: 'cheat', c })), told = (n: typeof a) => n.said.filter(m => m.t === 'said').map(m => m.text);
+  const loop = play(900, (_, now) => { for (const n of [a, b]) { n.net.tick(0); n.net.frame(now, 1); if (n.net.things(1).booms.length) saw.add(n); } }), saw = new Set<unknown>();
+  say(b, 7); say(b, 'boom1'); await wait(200); expect(g.world.props.filter((_, i) => drumNumber(CRANE_DECK, i) === 1)[0].hp).toBe(0); say(a, 'boom1'); await loop; expect([told(b), told(a)]).toEqual([['Boom! Fire barrel 1.'], ['Fire barrel 1 is already gone.']]); expect(saw.size).toBe(2);
 });
 
 describe('over the internet', () => {
