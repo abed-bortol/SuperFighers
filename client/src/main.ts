@@ -82,7 +82,7 @@ addEventListener('keydown', e => { // choosing a new key comes before everything
 const cheats = $<HTMLFormElement>('cheats'), typed = $<HTMLInputElement>('typed'), answer = $('answer'); let entered = -1e9;
 typed.maxLength = LONGEST;
 function openCheats(on: boolean) { if (cheats.hidden !== on) return; cheats.hidden = !on; typed.value = answer.textContent = ''; down.clear(); if (on) typed.focus(); else typed.blur(); }
-cheats.onsubmit = e => { e.preventDefault(); const c = typed.value.trim(); if (!c) return; typed.value = ''; if (link) link.say({ t: 'cheat', c }); else answer.textContent = cheat(world, c); };
+cheats.onsubmit = e => { e.preventDefault(); const c = typed.value.trim(); if (!c) return; typed.value = ''; if (link) link.say({ t: 'cheat', c }); else answer.textContent = cheat(world, c, 0); };
 addEventListener('keydown', e => {
   if (e.code === 'Escape' && !cheats.hidden) { openCheats(false); return; }
   if (e.code === 'Escape' && sheet) { sheet = ''; return; }

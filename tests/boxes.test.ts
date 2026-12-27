@@ -1,11 +1,11 @@
-import { newMatch } from '../shared/match.ts';
+import { FIGHT, newMatch } from '../shared/match.ts';
 import { cheat, drumNumber } from '../shared/cheats.ts';
 import { describe, expect, it } from 'vitest';
 import { HELD, RESTS } from '../shared/arms.ts';
 import { MAPS, PROPS, SPOTS } from '../shared/map.ts';
 import { packWorld, unpackWorld } from '../shared/protocol.ts';
 import { Btn, hurt, newFighter, newWorld, step, type World } from '../shared/sim.ts';
-import { PISTOL } from '../shared/weapons.ts';
+import { PISTOL, RPG, S_ROCKET } from '../shared/weapons.ts';
 
 const { shoot: H, left: L, right: R, up: U, block: G, attack: F } = Btn, DRUM = PROPS.findIndex(p => p.drum), BOX = PROPS.findIndex(p => !p.drum && p.loot);
 const run = (w: World, n: number, a = 0, b = 0) => { for (let i = 0; i < n; i++) step(w, [a, b]); };
@@ -86,14 +86,26 @@ describe('boxes and drums', () => {
 describe('typed commands', () => {
   it('every fire barrel has its own number, from 1 on, and crates have none', () => { MAPS.forEach((m, id) => expect(m.props.flatMap((_, i) => drumNumber(id, i) || [])).toEqual(Array.from({ length: m.props.filter(p => p.drum).length }, (_, i) => i + 1))); });
   it('boom<number> blows up that barrel at once and no other one far away, once', () => MAPS.forEach((m, id) => m.props.forEach((_, i) => {
-    const n = drumNumber(id, i); if (!n) return; const w = newWorld(id); expect(cheat(w, ` Boom ${n} `)).toBe(`Boom! Fire barrel ${n}.`); expect([w.props[i].hp, w.booms.length]).toEqual([0, 1]);
-    expect(w.booms[0].x).toBeCloseTo(m.props[i].x + m.props[i].w / 2); expect(cheat(w, `boom${n}`)).toContain('already gone'); expect(w.booms).toHaveLength(1); run(w, 120);
+    const n = drumNumber(id, i); if (!n) return; const w = newWorld(id); expect(cheat(w, ` Boom ${n} `, 0)).toBe(`Boom! Fire barrel ${n}.`); expect([w.props[i].hp, w.booms.length]).toEqual([0, 1]);
+    expect(w.booms[0].x).toBeCloseTo(m.props[i].x + m.props[i].w / 2); expect(cheat(w, `boom${n}`, 0)).toContain('already gone'); expect(w.booms).toHaveLength(1); run(w, 120);
   })));
   it('it hits whoever carries the barrel, who then lets go', () => {
-    const w = scene(DRUM), [f] = w.fighters; lift(w); expect([f.mode, w.props[DRUM].go]).toEqual(['hold', HELD]); expect(cheat(w, 'boom' + drumNumber(w.map, DRUM))).toContain('Boom'); expect(f.health).toBeLessThan(70); run(w, 2); expect(f.mode).not.toBe('hold'); expect(w.props[DRUM].hp).toBe(0);
+    const w = scene(DRUM), [f] = w.fighters; lift(w); expect([f.mode, w.props[DRUM].go]).toEqual(['hold', HELD]); expect(cheat(w, 'boom' + drumNumber(w.map, DRUM), 0)).toContain('Boom'); expect(f.health).toBeLessThan(70); run(w, 2); expect(f.mode).not.toBe('hold'); expect(w.props[DRUM].hp).toBe(0);
   });
   it('says what is wrong, and waits for the round to start', () => {
-    const w = newWorld(1); expect(cheat(w, 'boom0')).toBe('There is no fire barrel 0. This map has 1 to 5.'); expect(cheat(w, 'boom99')).toContain('1 to 5'); for (const t of ['', 'boom', 'boom1x', 'x'.repeat(999)]) expect(cheat(w, t)).toBe('Unknown command.'); expect(w.booms).toEqual([]);
-    const m = newMatch(1, [0, 0, -1, -1, -1, -1, -1, -1], 1); expect(cheat(m, 'boom1')).toContain('Wait'); expect(m.booms).toEqual([]);
+    const w = newWorld(1); expect(cheat(w, 'boom0', 0)).toBe('There is no fire barrel 0. This map has 1 to 5.'); expect(cheat(w, 'boom99', 0)).toContain('1 to 5'); for (const t of ['', 'boom', 'boom1x', 'x'.repeat(999)]) expect(cheat(w, t, 0)).toBe('Unknown command.'); expect(w.booms).toEqual([]);
+    const m = newMatch(1, [0, 0, -1, -1, -1, -1, -1, -1], 1); expect(cheat(m, 'boom1', 0)).toContain('Wait'); expect(m.booms).toEqual([]);
+  });
+  it('health, an RPG and a full weapon, only for the one who types', () => {
+    const w = scene(BOX), [a, b] = w.fighters; for (const f of [a, b]) Object.assign(f, { health: 30, gun: PISTOL, ammo: 4 });
+    expect([cheat(w, 'aspirine', 1), cheat(w, 'aspirine', 1), cheat(w, 'reload', 1), cheat(w, 'reload', 1)]).toEqual(['Full health.', 'Your health is already full.', 'Reloaded.', 'Your weapon is already full.']);
+    expect([b.health, b.gun, b.ammo, a.health, a.ammo]).toEqual([100, PISTOL, 15, 30, 4]); expect(cheat(w, 'myrbg', 0)).toContain('RPG'); expect([a.gun, a.ammo, b.gun]).toEqual([RPG, 3, PISTOL]);
+    let flew = false; run(w, 2, H); for (let i = 0; i < 40; i++) { run(w, 1); flew ||= w.shots.some(s => s.kind === S_ROCKET); } expect([a.ammo, flew]).toEqual([2, true]); // and it works
+    const v = scene(BOX); Object.assign(v.fighters[0], { gun: 0, ammo: 0 }); expect(cheat(v, 'reload', 0)).toContain('no weapon');
+  });
+  it('bigbang blows up every barrel on every map', () => MAPS.forEach((m, id) => { const w = newWorld(id); expect(cheat(w, 'bigbang', 0)).toBe('Big bang!'); expect(w.booms).toHaveLength(m.props.filter(p => p.drum).length); run(w, 60); expect(m.props.every((p, i) => !p.drum || (!w.props[i].hp && !w.props[i].fuse))).toBe(true); expect(cheat(w, 'bigbang', 0)).toContain('already gone'); }));
+  it('gg knocks out everyone else, also a team mate, someone carried and someone just protected, and wins the round', () => {
+    const w = newMatch(1, [1, 1, 2, 2, -1, -1, -1, -1], 2); for (let i = 0; i < 400 && w.match!.phase !== FIGHT; i++) step(w, []); w.fighters[2].safeT = 50; w.fighters[1].mode = 'carried'; expect(cheat(w, 'gg', 0)).toBe('Good game!');
+    expect(w.fighters.slice(0, 4).map(f => f.mode === 'ko')).toEqual([false, true, true, true]); expect(cheat(w, 'gg', 1)).toContain('You are out'); for (let i = 0; i < 200 && !w.match!.wins[0]; i++) step(w, []); expect(w.match!.wins.slice(0, 4)).toEqual([1, 1, 0, 0]);
   });
 });
