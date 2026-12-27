@@ -83,12 +83,12 @@ const flash = new Graphics(), view = new Container(), backSea = new TilingSprite
 const frontSea = new TilingSprite({ texture: tex(art.sea('#8fd6cf', '#2a8188', '#0f4a55')), width: ROOM.w + 1600, height: 400 });
 app.stage.addChild(sky, rigs, flash, view);
 backSea.position.set(-800, ROOM.sea - 22); frontSea.position.set(-800, ROOM.sea);
-const cable = new Graphics(), box = new Sprite(tex(art.container())), roomArt = new Sprite(tex(art.room())), panes = new Graphics(), fx = new Graphics(), hero = new Sprite(), rain = new Graphics();
-hero.anchor.set(FOOT.x, FOOT.y);
+const cable = new Graphics(), box = new Sprite(tex(art.container())), roomArt = new Sprite(tex(art.room())), panes = new Graphics(), fx = new Graphics(), heroes = world.fighters.map(() => new Sprite()), rain = new Graphics();
+for (const h of heroes) h.anchor.set(FOOT.x, FOOT.y);
 view.addChild(backSea, cable, roomArt, box, panes);
 const glowTex = tex(art.glow());
 for (const [x, y] of art.LAMPS) { const s = new Sprite(glowTex); s.anchor.set(.5); s.position.set(x, y + 14); s.blendMode = 'add'; view.addChild(s); }
-view.addChild(fx, hero, frontSea, rain);
+view.addChild(fx, ...[...heroes].reverse(), frontSea, rain); // player 1 on top
 
 const frames = CREW.map(c => Object.fromEntries(Object.entries(ANIM).map(([k, ps]) => [k, ps.map(p => tex(drawFrame(c, p)))])));
 interface Bit { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number; g: number }
@@ -117,15 +117,19 @@ function look(f: Fighter): [string, number] {
 }
 
 const f = world.fighters[0];
-let prev = { x: f.x, y: f.y }, cam = { x: f.x + 60, y: f.y - 50, wide: 400 }, acc = 0, last = performance.now(), storm = 4, flashA = 0, hurtT = 0;
+let prev = world.fighters.map(o => ({ x: o.x, y: o.y })), cam = { x: f.x + 60, y: f.y - 50, wide: 400 }, acc = 0, last = performance.now(), storm = 4, flashA = 0;
+const hurtT = world.fighters.map(() => 0);
 
 function tick() {
-  prev = { x: f.x, y: f.y };
+  prev = world.fighters.map(o => ({ x: o.x, y: o.y }));
+  const partner = world.fighters[1], pWas = { health: partner.health, mode: partner.mode };
   const was = { grounded: f.grounded, vy: f.vy, mode: f.mode, splashes: f.splashes, health: f.health, x: f.x, broken: [...world.broken] };
   step(world, [readInput()], tuning);
-  if (f.splashes > was.splashes) { spray(34, was.x, ROOM.sea, ['#8fd6cf', '#e9fbf5', '#2a8188'], 260, 520, 16); prev = { x: f.x, y: f.y }; }
-  if (f.health < was.health) { hurtT = .5; spray(12, f.x, f.y - 6, ['#ff6b57', '#ffd48a'], 150, 400); }
-  if (Math.hypot(f.x - prev.x, f.y - prev.y) > 40) prev = { x: f.x, y: f.y }; // respawned
+  if (f.splashes > was.splashes) { spray(34, was.x, ROOM.sea, ['#8fd6cf', '#e9fbf5', '#2a8188'], 260, 520, 16); }
+  if (f.health < was.health) { hurtT[0] = .5; spray(12, f.x, f.y - 6, ['#ff6b57', '#ffd48a'], 150, 400); }
+  if (partner.health < pWas.health) { hurtT[1] = .5; spray(12, partner.x, partner.y - 6, ['#ff6b57', '#ffd48a'], 150, 400); }
+  if (partner.mode === 'carried' && pWas.mode !== 'carried') spray(10, partner.x, partner.y - 10, ['#fff', '#ffd48a'], 170, 300);
+  world.fighters.forEach((o, i) => { if (Math.hypot(o.x - prev[i].x, o.y - prev[i].y) > 40) prev[i] = { x: o.x, y: o.y }; }); // respawned
   if (!was.grounded && f.grounded && was.vy > 200) spray(8, f.x, f.y, ['#d8cdb4', '#8d9a94'], 90, 120, 12);
   if (was.mode !== f.mode && f.mode === 'roll') spray(6, f.x, f.y, ['#d8cdb4'], 80, 80);
   if (f.sprint && f.grounded && f.mode === 'move' && world.tick % 7 === 0) spray(2, f.x - f.face * 5, f.y, ['#d8cdb4', '#8d9a94'], 50, 60, 3);
@@ -137,10 +141,14 @@ function tick() {
 
 function render(alpha: number, dt: number) {
   const W = app.screen.width, H = app.screen.height;
-  const x = prev.x + (f.x - prev.x) * alpha, y = prev.y + (f.y - prev.y) * alpha;
-  const [anim, i] = look(f);
-  hero.texture = frames[crew][anim][i]; hero.position.set(Math.round(x * 4) / 4, Math.round(y * 4) / 4 + 1); hero.scale.x = f.mode === 'climb' ? 1 : f.face;
-  hurtT = Math.max(0, hurtT - dt); hero.tint = hurtT && Math.floor(hurtT * 16) % 2 === 0 ? '#ff6b57' : '#ffffff';
+  const pos = world.fighters.map((o, i) => ({ x: prev[i].x + (o.x - prev[i].x) * alpha, y: prev[i].y + (o.y - prev[i].y) * alpha }));
+  const { x, y } = pos[0];
+  world.fighters.forEach((o, i) => {
+    const [anim, n] = look(o), h = heroes[i];
+    h.texture = frames[(crew + i) % CREW.length][anim][n]; h.position.set(Math.round(pos[i].x * 4) / 4, Math.round(pos[i].y * 4) / 4 + 1);
+    h.scale.x = o.mode === 'climb' ? 1 : o.face;
+    hurtT[i] = Math.max(0, hurtT[i] - dt); h.tint = hurtT[i] && Math.floor(hurtT[i] * 16) % 2 === 0 ? '#ff6b57' : '#ffffff';
+  });
 
   // Camera: close when calm, wider when fast or high above the deck
   const want = 380 + Math.min(1, Math.hypot(f.vx, f.vy) / 330) * 90 + Math.max(0, 200 - y) * .5;
@@ -158,6 +166,8 @@ function render(alpha: number, dt: number) {
   panes.clear();
   GLASS.forEach((g, n) => { if (world.broken[n]) return; panes.rect(g.x, g.y, g.w, g.h).fill({ color: '#7fe3e0', alpha: .55 }).rect(g.x, g.y, g.w > g.h ? g.w : 1, g.w > g.h ? 1 : g.h).fill('#e9fffb'); if (g.w > g.h) panes.rect(g.x + g.w - 1, g.y - 1, 2, g.h + 2).fill('#e9e6da'); });
   fx.clear(); for (const b of bits) fx.rect(Math.round(b.x), Math.round(b.y), b.size, b.size).fill(b.color);
+  const mate = world.fighters[1], mx = Math.round(pos[1].x) - 9, my = Math.round(pos[1].y) - (mate.mode === 'move' ? 36 : 24);
+  fx.rect(mx - 1, my - 1, 20, 4).fill('#0a1519').rect(mx, my, 18 * mate.health / 100, 2).fill(mate.health > 35 ? '#5fd38a' : '#ff6b57');
   const t = still ? 0 : world.tick;
   backSea.tilePosition.x = -t * .22; frontSea.tilePosition.x = t * .4; frontSea.y = ROOM.sea + Math.sin(t / 50) * 2;
   rain.clear();

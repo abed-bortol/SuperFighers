@@ -49,7 +49,7 @@ describe('movement', () => {
     const w = at(160, 290); w.fighters[0].energy = 30; const f = sprint(w, Btn.right, 10); expect(f.sprint).toBe(1); expect(f.energy).toBeLessThan(30);
   });
   it('dives in an arc: up first, then down', () => {
-    const w = at(80, 180); sprint(w, Btn.right, 2); const f = w.fighters[0], y0 = f.y; let top = y0, n = 0;
+    const w = at(110, 180); sprint(w, Btn.right, 2); const f = w.fighters[0], y0 = f.y; let top = y0, n = 0;
     run(w, 1, Btn.right | Btn.up); while (f.mode === 'dive' && f.y <= y0 && n++ < 90) { step(w, [0]); top = Math.min(top, f.y); }
     expect(y0 - top).toBeGreaterThan(22); expect(y0 - top).toBeLessThan(40); expect(n).toBeGreaterThan(20);
   });
@@ -72,8 +72,22 @@ describe('movement', () => {
   });
   it('a dive ends in a small roll, shorter than a sprint roll', () => {
     const dist = (mode: 'tuck' | 'roll') => { const w = at(160, 290), f = w.fighters[0]; f.mode = mode; f.modeT = 0; let n = 0; while (f.mode === mode && n++ < 60) step(w, [0]); return f.x - 160; };
-    expect(dist('tuck')).toBeGreaterThan(20); expect(dist('tuck')).toBeLessThan(35); expect(dist('roll')).toBeGreaterThan(45); expect(dist('roll')).toBeLessThan(62);
+    expect(dist('tuck')).toBeGreaterThan(12); expect(dist('tuck')).toBeLessThan(22); expect(dist('roll')).toBeGreaterThan(45); expect(dist('roll')).toBeLessThan(62);
     const w = newWorld(), f = newFighter(100, 250); f.mode = 'dive'; f.vx = 100; w.fighters = [f]; for (let i = 0; i < 60 && f.mode === 'dive'; i++) step(w, [0]); expect(f.mode).toBe('tuck');
+  });
+  const pair = (x1: number, x2: number, y = 290) => { const w = newWorld(); w.fighters = [newFighter(x1, y), newFighter(x2, y)]; run(w, 2); return w; };
+  it('a dive takes the other fighter along and leaves them knocked down', () => {
+    const w = pair(75, 120), [a, b] = w.fighters; sprint(w, Btn.right, 4); run(w, 1, Btn.right | Btn.up);
+    let carried = 0; for (let i = 0; i < 60 && a.mode === 'dive'; i++) { step(w, [0]); if (b.mode === 'carried') carried++; }
+    expect(carried).toBeGreaterThan(10); expect(a.mode).toBe('tuck'); expect(b.mode).toBe('down'); expect(b.x).toBeGreaterThan(180);
+    run(w, 90); expect([b.mode, b.health, b.grounded, a.carrying]).toEqual(['move', 100, true, -1]);
+  });
+  it('rolling dodges the dive', () => {
+    const w = pair(100, 112), [a, b] = w.fighters; a.mode = 'dive'; a.grounded = false; a.vx = 225; a.vy = -100; b.mode = 'roll'; b.modeT = 0; run(w, 3); expect(b.mode).toBe('roll');
+  });
+  it('being carried off a high place hurts the one who is carried, not the diver', () => {
+    const w = pair(100, 112, 120), [a, b] = w.fighters; a.mode = 'dive'; a.grounded = false; a.vx = 60; a.vy = -10; b.y = 120; a.y = 120; a.dropT = b.dropT = 200; a.fallFrom = b.fallFrom = 120;
+    run(w, 120); expect(a.health).toBe(100); expect(b.health).toBeLessThan(100);
   });
   it('hitting a wall mid-dive spoils the landing', () => {
     const w = newWorld(), f = newFighter(480, 235); f.mode = 'dive'; f.vx = 225; f.vy = -50; w.fighters = [f]; run(w, 6); expect(f.mode).toBe('tumble');
@@ -96,9 +110,9 @@ describe('movement', () => {
   it('rides the swinging cargo', () => {
     const w = at(380, 250); const f = run(w, 400); expect(f.onCargo).toBe(true); expect(f.splashes).toBe(0);
   });
-  it('respawns after falling into the sea', () => { const w = at(20, 300); expect(run(w, 80).splashes).toBe(1); });
+  it('respawns after falling into the sea', () => { const w = at(20, 300); w.fighters[0].home = { x: 70, y: 290 }; const f = run(w, 80); expect([f.splashes, f.x]).toEqual([1, 70]); });
   it('gives the same result for the same inputs and never enters a wall', () => {
-    const play = () => { const w = newWorld(); let s = 5; for (let i = 0; i < 20000; i++) { if (i % 9 === 0) s = (s * 16807) % 2147483647; step(w, [s & 15]); const f = w.fighters[0]; expect(Number.isFinite(f.x + f.y)).toBe(true); } return JSON.stringify(w); };
+    const play = () => { const w = newWorld(); let s = 5; for (let i = 0; i < 20000; i++) { if (i % 9 === 0) s = (s * 16807) % 2147483647; step(w, [s & 15, (s >> 5) & 15]); const f = w.fighters[0]; expect(Number.isFinite(f.x + f.y)).toBe(true); } return JSON.stringify(w); };
     expect(play()).toBe(play());
   });
 });

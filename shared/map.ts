@@ -2,14 +2,16 @@
 export interface Box { x: number; y: number; w: number; h: number }
 
 export const ROOM = { w: 760, h: 380, sea: 344 };
-export const SPAWN = { x: 90, y: 290 };
+export const SPAWN = { x: 70, y: 290 };
+/** Where the practice partner stands. */
+export const PARTNER = { x: 130, y: 290 };
 
 export const SOLIDS: Box[] = [
   { x: 40, y: 290, w: 270, h: 14 }, // left deck
   { x: 450, y: 290, w: 270, h: 14 }, // right deck
-  { x: 118, y: 272, w: 18, h: 18 }, // crates
-  { x: 136, y: 272, w: 18, h: 18 },
-  { x: 127, y: 254, w: 18, h: 18 },
+  { x: 44, y: 162, w: 18, h: 18 }, // crates on the tower roof
+  { x: 62, y: 162, w: 18, h: 18 },
+  { x: 53, y: 144, w: 18, h: 18 },
   { x: 236, y: 262, w: 46, h: 12 }, // low pipe: crouch or roll under it
   { x: 500, y: 200, w: 50, h: 10 }, // cabin roof and walls
   { x: 630, y: 200, w: 50, h: 10 },

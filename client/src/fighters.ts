@@ -67,6 +67,9 @@ export const ANIM: Record<string, Pose[]> = {
   // One frame per body angle, from nose up to nose down
   dive: DIVE_TILTS.map(tilt => pose({ hands: [[3, -30], [-1, -29]], feet: [[1, 0], [-2, -1]], spin: 1, pivot: -13, tilt })),
   tumble: [0, 1, 2, 3].map(s => ({ ...tuck, spin: s as 0 | 1 | 2 | 3 })),
+  // Taken along by someone's dive, then flat on their back
+  carried: [pose({ hands: [[7, -20], [3, -24]], feet: [[4, -2], [0, 0]], knees: [[5, -6], [1, -4]], spin: 3, pivot: -13, tilt: 14, blink: true })],
+  down: [pose({ hands: [[2, -23], [-4, -8]], feet: [[3, 0], [-3, 0]], spin: 3, pivot: -13, blink: true })],
   ko: [pose({ hands: [[5, -14], [-4, -8]], feet: [[2, 0], [-3, -1]], spin: 1, pivot: -13, blink: true })],
   slide: [pose({ hands: [[4, -29], [-4, -27]], feet: [[2, 0], [-4, -2]], spin: 1, pivot: -13 })],
   // Seen from behind, facing the ladder
@@ -99,7 +102,7 @@ export function drawFrame(c: Crew, p: Pose): HTMLCanvasElement {
     const pv = p.pivot ?? 0;
     for (let i = 0; i < (p.spin ?? 0); i++) { const ry = Y - pv; Y = X + pv; X = -ry; }
     // Horizontal poses rest on the ground instead of on their pivot.
-    if (p.spin === 1 && pv === -13) Y += 8;
+    if ((p.spin === 1 || p.spin === 3) && pv === -13) Y += 8;
     if (X + OX >= 1 && X + OX < SIZE - 1 && Y + OY >= 1 && Y + OY < SIZE - 1) grid[(Y + OY) * SIZE + X + OX] = col;
   };
   const k = c.colors;

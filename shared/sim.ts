@@ -1,5 +1,5 @@
 // Game rules with no drawing, so the browser and a server can run the same code.
-import { GLASS, LADDERS, PLATFORMS, ROOM, SOLIDS, SPAWN, cargo, type Box } from './map.ts';
+import { GLASS, LADDERS, PARTNER, PLATFORMS, ROOM, SOLIDS, SPAWN, cargo, type Box } from './map.ts';
 
 export const DT = 1 / 60;
 export const Btn = { left: 1, right: 2, up: 4, down: 8 } as const;
@@ -19,7 +19,7 @@ export const DEFAULT_TUNING = {
 };
 export type Tuning = typeof DEFAULT_TUNING;
 
-export type Mode = 'move' | 'roll' | 'dive' | 'slide' | 'climb' | 'stagger' | 'tumble' | 'tuck' | 'ko';
+export type Mode = 'move' | 'roll' | 'dive' | 'slide' | 'climb' | 'stagger' | 'tumble' | 'tuck' | 'carried' | 'down' | 'ko';
 
 export interface Fighter {
   x: number; y: number; vx: number; vy: number;
@@ -44,6 +44,9 @@ export interface Fighter {
   tapDir: number;
   tapT: number;
   splashes: number;
+  /** Index of the fighter this one is carrying in a dive, or -1. */
+  carrying: number;
+  home: { x: number; y: number };
 }
 /** `broken` marks smashed panes. They stay broken for the whole round. */
 export interface World { tick: number; fighters: Fighter[]; broken: boolean[] }
@@ -55,18 +58,19 @@ const SPRINT_SECONDS = 5;
 const REFILL_SECONDS = 10;
 const SAFE_FALL = 115; // stepping off a roof (110) is safe, jumping off it is not
 /** The small roll that ends a dive. */
-export const TUCK = { time: 0.22, speed: 130 };
+export const TUCK = { time: 0.15, speed: 120 };
 const KO_SECONDS = 1.4;
+const DOWN_SECONDS = 0.9;
 const DOUBLE_TAP = 16; // ticks allowed between two taps
 
 export const newFighter = (x = SPAWN.x, y = SPAWN.y): Fighter => ({
   x, y, vx: 0, vy: 0, face: 1, mode: 'move', modeT: 0, grounded: false, onCargo: false, crouch: false,
-  energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, splashes: 0,
+  energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, splashes: 0, carrying: -1, home: { x, y },
 });
-export const newWorld = (): World => ({ tick: 0, fighters: [newFighter()], broken: GLASS.map(() => false) });
+export const newWorld = (): World => ({ tick: 0, fighters: [newFighter(), { ...newFighter(PARTNER.x, PARTNER.y), face: -1 }], broken: GLASS.map(() => false) });
 
 export const heightOf = (f: Fighter) =>
-  f.mode === 'roll' || f.mode === 'dive' || f.mode === 'slide' || f.mode === 'tumble' || f.mode === 'tuck' || f.mode === 'ko' || f.crouch ? LOW : TALL;
+  f.mode === 'roll' || f.mode === 'dive' || f.mode === 'slide' || f.mode === 'tumble' || f.mode === 'tuck' || f.mode === 'carried' || f.mode === 'down' || f.mode === 'ko' || f.crouch ? LOW : TALL;
 
 const hits = (x: number, y: number, h: number, b: Box) =>
   x + HALF > b.x && x - HALF < b.x + b.w && y > b.y && y - h < b.y + b.h;
@@ -89,7 +93,32 @@ export function isFalling(w: World, f: Fighter) {
 export function step(w: World, inputs: number[], t: Tuning = DEFAULT_TUNING) {
   w.tick++;
   w.fighters.forEach((f, i) => stepFighter(w, f, inputs[i] ?? 0, t));
+  w.fighters.forEach((f, i) => tackle(w, f, i));
 }
+
+/** A dive grabs the first fighter it meets and takes them along until it lands. Rolling dodges it. */
+function tackle(w: World, f: Fighter, i: number) {
+  if (f.mode === 'dive' && f.carrying < 0) {
+    const safe: Mode[] = ['roll', 'dive', 'carried', 'down', 'ko'];
+    f.carrying = w.fighters.findIndex((o, j) => j !== i && !safe.includes(o.mode)
+      && Math.abs(o.x - (f.x + f.face * 4)) < 12 && f.y > o.y - heightOf(o) && f.y - LOW < o.y);
+    if (f.carrying >= 0) { const o = w.fighters[f.carrying]; setMode(o, 'carried'); o.sprint = 0; o.crouch = false; }
+  }
+  if (f.carrying < 0) return;
+  const o = w.fighters[f.carrying];
+  if (f.mode === 'dive') {
+    const ahead = f.x + f.face * 9;
+    o.x = walls(w).some(b => hits(ahead, f.y - 0.01, LOW, b)) ? f.x : Math.max(HALF, Math.min(ROOM.w - HALF, ahead));
+    o.y = f.y; o.vx = f.vx; o.vy = f.vy; o.face = -f.face as 1 | -1;
+    o.grounded = false; o.onCargo = false; o.fallFrom = Math.min(o.fallFrom, o.y);
+  } else {
+    // The dive is over: they are thrown a little further and end up on the floor
+    setMode(o, 'down'); o.vx = f.mode === 'tuck' ? f.face * 110 : 0; o.vy = -60; f.carrying = -1;
+  }
+}
+
+/** Back to the starting place with full health. */
+function respawn(f: Fighter, splashes = f.splashes) { Object.assign(f, newFighter(f.home.x, f.home.y), { splashes }); }
 
 function setMode(f: Fighter, m: Mode) { f.mode = m; f.modeT = 0; }
 
@@ -98,6 +127,7 @@ function stepFighter(w: World, f: Fighter, input: number, t: Tuning) {
   const pressed = (b: number) => held(b) && !(f.prevInput & b);
   const dir = (held(Btn.right) ? 1 : 0) - (held(Btn.left) ? 1 : 0);
   f.modeT += DT;
+  if (f.mode === 'carried') { f.prevInput = input; return; }
   f.coyote = f.grounded ? 6 : Math.max(0, f.coyote - 1);
   f.jumpBuf = pressed(Btn.up) ? 7 : Math.max(0, f.jumpBuf - 1);
   f.dropT = Math.max(0, f.dropT - 1);
@@ -108,7 +138,7 @@ function stepFighter(w: World, f: Fighter, input: number, t: Tuning) {
   for (const [b, d] of [[Btn.left, -1], [Btn.right, 1]]) if (pressed(b)) {
     if (f.tapDir === d && f.tapT) { f.sprint = d; f.tapT = 0; } else { f.tapDir = d; f.tapT = DOUBLE_TAP; }
   }
-  if (dir !== f.sprint || f.mode === 'ko') f.sprint = 0;
+  if (dir !== f.sprint || f.mode === 'ko' || f.mode === 'down') f.sprint = 0;
   // Sprinting drains the bar; it refills at any other time and works even when part full
   f.energy = f.sprint ? Math.max(0, f.energy - 100 / SPRINT_SECONDS * DT) : Math.min(100, f.energy + 100 / REFILL_SECONDS * DT);
   if (!f.energy) f.sprint = 0;
@@ -152,7 +182,11 @@ function stepFighter(w: World, f: Fighter, input: number, t: Tuning) {
       break;
     case 'ko':
       f.vx = approach(f.vx, 0, 500 * DT);
-      if (f.modeT > KO_SECONDS) { Object.assign(f, newFighter(), { splashes: f.splashes }); return; }
+      if (f.modeT > KO_SECONDS) { respawn(f); return; }
+      break;
+    case 'down':
+      if (f.grounded) f.vx = approach(f.vx, 0, 420 * DT);
+      if (f.modeT > DOWN_SECONDS && f.grounded) { setMode(f, 'move'); f.crouch = true; }
       break;
     case 'tumble':
       break;
@@ -230,7 +264,7 @@ function move(w: World, f: Fighter, now: Box, before: Box) {
     else if (f.mode !== 'ko') {
       if (fell > SAFE_FALL) {
         f.health = Math.max(0, f.health - Math.round(10 + (fell - SAFE_FALL) * 0.4));
-        setMode(f, !f.health ? 'ko' : roomToStand(w, f) ? 'stagger' : 'slide');
+        if (!f.health || f.mode !== 'down') setMode(f, !f.health ? 'ko' : roomToStand(w, f) ? 'stagger' : 'slide');
       } else if (f.mode === 'tumble') { setMode(f, 'move'); f.crouch = true; }
     }
   }
@@ -238,7 +272,6 @@ function move(w: World, f: Fighter, now: Box, before: Box) {
   f.fallFrom = landed ? f.y : Math.min(f.fallFrom, f.y);
 
   if (f.y > ROOM.sea + 24) {
-    const splashes = f.splashes + 1;
-    Object.assign(f, newFighter(), { splashes });
+    respawn(f, f.splashes + 1);
   }
 }
