@@ -1,6 +1,6 @@
 // One room: its people, its seats and its match. Rooms know nothing about each other.
 import type { WebSocket } from 'ws';
-import { freshRoom } from '../shared/arms.ts';
+import { freshRoom, spotOf, type Spot } from '../shared/arms.ts';
 import { MAPS, arenaFor } from '../shared/map.ts';
 import { DEFAULT_TUNING, leave, newFighter, step, type World } from '../shared/sim.ts';
 import { botInput, newBrain, type Brain } from '../shared/bots.ts';
@@ -8,9 +8,12 @@ import { MATCH_OVER, newMatch, sideOf } from '../shared/match.ts';
 import { BOT, CREWS, EMPTY, GOALS, MAX_PLAYERS, PERSON, SNAPSHOT_EVERY, notReady, packWorld, type Seat, type ToClient } from '../shared/protocol.ts';
 
 /** `lost` is when the connection broke; 0 while connected. The place is kept for a while. */
-export interface Player { ws: WebSocket; key: string; slot: number; lost: number; queue: { s: number; b: number }[]; got: number; used: number; held: number; dry: number; ready: boolean; spare: number; seen: number }
+export interface Player { ws: WebSocket; key: string; slot: number; lost: number; queue: { s: number; b: number; v: number }[]; sees: number; got: number; used: number; held: number; dry: number; ready: boolean; spare: number; seen: number }
 const WAIT_FOR = 2; // inputs kept in hand to hide small delivery gaps
-const fresh = () => ({ lost: 0, queue: [], got: 0, used: 0, held: 0, dry: 0, ready: false, spare: 99, seen: 0 });
+/** How far back a hit may reach for someone with a slow connection, in ticks: a quarter of a second. */
+export const LOOK_BACK = 15;
+const FULL = 48_000; // bytes still waiting for a slow line; more pictures would only make it later
+const fresh = () => ({ lost: 0, queue: [], sees: 0, got: 0, used: 0, held: 0, dry: 0, ready: false, spare: 99, seen: 0 });
 
 export const send = (ws: WebSocket, m: ToClient) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); };
 const range = (n: unknown, most: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= most;
@@ -82,7 +85,7 @@ export function newRoom(code: string, map: number) {
       for (let i = 0; i < m.b.length; i++) {
         const s = m.s + i, b = m.b[i];
         if (s <= me.got || !Number.isInteger(b) || me.queue.length > 90) continue;
-        me.got = s; me.queue.push({ s, b: b & 255 });
+        me.got = s; me.queue.push({ s, b: b & 255, v: Number.isInteger(m.v) ? m.v : 0 });
       }
     }
   }
@@ -90,7 +93,7 @@ export function newRoom(code: string, map: number) {
   /** One input per tick. Repeat the last one through a gap, and catch up gently after it. */
   function nextInput(p: Player) {
     if (!p.ready && p.queue.length >= WAIT_FOR) p.ready = true;
-    const first = p.ready ? p.queue.shift() : undefined;
+    const first = p.ready ? p.queue.shift() : undefined; p.sees = first ? first.v : p.sees && p.sees + 1;
     if (!first) { p.ready = false; if (++p.dry > 20) p.held = 0; return p.held; }
     p.dry = 0; p.used = first.s; p.held = first.b;
     // Inputs that always sit waiting are pure delay, left over from an earlier hiccup: use one up
@@ -101,14 +104,21 @@ export function newRoom(code: string, map: number) {
     return p.held;
   }
 
+  /** Where everyone was in the last moments. A new map or round starts empty. */
+  let past: { tick: number; at: (Spot | undefined)[] }[] = [], scene = '';
   /** One sixtieth of a second. The game waits while nobody is connected. */
   function tick() {
     const now = here(); if (!now.length) return;
     const inputs = world.fighters.map(() => 0);
     for (const p of now) inputs[p.slot] = nextInput(p);
     for (const [i, b] of brains) inputs[i] = botInput(world, i, b);
-    step(world, inputs, DEFAULT_TUNING);
-    if (world.tick % SNAPSHOT_EVERY === 0) { const w = packWorld(world); for (const p of now) send(p.ws, { t: 's', a: p.used, ...w }); }
+    step(world, inputs, DEFAULT_TUNING, undefined, (i, j) => {
+      const v = players.get(i)?.sees; if (!v || v >= world.tick - 1) return; // computers see everyone where they are
+      return past.find(p => p.tick >= Math.max(v, world.tick - LOOK_BACK))?.at[j];
+    });
+    const place = `${world.map}/${world.match?.round}`; if (place !== scene) { scene = place; past = []; }
+    past.push({ tick: world.tick, at: world.fighters.map(f => f.active ? spotOf(f) : undefined) }); if (past.length > LOOK_BACK) past.shift();
+    if (world.tick % SNAPSHOT_EVERY === 0) { const w = packWorld(world); for (const p of now) if (p.ws.bufferedAmount < FULL) send(p.ws, { t: 's', a: p.used, ...w }); }
   }
   return { code, world, players, join, remove, lose, tidy, message, tick, get emptyFor() { return players.size ? 0 : Date.now() - emptySince; } };
 }

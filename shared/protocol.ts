@@ -6,7 +6,7 @@ import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
 /** How many fighters there are to pick from. */
 export const CREWS = 10;
-export const VERSION = 34;
+export const VERSION = 35;
 export const MAX_PLAYERS = 8;
 export const SNAPSHOT_EVERY = 1; // ticks, so 60 per second
 
@@ -28,7 +28,7 @@ export const roomCode = (text: unknown) => { const s = String(text).toUpperCase(
 
 export type ToServer =
   | { t: 'join'; v: number; crew: number; room: string; key: string } // no room: open a new one. The key gets you your own place back
-  | { t: 'in'; s: number; b: number[] } // inputs for ticks s, s+1, ...
+  | { t: 'in'; s: number; b: number[]; v: number } // inputs for ticks s, s+1, ..., and which tick the others were drawn at
   | { t: 'crew'; c: number }
   | { t: 'map'; m: number } // play on another map, for everyone
   | { t: 'seat'; i: number; s: Partial<Seat> } // your own team, or a computer fighter in a free place
@@ -38,7 +38,7 @@ export type ToServer =
   | { t: 'ping'; n: number };
 export type ToClient =
   | { t: 'hi'; i: number; room: string }
-  | { t: 'no'; why: 'full' | 'version' | 'room' | 'busy' | 'moved' }
+  | { t: 'no'; why: 'full' | 'version' | 'room' | 'busy' | 'moved' | 'slow' }
   | { t: 'who'; p: Seat[]; goal: number; rise: boolean; host: number } // one seat for each place, and which one made the room
   | { t: 's'; k: number; m: number; a: number; b: PackedMatch | 0; g: number; f: number[][]; r: number[][][] } // tick, map, last input used, broken glass bits, fighters, the rest of the room
   | { t: 'pong'; n: number };

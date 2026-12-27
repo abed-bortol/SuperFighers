@@ -1,6 +1,6 @@
 // Game rules with no drawing, so the browser and a server can run the same code.
 import { MAPS, SPAWN, type Box } from './map.ts';
-import { gunOut, chance, damageProp, freshRoom, loadAt, loads, mapOf, pickUp, ridden, shoot, stepArms, stepLoads, toss, walls, type Room, HELD, liftable, lifted, putDown, stepHeld, throwProp } from './arms.ts';
+import { gunOut, chance, damageProp, freshRoom, loadAt, loads, mapOf, pickUp, ridden, shoot, stepArms, stepLoads, toss, walls, type Room, HELD, liftable, lifted, putDown, stepHeld, throwProp, lookWith, spot, type Seen } from './arms.ts';
 import { AIM_MAX, AIM_STEP, GUNS, TOSS_ANGLE, WRENCH } from './weapons.ts';
 import { READY, mates, seaOf, stepMatch, type Match } from './match.ts';
 import { AIR, BLOCK_COST, COMBO_TICKS, ESCAPE, GRAB, GUARD_BREAK, HOLD_SECONDS, HOLD_SPEED, HOLD_UP, KICK, SAFE_TICKS, STRIKES, SWEEP, THROW, THROWN } from './melee.ts';
@@ -152,7 +152,8 @@ export function isFalling(w: World, f: Fighter) {
 }
 
 /** Advance one tick. `only` limits it to some fighters, which the browser uses to predict its own. */
-export function step(w: World, inputs: number[], t: Tuning = DEFAULT_TUNING, only?: Set<number>) {
+export function step(w: World, inputs: number[], t: Tuning = DEFAULT_TUNING, only?: Set<number>, seen?: Seen) {
+  lookWith(seen);
   const runs = (f: Fighter, i: number) => f.active && (!only || only.has(i));
   w.tick++;
   if (w.match?.phase === READY) inputs = []; // nobody moves before the start
@@ -178,7 +179,7 @@ function flinch(w: World, f: Fighter, time: number) { f.crouch ||= !roomToStand(
 /** Find every hit of this tick first, then apply them, so nobody wins by being first in the list. */
 function fight(w: World, runs: (f: Fighter, i: number) => boolean, full: boolean) {
   const hitList: [Fighter, Fighter][] = [], grabs: [Fighter, number][] = [], lifts: [Fighter, number][] = [];
-  const inFront = (f: Fighter, o: Fighter, reach: number) => { const d = (o.x - f.x) * f.face; return d > -6 && d < reach + HALF; };
+  const inFront = (f: Fighter, o: { x: number }, reach: number) => { const d = (o.x - f.x) * f.face; return d > -6 && d < reach + HALF; };
   w.fighters.forEach((f, i) => {
     if (!runs(f, i)) return;
     if (f.mode === 'attack') {
@@ -191,14 +192,14 @@ function fight(w: World, runs: (f: Fighter, i: number) => boolean, full: boolean
         const under = f.strike === SWEEP && Math.abs(f.y - g.y) < 1 && f.x + HALF > g.x && f.x - HALF < g.x + g.w;
         if (ahead || under) w.broken[k] = true;
       });
-      if (full) mapOf(w).props.forEach((p, k) => { if (!(f.struck & 256 << k) && inFront(f, { x: w.props[k].x + p.w / 2 } as Fighter, reach + 5) && f.y - s.top < w.props[k].y + p.h && f.y - s.bottom > w.props[k].y) { f.struck |= 256 << k; damageProp(w, k, s.damage); } });
+      if (full) mapOf(w).props.forEach((p, k) => { if (!(f.struck & 256 << k) && inFront(f, { x: w.props[k].x + p.w / 2 }, reach + 5) && f.y - s.top < w.props[k].y + p.h && f.y - s.bottom > w.props[k].y) { f.struck |= 256 << k; damageProp(w, k, s.damage); } });
       w.fighters.forEach((o, j) => {
         if (j === i || !o.active || f.struck & 1 << j || o.safeT || mates(w, i, j) || ['roll', 'tuck', 'carried', 'down', 'held', 'ko'].includes(o.mode)) return;
-        if (inFront(f, o, reach) && f.y - s.top < o.y && f.y - s.bottom > o.y - heightOf(o)) { f.struck |= 1 << j; hitList.push([f, o]); }
+        const at = spot(w, i, j); if (inFront(f, at, reach) && f.y - s.top < at.y && f.y - s.bottom > at.y - at.tall) { f.struck |= 1 << j; hitList.push([f, o]); }
       });
     } else if (f.mode === 'grab' && f.modeT >= GRAB.start && f.modeT <= GRAB.active) {
       const j = w.fighters.findIndex((o, j) => j !== i && o.active && !o.safeT && ['move', 'block', 'hurt', 'aim', 'toss'].includes(o.mode)
-        && o.grounded && heightOf(o) === TALL && Math.abs(o.y - f.y) < 6 && inFront(f, o, GRAB.reach));
+        && o.grounded && heightOf(o) === TALL && Math.abs(o.y - f.y) < 6 && inFront(f, spot(w, i, j), GRAB.reach));
       if (j >= 0) grabs.push([f, j]);
       else lifts.push([f, i]);
     }

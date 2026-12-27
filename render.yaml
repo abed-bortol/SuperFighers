@@ -1,0 +1,13 @@
+# Puts the game on the internet at render.com: New > Blueprint > this repository.
+services:
+  - type: web
+    name: stormdock
+    runtime: node
+    plan: free
+    region: frankfurt # the nearest to your players: frankfurt, virginia, ohio, oregon or singapore
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run host
+    healthCheckPath: /info
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

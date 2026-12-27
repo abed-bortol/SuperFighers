@@ -1,6 +1,6 @@
 // Online play. Your own fighter moves at once (prediction) and is corrected by the
 // server; everyone else is drawn slightly in the past so their movement stays smooth.
-import { HELD, loadAt, ridden, type Boom, type Fire, type Item, type Prop, type Shot } from '../../shared/arms.ts';
+import { HELD, loadAt, ridden, spotOf, type Boom, type Fire, type Item, type Prop, type Shot } from '../../shared/arms.ts';
 import { DEFAULT_TUNING, step, type Fighter, type World } from '../../shared/sim.ts';
 import { unpackWorld, type Seat, type ToClient, type ToServer } from '../../shared/protocol.ts';
 
@@ -28,7 +28,7 @@ export class NetGame {
   ping = 0;
   /** Visible corrections of our own fighter, for the connection panel. */
   fixes = 0;
-  private pending: { s: number; b: number }[] = [];
+  private pending: { s: number; b: number; v: number }[] = [];
   private seq = 0;
   private unsent: number[] = [];
   private snaps: Snap[] = [];
@@ -61,7 +61,7 @@ export class NetGame {
     this.pending = this.pending.filter(p => p.s > used);
     this.world = structuredClone(truth);
     this.prev = this.world.fighters.map(f => ({ x: f.x, y: f.y }));
-    for (const p of this.pending) this.predict(p.b);
+    for (const p of this.pending) this.predict(p.b, p.v);
     if (!old) return;
     for (const i of [this.me, this.mine]) {
       const a = old.fighters[i], b = this.world.fighters[i], t = this.traces.get(i);
@@ -73,11 +73,12 @@ export class NetGame {
     }
   }
 
-  private predict(b: number) {
+  private predict(b: number, v: number) {
     const w = this.world!, only = new Set([this.me]); if (this.mine >= 0) only.add(this.mine);
     this.prev = w.fighters.map(f => ({ x: f.x, y: f.y }));
     const inputs = w.fighters.map((_, i) => i === this.me ? b : 0);
-    step(w, inputs, DEFAULT_TUNING, only);
+    let k = this.snaps.length - 1; while (k > 0 && this.snaps[k].world.tick > v) k--; const then = this.snaps[k]?.world; // the server judges our hits by what we saw, so we do too
+    step(w, inputs, DEFAULT_TUNING, only, (i, j) => { const o = then?.fighters[j]; return i === this.me && j !== this.mine && o?.active ? spotOf(o) : undefined; });
     const own = w.fighters[this.me], held = own.holding >= 0 ? own.holding : own.carrying;
     if (held >= 0) this.mine = held;
     else if (this.mine >= 0 && !['carried', 'held', 'down'].includes(w.fighters[this.mine].mode)) this.mine = -1;
@@ -86,9 +87,9 @@ export class NetGame {
   /** Call 60 times a second. */
   tick(b: number) {
     if (!this.world || this.me < 0 || this.pending.length > 120) return; // stalled: wait for the server
-    this.pending.push({ s: ++this.seq, b }); this.unsent.push(b);
-    this.predict(b);
-    if (this.unsent.length) { this.send({ t: 'in', s: this.seq - this.unsent.length + 1, b: this.unsent }); this.unsent = []; }
+    const v = Math.round(this.playhead); this.pending.push({ s: ++this.seq, b, v }); this.unsent.push(b);
+    this.predict(b, v);
+    if (this.unsent.length) { this.send({ t: 'in', s: this.seq - this.unsent.length + 1, b: this.unsent, v }); this.unsent = []; }
   }
 
   /** Which moment of the past to draw the others at, in server ticks. */

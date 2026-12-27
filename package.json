@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "vite build client --logLevel warn && tsx server/index.ts",
+    "host": "tsx server/index.ts",
     "server": "tsx watch server/index.ts",
     "dev": "vite client --host",
     "build": "tsc --noEmit && vite build client",

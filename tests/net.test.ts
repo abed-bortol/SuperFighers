@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { NetGame, SlowLine } from '../client/src/net.ts';
 import { startGame } from '../server/game.ts';
+import { LOOK_BACK, newRoom } from '../server/room.ts';
 import { CRANE_DECK, MAPS, PRACTICE } from '../shared/map.ts';
 import { loadAt } from '../shared/arms.ts';
 import { CREW } from '../client/src/fighters.ts';
@@ -241,5 +242,40 @@ describe('online', () => {
     expect([a.net.seats[1], a.net.seats[4].team, b.net.goal, b.net.world!.map]).toEqual([{ kind: PERSON, crew: 9, team: 3 }, 2, 5, 3]);
     say(a, { t: 'start' }); await wait(80); say(b, { t: 'stop' }); await wait(80); expect(g.world.match).toBeDefined();
     a.ws.close(); await wait(100); expect(c.net.host).toBe(1); say(b, { t: 'stop' }); await wait(80); expect(g.world.match).toBeUndefined(); // the next one takes over
+  });
+});
+
+describe('over the internet', () => {
+  /** A room where player 1 runs past player 0, who punches at what was on the screen `back` ticks ago (undefined: as if without delay). */
+  const punch = (back?: number, dodge = false) => {
+    const ws = { readyState: 1, OPEN: 1, bufferedAmount: 0, send() {}, close() {} } as unknown as WebSocket, r = newRoom('TEST', PRACTICE), a = r.join(ws, '', 0)!; r.join(ws, '', 1); const [f, o] = r.world.fighters; let s = 0;
+    const tick = (b: number, x: number) => { Object.assign(o, { x, y: f.y, vy: 0, calm: 0 }); if (dodge) o.mode = 'roll'; r.message(a, { t: 'in', s: ++s, b: [b], v: back === undefined ? undefined : r.world.tick + 3 - back }); r.tick(); };
+    f.face = 1; for (let i = 0; i < 40; i++) tick(0, f.x + 14); for (let i = 0; i < 30; i++) tick(i < 3 ? Btn.attack : 0, f.x + 14 + (i > 2 ? 12 * (i - 2) : 0)); return o.health < 100;
+  };
+  it('a punch counts when it hit on the screen of the one who punched, up to a limit, and never someone rolling', () => {
+    expect([punch(), punch(9), punch(9, true)]).toEqual([false, true, false]); expect(LOOK_BACK).toBeLessThanOrEqual(15);
+    const far = punch(200); expect(far).toBe(punch(LOOK_BACK)); // asking for more than the limit gives the limit
+  });
+  it('shots use it too: the head is where it was seen', () => {
+    const w = newWorld(PRACTICE); w.fighters[1].x = 300; w.fighters[1].y = w.fighters[0].y; const y = w.fighters[0].y;
+    const go = (seen?: Parameters<typeof step>[4]) => { const v = structuredClone(w); v.shots.push({ id: 1, owner: 0, kind: 0, x: 180, y: y - 12, vx: 600, vy: 0, t: 10, stuck: -1, ox: 0, oy: 0 }); for (let i = 0; i < 9; i++) step(v, [0, 0], undefined, undefined, seen); return v.fighters[1].health; };
+    expect(go()).toBe(100); expect(go((_, j) => j ? { x: 200, y, tall: 25 } : undefined)).toBeLessThan(100);
+  });
+  it('messages are small: a tenth of what they were or less than 20 KB a second', async () => {
+    const g = await serve(1), a = await join(g.port), b = await join(g.port); await wait(200); const line = () => (a.ws as any)._socket.bytesRead as number, from = line(); let plain = 0; a.ws.on('message', d => { plain += String(d).length; });
+    await play(2000, n => { a.net.tick(n % 60 < 30 ? Btn.right : Btn.left); b.net.tick(n % 40 < 20 ? Btn.left | Btn.up : Btn.shoot); }); const sent = line() - from;
+    expect(a.ws.extensions).toContain('permessage-deflate'); expect(sent / 2).toBeLessThan(20_000); expect(plain / sent).toBeGreaterThan(3);
+  });
+  it('nobody finds a room by trying codes, and one address cannot open endless rooms or lines', async () => {
+    const g = await serve(PRACTICE, { wrong: 3, opened: 2, lines: 6 }); const a = await join(g.port), code = opened.get(g.port)!;
+    const bad = code === 'BBBB' ? 'CCCC' : 'BBBB', last = async (room: string) => { const j = await join(g.port, 0, 0, room); await wait(40); return j.said[0].why ?? 'in'; };
+    expect([await last(''), await last('')]).toEqual(['in', 'busy']); expect([await last(bad), await last(bad), await last(bad), await last(bad), await last(code)]).toEqual(['room', 'room', 'room', 'slow', 'slow']); expect(a.ws.readyState).toBe(1);
+    const more = Array.from({ length: 8 }, () => new WebSocket(`ws://localhost:${g.port}/ws`)); more.forEach(m => { m.on('error', () => {}); closers.push(() => m.terminate()); }); await wait(200); expect(more.filter(m => m.readyState === 1)).toHaveLength(4);
+  });
+  it('behind a hosting service everyone has their own address; silent and shouting lines are closed', async () => {
+    const g = await serve(PRACTICE, { proxy: true, wrong: 1, idle: 150, talk: 100 }); const tryAs = async (ip: string) => { const ws = new WebSocket(`ws://localhost:${g.port}/ws`, { headers: { 'x-forwarded-for': ip } }); closers.push(() => ws.terminate()); await new Promise(r => ws.once('open', r)); ws.send(JSON.stringify({ t: 'join', v: VERSION, crew: 0, room: 'BBBB', key: '' })); return JSON.parse(String(await new Promise(r => ws.once('message', r)))).why; };
+    expect([await tryAs('1.1.1.1'), await tryAs('1.1.1.1'), await tryAs('2.2.2.2, 9.9.9.9')]).toEqual(['room', 'slow', 'room']);
+    const quiet = new WebSocket(`ws://localhost:${g.port}/ws`); quiet.on('error', () => {}); const a = await join(g.port); await wait(300); expect([quiet.readyState, a.ws.readyState]).toEqual([3, 1]);
+    for (let i = 0; i < 150; i++) a.ws.send('{"t":"ping","n":1}'); await wait(150); expect(a.ws.readyState).toBe(3);
   });
 });

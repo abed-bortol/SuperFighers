@@ -590,7 +590,7 @@ const key = (() => {
   const make = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), n => n.toString(16).padStart(2, '0')).join('');
   try { const back = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload', old = sessionStorage.getItem('stormdock-key'), k = back && old ? old : make(); sessionStorage.setItem('stormdock-key', k); return k; } catch { return make(); }
 })();
-const REFUSED = { full: 'That room is full (8 players).', version: 'This page is out of date. Refresh it.', busy: 'Too many rooms are open right now. Try again later.', moved: 'You are now playing in another tab.' };
+const REFUSED = { full: 'That room is full (8 players).', version: 'This page is out of date. Refresh it.', busy: 'Too many rooms are open right now. Try again later.', moved: 'You are now playing in another tab.', slow: 'Too many wrong codes. Wait a minute and try again.' };
 /** Join a room, or open a new one without a code. */
 function goOnline(code = '') {
   if (link) return; entry = false; lobby = true; menuKey = ''; paused = false; two = false; memory.clear();

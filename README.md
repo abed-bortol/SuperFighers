@@ -2,7 +2,7 @@
 
 A fast 2D arena brawler on storm-battered sea platforms. Work in progress: right now it is
 eight maps and a practice room, with melee, weapons,
-computer fighters, teams and rounds, for up to 8 players on the same network. See `PLAN.md` for the full plan.
+computer fighters, teams and rounds, for up to 8 players on the same network or over the internet. See `PLAN.md` for the full plan.
 
 ## Play
 
@@ -18,6 +18,20 @@ and you come back by yourself. An empty room stays open for ten minutes. The gam
 If friends cannot connect, allow Node.js for **private networks** when Windows asks, or in
 Windows Security > Firewall > Allow an app. Guest Wi-Fi often blocks computers from seeing
 each other.
+
+## Play over the internet
+
+Put the game on [Render](https://render.com) once, and friends anywhere can open its link:
+
+1. Sign up at Render with your GitHub account
+2. Choose New > Blueprint, pick this repository and confirm. `render.yaml` has all the settings
+3. After a few minutes Render shows the address, such as `https://stormdock.onrender.com`. Open it, create a room and
+   send the invite link
+
+On the free plan the game falls asleep after 15 minutes without players, and the first visit then takes about a minute.
+Rooms are lost when it sleeps or restarts. Change `region` in `render.yaml` before the first start if your players are not near Germany.
+
+Hits count where the target was on the screen of the attacker, up to a quarter of a second back.
 
 ## Matches
 

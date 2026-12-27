@@ -88,6 +88,14 @@ const DODGE: Mode[] = ['roll', 'tuck', 'down', 'ko'];
 const canHit = (o: Fighter) => o.active && !o.safeT && !DODGE.includes(o.mode);
 /** Bullets, flames and a rocket itself miss someone in a dive. Explosions, boxes and burning floors do not. */
 const canShoot = (o: Fighter) => canHit(o) && o.mode !== 'dive';
+/** Where a fighter was on the screen of whoever attacks. */
+export interface Spot { x: number; y: number; tall: number }
+/** Over a distance everyone sees the others a moment late. For a hit it counts where fighter `j` was on the screen of fighter `i`; nothing here means: where they are now. */
+export type Seen = (i: number, j: number) => Spot | undefined;
+let seen: Seen | undefined;
+export const lookWith = (s?: Seen) => { seen = s; };
+export const spotOf = (o: Fighter): Spot => ({ x: o.x, y: o.y, tall: heightOf(o) });
+export const spot = (w: World, i: number, j: number) => seen?.(i, j) ?? spotOf(w.fighters[j]);
 const middle = (o: Fighter) => o.y - heightOf(o) / 2;
 /** Nothing solid between two points. */
 function clear(w: World, x0: number, y0: number, x1: number, y1: number) {
@@ -123,7 +131,7 @@ export function shoot(w: World, f: Fighter, i: number, full: boolean) {
   // Flamethrower: everything close in front
   const wide = Math.cos(W.FLAME.angle * Math.PI / 180);
   const reach = (x: number, yy: number, size: number) => { const dx = x - f.x, dy = yy - y, d = Math.hypot(dx, dy); return d < W.FLAME.range + size && (d < 14 ? dx * ux + dy * uy > -4 : (dx * ux + dy * uy) / d > wide - size / d * 0.5) && clear(w, f.x, y, x, yy); };
-  w.fighters.forEach((o, j) => { if (j !== i && canShoot(o) && reach(o.x, middle(o), 8)) { wound(w, o, W.FLAME.damage, ux * 10); o.burn = W.BURN_ROLLS; } });
+  w.fighters.forEach((o, j) => { const at = spot(w, i, j); if (j !== i && canShoot(o) && reach(at.x, at.y - at.tall / 2, 8)) { wound(w, o, W.FLAME.damage, ux * 10); o.burn = W.BURN_ROLLS; } });
   mapOf(w).props.forEach((p, k) => { if (reach(w.props[k].x + p.w / 2, w.props[k].y + p.h / 2, 8)) damageProp(w, k, 2); });
   // Everything the flame touches catches fire: floors, walls, crates and the crane load
   for (const off of [-1, -0.5, 0.5, 1]) { const [vx, vy] = way(f.aim + off * W.FLAME.angle); lick(w, f.x, y, vx, vy, W.FLAME.range); }
@@ -209,7 +217,7 @@ function stepShot(w: World, s: Shot, full: boolean, pellets: number[]): boolean 
   for (let i = 0; i < n; i++) {
     // Fighters. Grenades roll past them
     if (s.kind !== W.S_FUSE) {
-      const j = w.fighters.findIndex((o, j) => j !== s.owner && (s.kind === W.S_TAR ? canHit(o) : canShoot(o)) && Math.abs(s.x - o.x) < HALF + 2 && s.y < o.y && s.y > o.y - heightOf(o) - 1);
+      const j = w.fighters.findIndex((o, j) => { if (j === s.owner || !(s.kind === W.S_TAR ? canHit(o) : canShoot(o))) return false; const at = spot(w, s.owner, j); return Math.abs(s.x - at.x) < HALF + 2 && s.y < at.y && s.y > at.y - at.tall - 1; });
       if (j >= 0) { if (s.kind === W.S_PELLET && s.t > k.life - W.PELLETS.within) pellets[j] += Math.sign(s.vx) || 1; return meet(w, s, j, full); }
     }
     // Crates and drums
@@ -253,12 +261,12 @@ export const hitDamage = (k: W.ShotKind, up: number) => up > 0.7 ? k.head ?? k.d
 
 /** A shot touches a fighter. */
 function meet(w: World, s: Shot, j: number, full: boolean) {
-  const o = w.fighters[j], k = W.SHOTS[s.kind], dir = Math.sign(s.vx) || 1;
-  if (s.kind === W.S_TAR) { s.stuck = j; s.t = W.TAR_FUSE; s.ox = s.x - o.x; s.oy = s.y - o.y; return true; }
+  const o = w.fighters[j], at = spot(w, s.owner, j), k = W.SHOTS[s.kind], dir = Math.sign(s.vx) || 1;
+  if (s.kind === W.S_TAR) { s.stuck = j; s.t = W.TAR_FUSE; s.ox = s.x - at.x; s.oy = s.y - at.y; return true; }
   if (s.kind === W.S_ROCKET && o.mode === 'ride') { burst(w, s, full); return false; }
   if (!full) return false;
   if (s.kind === W.S_ROCKET) { setMode(o, 'ride'); o.sprint = 0; o.crouch = false; o.grounded = false; o.onCargo = 0; s.stuck = j; s.t = W.RIDE.life; return true; }
-  if (s.kind === W.S_OIL) { splash(w, s); o.burn = W.BURN_ROLLS; } else { const damage = hitDamage(k, (o.y - s.y) / heightOf(o)); wound(w, o, damage, dir * 3 * Math.min(40, damage)); }
+  if (s.kind === W.S_OIL) { splash(w, s); o.burn = W.BURN_ROLLS; } else { const damage = hitDamage(k, (at.y - s.y) / at.tall); wound(w, o, damage, dir * 3 * Math.min(40, damage)); }
   return false;
 }
 
