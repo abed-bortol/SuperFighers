@@ -223,8 +223,7 @@ function escape(w: World, f: Fighter, i: number, input: number, full: boolean) {
   const holder = w.fighters.find(o => o.active && o.holding === i);
   const renew = () => {
     f.code = f.codeN = f.codeT = 0; if (!full) return; // the server picks the keys
-    const n = ESCAPE.min + Math.floor(chance(w.tick, i) * (ESCAPE.max - ESCAPE.min + 1));
-    for (let k = 0, last = 0; k < n; k++) { let key = 1 + Math.floor(chance(w.tick + k * 97, i + k + 1) * 6); if (key === last) key = key % 6 + 1; f.code |= key << 3 * k; last = key; }
+    for (let k = 0, last = 0; k < ESCAPE.keys; k++) { let key = 1 + Math.floor(chance(w.tick + k * 97, i + k + 1) * 6); if (key === last) key = key % 6 + 1; f.code |= key << 3 * k; last = key; }
   };
   if (!f.code) renew();
   if (++f.codeT <= ESCAPE.wait || !f.code) return;

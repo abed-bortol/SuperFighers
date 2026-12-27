@@ -35,7 +35,7 @@ strikes metal, and waves wash loose objects across the deck.
 ### Combat
 - **Melee:** two buttons. Attack: punch, punch, kick; flying kick; sweep. Block: stops hits
   from the front. Both together: lift someone overhead, walk, then throw or put them down; they get
-  free by pressing 3 to 5 keys shown for one second. Punches miss crouchers, sweeps miss
+  free by pressing 3 keys shown for one second. Punches miss crouchers, sweeps miss
   jumpers, grabs beat blocks, rolls dodge everything. Found tools come with the weapons
 - **Guns:** hold fire to aim, W and S move the aim smoothly, let go to shoot. Limited ammo,
   recoil and a wait between shots per weapon
