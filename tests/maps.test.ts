@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { walls } from '../shared/arms.ts';
-import { MAPS, type Box, type GameMap } from '../shared/map.ts';
-import { Btn, newFighter, newWorld, step, type World } from '../shared/sim.ts';
+import { type Hatch, MAPS, type Box, type GameMap } from '../shared/map.ts';
+import { hurt, Btn, newFighter, newWorld, step, type World } from '../shared/sim.ts';
 
 const { left: L, right: R, up: U, down: D } = Btn;
 const run = (w: World, n: number, a = 0) => { for (let i = 0; i < n; i++) step(w, [a]); };
@@ -90,4 +90,34 @@ it('a dive flies on through a passage from any distance, lands on the other side
     if (flewOut) expect((f.x - o.x) * -o.side, what).toBeGreaterThan(15); else expect(d, what).toBeGreaterThan(90); // from far away it lands first and rolls in
     if (g && flewOut) expect([g.y, g.health, g.mode], what).toEqual([o.y, 100, 'move']);
   }
+});
+
+describe('thrown and pushed through a passage', () => {
+  const each = (go: (id: number, h: Hatch, o: Hatch, what: string) => void) => MAPS.forEach((m, id) => m.hatches.forEach(h => go(id, h, m.hatches[h.to], m.name + JSON.stringify(h))));
+  const empty = (id: number) => { const w = newWorld(id); w.items.forEach(q => { q.t = 1e9; }); w.props.forEach(p => { p.hp = 0; }); w.fighters = []; return w; };
+  it('someone punched or kicked into it comes out of the other one and never hangs there', () => each((id, h, o, what) => {
+    for (const d of [2, 6, 10, 14]) for (const knock of [false, true, 'ko']) {
+      const w = empty(id), f = newFighter(h.x - h.side * d, h.y); w.fighters = [f]; run(w, 2); hurt(w, f, knock === 'ko' ? 100 : 5, h.side, knock ? { x: 170, y: -120 } : undefined, .25);
+      let out = false; for (let i = 0; i < 60; i++) { run(w, 1); if (Math.hypot(f.x - o.x, f.y - o.y) < 30) out = true; }
+      if (knock || d <= 6) expect(out, `${what} ${d} ${knock}`).toBe(true); if (knock === true) { run(w, 60); expect([f.mode, f.health], what).toEqual(['move', 95]); expect((f.x - o.x) * -o.side, what).toBeGreaterThanOrEqual(0); }
+    }
+  }));
+  it('a real punch does it too, and the one who hits can follow', () => {
+    const id = MAPS.findIndex(m => m.name === 'Wind Yard'), h = MAPS[id].hatches[0], o = MAPS[id].hatches[h.to], w = empty(id); w.fighters = [{ ...newFighter(h.x + 24, h.y), face: -1 }, newFighter(h.x + 9, h.y)]; run(w, 2);
+    for (let i = 0; i < 90; i++) step(w, [i % 14 < 2 ? Btn.attack : 0, 0]); expect(w.fighters[1].health).toBeLessThan(100); expect(Math.abs(w.fighters[1].y - o.y)).toBeLessThan(2); run(w, 60, L); expect(w.fighters[0].y).toBe(o.y);
+  });
+  it('grenades, tar and oil fly out of the other one', () => each((id, h, o, what) => {
+    for (const kind of [6, 7, 8]) for (const [vx, up] of [[200, 6], [320, 20], [90, 3]]) {
+      if (kind !== 6 && vx < 100) continue; // slow tar and oil land on the floor first; grenades roll in
+      const w = empty(id); w.shots.push({ id: 1, owner: 0, kind, x: h.x - h.side * 12, y: h.y - up, vx: vx * h.side, vy: -20, t: 100, stuck: -1, ox: 0, oy: 0 }); let out = false;
+      for (let i = 0; i < 30 && !out; i++) { step(w, []); const s = w.shots[0]; if (!s) break; if (Math.hypot(s.x - o.x, s.y - o.y) < 40) { out = true; expect(Math.sign(s.vx), what).toBe(-o.side); } }
+      expect(out, `${what} ${kind} ${vx}`).toBe(true);
+    }
+  }));
+  it('so do crates and drums', () => MAPS.forEach((m, id) => m.hatches.forEach(h => { for (const drum of [false, true]) {
+    const o = m.hatches[h.to], w = empty(id), k = m.props.findIndex(p => !!p.drum === drum), d = m.props[k], p = w.props[k], what = `${m.name} ${JSON.stringify(h)} ${drum}`; if (k < 0) return;
+    Object.assign(p, { hp: 7, go: 2, by: 1, x: h.x - h.side * 34 - d.w / 2, y: h.y - d.h - 9, vx: 270 * h.side, vy: -60 }); let out = false;
+    for (let i = 0; i < 40 && p.hp > 0 && !out; i++) { step(w, []); if (Math.hypot(p.x + d.w / 2 - o.x, p.y + d.h - o.y) < 40) { out = true; expect(Math.sign(p.vx), what).toBe(-o.side); expect(m.solids.some(b => p.x + 1 < b.x + b.w && p.x + d.w - 1 > b.x && p.y + 1 < b.y + b.h && p.y + d.h - 1 > b.y), what).toBe(false); } }
+    expect(out, what).toBe(true);
+  } })));
 });

@@ -116,7 +116,9 @@ export const TUCK = { time: 0.15, speed: 120 };
 const KO_SECONDS = 1.4;
 const DOWN_SECONDS = 0.9;
 const GRAB_REACH = 8; // the top of a dive still catches a standing fighter; a crouching one ducks it
-const THROUGH: Mode[] = ['move', 'roll', 'dive', 'slide', 'tumble', 'tuck', 'hold']; // what fits through a passage
+const THROUGH: Mode[] = ['move', 'roll', 'dive', 'slide', 'tumble', 'tuck', 'hold']; // these can go through a passage by themselves
+const KNOCKED: Mode[] = ['hurt', 'down', 'ko', 'stagger']; // these are pushed through
+const NOT_THROUGH: Mode[] = ['climb', 'carried', 'held', 'ride']; // on a ladder, or moved by something else
 const CANCELLED = -2; // value of `burst` after cancelling, until the button is let go
 const DOUBLE_TAP = 16; // ticks allowed between two taps
 
@@ -504,11 +506,13 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
 /** Into a passage in the wall, and out of the one it leads to. */
 function travel(w: World, f: Fighter, dir: number) {
   if (f.door && dir !== f.door && f.vx * f.door <= 20) f.door = 0; // only once the key is up and the last bit of speed is gone
-  if (f.door || !THROUGH.includes(f.mode)) return;
-  const all = mapOf(w).hatches, h = all.find(h => (f.x - h.x) * h.side >= 0 && Math.abs(f.x - h.x) < 12 && f.y > h.y - 21 && f.y <= h.y + 1 && (dir === h.side || f.vx * h.side > 20)); if (!h) return;
+  if (f.door || NOT_THROUGH.includes(f.mode)) return;
+  // Whoever is hit goes through as soon as they are in the opening, however slowly. Someone hitting or aiming only when they really move into it
+  const own = THROUGH.includes(f.mode), knocked = KNOCKED.includes(f.mode), early = knocked ? 6 : 0;
+  const all = mapOf(w).hatches, h = all.find(h => (f.x - h.x) * h.side >= -early && Math.abs(f.x - h.x) < 12 && f.y > h.y - 21 && f.y <= h.y + 1 && ((own && dir === h.side) || f.vx * h.side > (knocked ? 1 : 20))); if (!h) return;
   const o = all[h.to], up = o.y - h.y;
   // In the air we come out at the same height, still flying, and so does whoever we took along in a dive
-  f.x = o.x; f.y += up; f.fallFrom += up; f.vx = Math.abs(f.vx) * -o.side; f.face = o.side < 0 ? 1 : -1; f.onCargo = 0; f.sprint = 0; f.door = o.side;
+  f.x = o.x; f.y += up; f.fallFrom += up; f.vx = Math.abs(f.vx) * -o.side; f.face = own ? -o.side as 1 | -1 : h.side === o.side ? -f.face as 1 | -1 : f.face; f.onCargo = 0; f.sprint = 0; f.door = o.side;
   if (f.carrying >= 0) w.fighters[f.carrying].fallFrom += up;
 }
 

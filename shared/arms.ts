@@ -189,6 +189,13 @@ function ride(w: World, s: Shot, full: boolean): boolean {
 }
 
 /** Returns false when the shot is finished. */
+/** Something thrown goes into a passage in the wall and flies on out of the other one. `x` and `y`: a point near its bottom; `from`: where x was before; `half`: how wide it is to each side.
+ *  Returns how far it moves and whether it now flies the other way. */
+function passage(w: World, from: number, x: number, y: number, half = 0) {
+  const all = mapOf(w).hatches, early = Math.max(0, half - 5), into = (h: { x: number; side: number }, at: number) => (at - h.x) * h.side + early; // wide things would touch the back wall first
+  const h = all.find(h => into(h, from) <= 0 && into(h, x) > 0 && y > h.y - 34 && y <= h.y + 1); if (!h) return;
+  const o = all[h.to]; return { dx: o.x - o.side * early - x, dy: o.y - h.y, turn: h.side === o.side ? -1 : 1 };
+}
 function stepShot(w: World, s: Shot, full: boolean, pellets: number[]): boolean {
   const k = W.SHOTS[s.kind];
   if (--s.t <= 0) { if (k.blast) burst(w, s, full); return false; }
@@ -233,7 +240,8 @@ function stepShot(w: World, s: Shot, full: boolean, pellets: number[]): boolean 
       if (hitX) s.vx *= -k.bounce;
       if (hitY) { s.vy = Math.abs(s.vy) < 45 ? 0 : -s.vy * k.bounce; s.vx *= 0.8; }
     }
-    if (!hitX) s.x += dx; if (!hitY) s.y += dy;
+    const was = s.x; if (!hitX) s.x += dx; if (!hitY) s.y += dy;
+    const way = k.gravity ? passage(w, was, s.x, s.y) : undefined; if (way) { s.x += way.dx; s.y += way.dy; s.vx *= way.turn; } // grenades, tar and oil
   }
   return s.x > -40 && s.x < mapOf(w).w + 40 && s.y < seaOf(w) + 12 && s.y > -400;
 }
@@ -333,9 +341,10 @@ function stepProps(w: World, only?: Set<number>) {
     const n = Math.max(1, Math.ceil(Math.hypot(p.vx, p.vy) * DT / 5));
     for (let k = 0; k < n; k++) {
       if (thrown) {
-        p.x += p.vx * DT / n;
+        const was = p.x + d.w / 2; p.x += p.vx * DT / n;
         // The low edge above a doorway pushes it down instead of stopping it
         const edge = m.solids.find(s => touch(crate(w, i), s) && s.y + s.h < p.y + d.h); if (edge) { p.y = edge.y + edge.h; p.vy = Math.max(0, p.vy); }
+        const way = passage(w, was, p.x + d.w / 2, p.y + d.h, d.w / 2); if (way) { p.x += way.dx; p.y += way.dy; p.vx *= way.turn; }
         const b = crate(w, i), crates = m.props.flatMap((_, j) => j !== i && solidCrate(j) ? [crate(w, j)] : []);
         mapOf(w).glass.forEach((g, q) => { if (touch(b, g)) w.broken[q] = true; });
         const j = w.fighters.findIndex((o, j) => j !== p.by - 1 && canHit(o) && touch(b, body(o)));
