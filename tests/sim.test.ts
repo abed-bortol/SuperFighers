@@ -136,7 +136,7 @@ describe('movement', () => {
     expect(w.broken.some(Boolean)).toBe(true); const after = [...w.broken]; run(w, 60 * 60); expect(w.broken).toEqual(after);
   });
   it('rides the swinging cargo', () => {
-    const w = at(380, 250); const f = run(w, 400); expect(f.onCargo).toBe(true); expect(f.splashes).toBe(0);
+    const w = at(380, 250); const f = run(w, 400); expect(f.onCargo).toBe(1); expect(f.splashes).toBe(0);
   });
   it('respawns after falling into the sea', () => { const w = at(20, 300); w.fighters[0].home = { x: 70, y: 290 }; const f = run(w, 80); expect([f.splashes, f.x]).toEqual([1, 70]); });
   it('gives the same result for the same inputs and never enters a wall', () => {

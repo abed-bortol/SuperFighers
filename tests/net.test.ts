@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { NetGame, SlowLine } from '../client/src/net.ts';
 import { startGame } from '../server/game.ts';
+import { CRANE_DECK, MAPS, PRACTICE } from '../shared/map.ts';
+import { loadAt } from '../shared/arms.ts';
 import { CREW } from '../client/src/fighters.ts';
 import { CREWS, VERSION, packWorld, unpackWorld } from '../shared/protocol.ts';
 import { Btn, escapeKeys, newWorld, step } from '../shared/sim.ts';
@@ -9,7 +11,7 @@ import { Btn, escapeKeys, newWorld, step } from '../shared/sim.ts';
 let closers: (() => unknown)[] = [];
 afterEach(async () => { for (const c of closers.reverse()) await c(); closers = []; });
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
-async function serve() { const g = await startGame(0, 'dist/index.html'); closers.push(g.close); return g; }
+async function serve(map = PRACTICE) { const g = await startGame(0, 'dist/index.html', map); closers.push(g.close); return g; }
 async function join(port: number, delay = 0, loss = 0) {
   const ws = new WebSocket(`ws://localhost:${port}/ws`), line = new SlowLine(); line.delay = delay; line.loss = loss;
   const said: any[] = [], net = new NetGame(m => line.pass(0, () => ws.readyState === 1 && ws.send(JSON.stringify(m))));
@@ -49,6 +51,15 @@ describe('online', () => {
   it('every fighter can be picked and is seen by the others', async () => {
     expect(CREW).toHaveLength(CREWS); const g = await serve(), a = await join(g.port), b = await join(g.port); await wait(100);
     for (const c of [CREWS - 2, CREWS - 1]) { a.ws.send(JSON.stringify({ t: 'crew', c })); await wait(80); expect(b.net.crews.get(0)).toBe(c); }
+  });
+  it('Crane Deck online: both see the same map, places and falling loads', async () => {
+    const g = await serve(CRANE_DECK), a = await join(g.port), b = await join(g.port); await wait(120); const { starts, spots } = MAPS[CRANE_DECK];
+    expect([a.net.world!.map, a.net.world!.loads.length]).toEqual([CRANE_DECK, 3]); expect(g.world.fighters.slice(0, 2).map(f => f.x)).toEqual(starts.slice(0, 2).map(p => p.x));
+    await play(300, (_, now) => { a.net.tick(0); b.net.tick(0); a.net.frame(now, 1); b.net.frame(now, 1); });
+    const l = loadAt(g.world, 0)!; g.world.loads[0] = { hp: 0, x: 200, y: l.y, was: l.y, vy: 0 }; let fell = false;
+    await play(900, (_, now) => { a.net.tick(0); b.net.tick(0); a.net.frame(now, 1); fell ||= b.net.world!.loads[0].hp === 0 && b.net.world!.loads[0].y > l.y + 5; });
+    expect(fell).toBe(true); expect([a.net.world!.loads[0].hp, b.net.world!.loads[0].hp]).toEqual([-1, -1]); expect(g.world.items.slice(spots.length).map(q => q.kind)).toContain(MAPS[CRANE_DECK].loads[0].loot); expect(a.net.fixes).toBe(0);
+    a.ws.close(); b.ws.close(); await wait(150); expect(g.world.loads[0].hp).toBeGreaterThan(0);
   });
   it('pages from other sites cannot connect', async () => {
     const g = await serve(); const ws = new WebSocket(`ws://localhost:${g.port}/ws`, { origin: 'http://evil.example' });

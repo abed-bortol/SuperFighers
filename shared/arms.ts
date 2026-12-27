@@ -1,5 +1,5 @@
 // Bullets, bombs, fire, pickups and breakable things.
-import { GLASS, PLATFORMS, PROPS, ROOM, SOLIDS, SPOTS, cargo, type Box } from './map.ts';
+import { MAPS, hang, type Box } from './map.ts';
 import { Btn, DT, HALF, heightOf, hurt, setMode, wound, type Fighter, type Mode, type World } from './sim.ts';
 import * as W from './weapons.ts';
 
@@ -9,31 +9,69 @@ export interface Shot { id: number; owner: number; kind: number; x: number; y: n
   /** Where it sits on that fighter. In flight, ox is 1 + the drum it was fired in front of, which it ignores. */
   ox: number; oy: number }
 export interface Fire { x: number; y: number; t: number;
-  /** What it burns on when that can move: 1 + a crate, or -1 for the crane load. */
+  /** What it burns on when that can move: 1 + a crate, or -1, -2 and so on for a crane load. */
   on?: number }
-/** The first SPOTS.length items return after a while (t = time until then); the rest were dropped and vanish. */
+/** The first items, one for each spot on the map, return after a while (t = time until then); the rest were dropped and vanish. */
 export interface Item { kind: number; x: number; y: number; n: number; t: number; turn: number }
 export interface Prop { y: number; vy: number; hp: number; /** Above 0: a drum about to explode. */ fuse: number }
 export interface Boom { id: number; owner: number; x: number; y: number; r: number; t: number }
-export interface Room { broken: boolean[]; shots: Shot[]; fires: Fire[]; items: Item[]; props: Prop[]; booms: Boom[] }
+/** A crane load. hp above 0: its cable holds; 0: it is falling, with x, y, vy and the height a tick before; -1: gone. */
+export interface Hung { hp: number; x: number; y: number; was: number; vy: number }
+export interface Room { map: number; loads: Hung[]; broken: boolean[]; shots: Shot[]; fires: Fire[]; items: Item[]; props: Prop[]; booms: Boom[] }
 
 export const fullCount = (kind: number) => kind <= W.LAST_GUN ? W.GUNS[kind]!.ammo : kind <= W.LAST_CAN ? W.CANS[kind - W.LAST_GUN]!.count : W.AID[kind] ? 1 : W.WRENCH.hits;
-export const freshRoom = (): Room => ({
-  broken: GLASS.map(() => false), shots: [], fires: [], booms: [],
-  items: SPOTS.map(s => ({ kind: s.kinds[0], x: s.x, y: s.y, n: fullCount(s.kinds[0]), t: 0, turn: 0 })),
-  props: PROPS.map(p => ({ y: p.y, vy: 0, hp: p.drum ? W.DRUM.hp : W.CRATE_HP, fuse: 0 })),
+export const mapOf = (w: { map: number }) => MAPS[w.map];
+export const freshRoom = (map = 0): Room => ({
+  map, loads: MAPS[map].loads.map(() => ({ hp: W.LOAD.cable, x: 0, y: 0, was: 0, vy: 0 })), broken: MAPS[map].glass.map(() => false), shots: [], fires: [], booms: [],
+  items: MAPS[map].spots.map(s => ({ kind: s.kinds[0], x: s.x, y: s.y, n: fullCount(s.kinds[0]), t: 0, turn: 0 })),
+  props: MAPS[map].props.map(p => ({ y: p.y, vy: 0, hp: p.drum ? W.DRUM.hp : W.CRATE_HP, fuse: 0 })),
 });
 
-const crate = (w: World, i: number): Box => ({ ...PROPS[i], y: w.props[i].y });
-export const walls = (w: World): Box[] => [...SOLIDS, ...GLASS.filter((_, i) => !w.broken[i]), ...PROPS.flatMap((p, i) => !p.drum && w.props[i].hp > 0 ? [crate(w, i)] : [])];
+const crate = (w: World, i: number): Box => ({ ...mapOf(w).props[i], y: w.props[i].y });
+export const walls = (w: World): Box[] => [...mapOf(w).solids, ...mapOf(w).glass.filter((_, i) => !w.broken[i]), ...mapOf(w).props.flatMap((p, i) => !p.drum && w.props[i].hp > 0 ? [crate(w, i)] : [])];
+/** Where a crane load is, also a little before the current tick. Nothing once it is gone. */
+export function loadAt(w: World, i: number, tick = w.tick): Box | undefined {
+  const d = mapOf(w).loads[i], s = w.loads[i]; if (!s || s.hp < 0) return;
+  if (s.hp) return hang(d, tick);
+  return { x: s.x, y: s.was + (s.y - s.was) * Math.max(0, Math.min(1, 1 - w.tick + tick)), w: d.w, h: d.h };
+}
+export const loads = (w: World) => w.loads.flatMap((_, i) => loadAt(w, i) ?? []);
+const loadHere = (w: World, x: number, y: number) => w.loads.findIndex((_, i) => { const b = loadAt(w, i); return b && inside(x, y, b); });
+/** The load whose cable passes here, or -1. */
+const cableHere = (w: World, x: number, y: number) => w.loads.findIndex((s, i) => {
+  if (s.hp <= 0) return false;
+  const d = mapOf(w).loads[i], b = hang(d, w.tick), dy = b.y - d.top; if (y < d.top || y > b.y) return false;
+  return Math.abs(d.x + d.w / 2 + (b.x - d.x) * (y - d.top) / dy - x) < 3.5;
+});
+function damageCable(w: World, i: number, amount: number) {
+  const s = w.loads[i]; if (s.hp <= 0) return;
+  s.hp = Math.max(0, s.hp - amount); if (s.hp) return;
+  const b = hang(mapOf(w).loads[i], w.tick); s.x = b.x; s.y = s.was = b.y; s.vy = 0;
+}
+/** Loads that were cut loose fall, crush whoever is below and break open. Browsers predict the fall, not the damage. */
+export function stepLoads(w: World, full: boolean) {
+  w.loads.forEach((s, i) => {
+    if (s.hp) return;
+    const d = mapOf(w).loads[i], cx = s.x + d.w / 2; s.was = s.y; s.vy = Math.min(620, s.vy + 900 * DT);
+    const ny = s.y + s.vy * DT, low = s.y + d.h, floor = [...mapOf(w).solids, ...mapOf(w).platforms].find(b => s.x + d.w > b.x + 6 && s.x < b.x + b.w - 6 && low <= b.y + 0.01 && ny + d.h >= b.y);
+    s.y = floor ? floor.y - d.h : ny;
+    if (full) {
+      for (const o of w.fighters) if (canHit(o) && o.onCargo !== i + 1 && Math.abs(o.x - cx) < HALF + d.w / 2 && s.y + d.h > o.y - heightOf(o) && s.was < o.y - 6) hurt(w, o, W.LOAD.damage, o.x < cx ? -1 : 1, { x: 130, y: -120 });
+      mapOf(w).props.forEach((p, q) => { if (w.props[q].hp > 0 && s.x + d.w > p.x && s.x < p.x + p.w && s.y + d.h > w.props[q].y && s.was < w.props[q].y + p.h) damageProp(w, q, 99); });
+    }
+    if (!floor && s.y < mapOf(w).sea) return;
+    s.hp = -1; w.fires = w.fires.filter(f => f.on !== -1 - i);
+    if (full && floor && d.loot) drop(w, d.loot, fullCount(d.loot), cx, floor.y - 2);
+  });
+}
 const inside = (x: number, y: number, b: Box, pad = 0) => x > b.x - pad && x < b.x + b.w + pad && y > b.y - pad && y < b.y + b.h + pad;
 const DODGE: Mode[] = ['roll', 'tuck', 'down', 'ko'];
 const canHit = (o: Fighter) => o.active && !o.safeT && !DODGE.includes(o.mode);
 const middle = (o: Fighter) => o.y - heightOf(o) / 2;
 /** Nothing solid between two points. */
-function clear(x0: number, y0: number, x1: number, y1: number) {
+function clear(w: World, x0: number, y0: number, x1: number, y1: number) {
   const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 4);
-  for (let i = 1; i < n; i++) { const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n; if (SOLIDS.some(b => inside(x, y, b))) return false; }
+  for (let i = 1; i < n; i++) { const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n; if (mapOf(w).solids.some(b => inside(x, y, b))) return false; }
   return true;
 }
 /** The same "random" number in the browser and on the server. */
@@ -63,9 +101,9 @@ export function shoot(w: World, f: Fighter, i: number, full: boolean) {
   if (!full) return;
   // Flamethrower: everything close in front
   const wide = Math.cos(W.FLAME.angle * Math.PI / 180);
-  const reach = (x: number, yy: number, size: number) => { const dx = x - f.x, dy = yy - y, d = Math.hypot(dx, dy); return d < W.FLAME.range + size && (d < 14 ? dx * ux + dy * uy > -4 : (dx * ux + dy * uy) / d > wide - size / d * 0.5) && clear(f.x, y, x, yy); };
+  const reach = (x: number, yy: number, size: number) => { const dx = x - f.x, dy = yy - y, d = Math.hypot(dx, dy); return d < W.FLAME.range + size && (d < 14 ? dx * ux + dy * uy > -4 : (dx * ux + dy * uy) / d > wide - size / d * 0.5) && clear(w, f.x, y, x, yy); };
   w.fighters.forEach((o, j) => { if (j !== i && canHit(o) && reach(o.x, middle(o), 8)) { wound(w, o, W.FLAME.damage, ux * 10); o.burn = W.BURN_ROLLS; } });
-  PROPS.forEach((p, k) => { if (reach(p.x + p.w / 2, w.props[k].y + p.h / 2, 8)) damageProp(w, k, 2); });
+  mapOf(w).props.forEach((p, k) => { if (reach(p.x + p.w / 2, w.props[k].y + p.h / 2, 8)) damageProp(w, k, 2); });
   // Everything the flame touches catches fire: floors, walls, crates and the crane load
   for (const off of [-1, -0.5, 0.5, 1]) { const [vx, vy] = way(f.aim + off * W.FLAME.angle); lick(w, f.x, y, vx, vy, W.FLAME.range); }
   const far = lick(w, f.x, y, ux, uy, W.FLAME.range);
@@ -80,7 +118,7 @@ export function toss(w: World, f: Fighter, i: number, seconds: number) {
   if (!--f.cans) f.can = 0;
 }
 function add(w: World, f: Fighter, owner: number, kind: number, x: number, y: number, vx: number, vy: number) {
-  const drum = PROPS.findIndex((p, q) => p.drum && w.props[q].hp > 0 && inside(x, y, crate(w, q), 1));
+  const drum = mapOf(w).props.findIndex((p, q) => p.drum && w.props[q].hp > 0 && inside(x, y, crate(w, q), 1));
   w.shots.push({ id: owner * 100000 + f.shotN % 100000, owner, kind, x, y, vx, vy, t: W.SHOTS[kind].life, stuck: -1, ox: drum + 1, oy: 0 });
 }
 
@@ -97,10 +135,10 @@ export function stepArms(w: World, only?: Set<number>) {
   for (const f of w.fighters) if (f.active && f.mode === 'move' && f.grounded) pickUp(w, f, true, true);
   // What lay on glass falls once the glass is gone
   for (const q of w.items) {
-    const floor = Math.min(...[...SOLIDS, ...PLATFORMS, ...GLASS.filter((_, i) => !w.broken[i])].filter(b => q.x >= b.x && q.x <= b.x + b.w && b.y >= q.y - 0.5).map(b => b.y));
+    const floor = Math.min(...[...mapOf(w).solids, ...mapOf(w).platforms, ...mapOf(w).glass.filter((_, i) => !w.broken[i])].filter(b => q.x >= b.x && q.x <= b.x + b.w && b.y >= q.y - 0.5).map(b => b.y));
     if (Number.isFinite(floor)) q.y = Math.min(floor, q.y + 4);
   }
-  w.items = w.items.filter((q, i) => { if (q.t > 0) q.t--; return i < SPOTS.length || q.t > 0; });
+  w.items = w.items.filter((q, i) => { if (q.t > 0) q.t--; return i < mapOf(w).spots.length || q.t > 0; });
 }
 
 export const ridden = (s: Shot) => s.kind === W.S_ROCKET && s.stuck >= 0;
@@ -108,21 +146,21 @@ export const ridden = (s: Shot) => s.kind === W.S_ROCKET && s.stuck >= 0;
 function ride(w: World, s: Shot, full: boolean): boolean {
   const o = w.fighters[s.stuck]; if (!o.active || o.mode !== 'ride') { s.stuck = -1; s.t = Math.min(s.t, W.SHOTS[s.kind].life); return true; }
   const turn = (o.prevInput & Btn.right ? 1 : 0) - (o.prevInput & Btn.left ? 1 : 0), a = Math.atan2(s.vy, s.vx) + turn * W.RIDE.turn * Math.PI / 180;
-  const ux = Math.cos(a), uy = Math.sin(a), load = cargo(w.tick); s.vx = ux * W.RIDE.speed; s.vy = uy * W.RIDE.speed;
+  const ux = Math.cos(a), uy = Math.sin(a); s.vx = ux * W.RIDE.speed; s.vy = uy * W.RIDE.speed;
   let crash = --s.t <= 0, met: Fighter | undefined;
   for (let n = 0; n < 2 && !crash; n++) {
     s.x += s.vx * DT / 2; s.y += s.vy * DT / 2; const x = s.x + ux * 8, y = s.y + uy * 8;
-    GLASS.forEach((b, q) => { if (!w.broken[q] && inside(x, y, b, 2)) w.broken[q] = true; });
+    mapOf(w).glass.forEach((b, q) => { if (!w.broken[q] && inside(x, y, b, 2)) w.broken[q] = true; });
     met = w.fighters.find((q, j) => j !== s.stuck && canHit(q) && (j !== s.owner || s.t < W.RIDE.life - 12) && Math.abs(x - q.x) < HALF + 5 && y < q.y + 3 && y > q.y - heightOf(q) - 4);
     // Thin floors and glass let it through; only solid things and fighters stop it
-    crash = !!met || x < 2 || x > ROOM.w - 2 || y < 0 || y > ROOM.sea || inside(x, y, load) || SOLIDS.some(b => inside(x, y, b)) || PROPS.some((_, q) => w.props[q].hp > 0 && inside(x, y, crate(w, q)));
+    crash = !!met || x < 2 || x > mapOf(w).w - 2 || y < 0 || y > mapOf(w).sea || loadHere(w, x, y) >= 0 || mapOf(w).solids.some(b => inside(x, y, b)) || mapOf(w).props.some((_, q) => w.props[q].hp > 0 && inside(x, y, crate(w, q)));
   }
-  o.x = Math.max(HALF, Math.min(ROOM.w - HALF, s.x)); o.y = s.y + 6; o.vx = s.vx; o.vy = s.vy; o.face = ux >= 0 ? 1 : -1; o.fallFrom = o.y;
+  o.x = Math.max(HALF, Math.min(mapOf(w).w - HALF, s.x)); o.y = s.y + 6; o.vx = s.vx; o.vy = s.vy; o.face = ux >= 0 ? 1 : -1; o.fallFrom = o.y;
   if (!crash) return true;
   if (full) {
     // Out of the wall or floor before falling down
     for (let d = 0; d < 20 && walls(w).some(b => o.x + HALF > b.x && o.x - HALF < b.x + b.w && o.y > b.y && o.y - heightOf(o) < b.y + b.h); d++) { o.y -= Math.abs(uy) > 0.4 ? Math.sign(uy) : 1; o.x -= Math.abs(ux) > 0.4 ? Math.sign(ux) : 0; }
-    const x = s.x + ux * 8, y = s.y + uy * 8, close = w.fighters.filter(q => q === met || q !== o && canHit(q) && Math.hypot(q.x - x, middle(q) - y) < W.RIDE.takes && clear(s.x, s.y, q.x, middle(q)));
+    const x = s.x + ux * 8, y = s.y + uy * 8, close = w.fighters.filter(q => q === met || q !== o && canHit(q) && Math.hypot(q.x - x, middle(q) - y) < W.RIDE.takes && clear(w, s.x, s.y, q.x, middle(q)));
     hurt(w, o, 999, -o.face, { x: 120, y: -200 }); for (const q of close) hurt(w, q, 999, Math.sign(q.x - x) || o.face, { x: 200, y: -220 });
   }
   s.owner = -1; burst(w, s, full); return false; // nobody gets the discount for their own rocket
@@ -138,7 +176,7 @@ function stepShot(w: World, s: Shot, full: boolean, pellets: number[]): boolean 
     s.stuck = -1; s.vx = s.vy = s.ox = 0;
   }
   s.vy += k.gravity * DT;
-  const n = Math.max(1, Math.ceil(Math.hypot(s.vx, s.vy) * DT / 5)), load = cargo(w.tick);
+  const n = Math.max(1, Math.ceil(Math.hypot(s.vx, s.vy) * DT / 5));
   for (let i = 0; i < n; i++) {
     // Fighters. Grenades roll past them
     if (s.kind !== W.S_FUSE) {
@@ -146,23 +184,26 @@ function stepShot(w: World, s: Shot, full: boolean, pellets: number[]): boolean 
       if (j >= 0) { if (s.kind === W.S_PELLET && s.t > k.life - W.PELLETS.within) pellets[j] += Math.sign(s.vx) || 1; return meet(w, s, j, full); }
     }
     // Crates and drums
-    const p = PROPS.findIndex((_, q) => w.props[q].hp > 0 && q !== s.ox - 1 && inside(s.x, s.y, crate(w, q)));
+    const p = mapOf(w).props.findIndex((_, q) => w.props[q].hp > 0 && q !== s.ox - 1 && inside(s.x, s.y, crate(w, q)));
     if (p >= 0 && !k.bounce) {
       if (s.kind === W.S_TAR) { s.stuck = 8; s.t = W.TAR_FUSE; return true; }
       if (s.kind === W.S_ROCKET) burst(w, s, full);
       else if (full) { damageProp(w, p, k.damage); if (s.kind === W.S_OIL) splash(w, s); }
       return false;
     }
+    // Bullets and rockets cut the cables of crane loads
+    const cable = k.bounce || s.kind === W.S_TAR || s.kind === W.S_OIL ? -1 : cableHere(w, s.x, s.y);
+    if (cable >= 0) { if (s.kind === W.S_ROCKET) burst(w, s, full); else if (full) damageCable(w, cable, k.damage); return false; }
     // Glass breaks and lets the shot through
-    GLASS.forEach((b, q) => { if (!w.broken[q] && inside(s.x, s.y, b, 2)) w.broken[q] = true; });
-    const solid = (x: number, y: number) => SOLIDS.some(b => inside(x, y, b, k.bounce ? 2 : 0)) || inside(x, y, load) || (!!k.bounce && PROPS.some((q, e) => !q.drum && w.props[e].hp > 0 && inside(x, y, crate(w, e), 2)));
+    mapOf(w).glass.forEach((b, q) => { if (!w.broken[q] && inside(s.x, s.y, b, 2)) w.broken[q] = true; });
+    const solid = (x: number, y: number) => mapOf(w).solids.some(b => inside(x, y, b, k.bounce ? 2 : 0)) || loadHere(w, x, y) >= 0 || (!!k.bounce && mapOf(w).props.some((q, e) => !q.drum && w.props[e].hp > 0 && inside(x, y, crate(w, e), 2)));
     const dx = s.vx * DT / n, dy = s.vy * DT / n;
     // Heavy things land on thin floors; bullets go through
-    const thin = k.gravity >= 700 && s.vy > 0 && PLATFORMS.some(b => s.x > b.x && s.x < b.x + b.w && s.y <= b.y - 1 && s.y + dy > b.y - 2);
+    const thin = k.gravity >= 700 && s.vy > 0 && mapOf(w).platforms.some(b => s.x > b.x && s.x < b.x + b.w && s.y <= b.y - 1 && s.y + dy > b.y - 2);
     const hitX = solid(s.x + dx, s.y), hitY = thin || solid(s.x + (hitX ? 0 : dx), s.y + dy);
     if (hitX || hitY) {
       if (!k.bounce) {
-        if (s.kind === W.S_TAR) { if (inside(s.x + dx, s.y + dy, load)) { s.vx = 0; s.vy = 0; return true; } s.stuck = 8; s.t = W.TAR_FUSE; return true; }
+        if (s.kind === W.S_TAR) { if (loadHere(w, s.x + dx, s.y + dy) >= 0) { s.vx = 0; s.vy = 0; return true; } s.stuck = 8; s.t = W.TAR_FUSE; return true; }
         if (full && s.kind === W.S_OIL) splash(w, s);
         if (s.kind === W.S_ROCKET) burst(w, s, full);
         return false;
@@ -172,7 +213,7 @@ function stepShot(w: World, s: Shot, full: boolean, pellets: number[]): boolean 
     }
     if (!hitX) s.x += dx; if (!hitY) s.y += dy;
   }
-  return s.x > -40 && s.x < ROOM.w + 40 && s.y < ROOM.sea + 12 && s.y > -400;
+  return s.x > -40 && s.x < mapOf(w).w + 40 && s.y < mapOf(w).sea + 12 && s.y > -400;
 }
 
 const burst = (w: World, s: Shot, full: boolean) => { const b = W.SHOTS[s.kind].blast!; explode(w, s.id, s.owner, s.x, s.y, b.r, b.damage, full); };
@@ -186,58 +227,58 @@ function meet(w: World, s: Shot, j: number, full: boolean) {
   if (s.kind === W.S_TAR) { s.stuck = j; s.t = W.TAR_FUSE; s.ox = s.x - o.x; s.oy = s.y - o.y; return true; }
   if (s.kind === W.S_ROCKET && o.mode === 'ride') { burst(w, s, full); return false; }
   if (!full) return false;
-  if (s.kind === W.S_ROCKET) { setMode(o, 'ride'); o.sprint = 0; o.crouch = false; o.grounded = false; o.onCargo = false; s.stuck = j; s.t = W.RIDE.life; return true; }
+  if (s.kind === W.S_ROCKET) { setMode(o, 'ride'); o.sprint = 0; o.crouch = false; o.grounded = false; o.onCargo = 0; s.stuck = j; s.t = W.RIDE.life; return true; }
   if (s.kind === W.S_OIL) { splash(w, s); o.burn = W.BURN_ROLLS; } else { const damage = hitDamage(k, (o.y - s.y) / heightOf(o)); wound(w, o, damage, dir * 3 * Math.min(40, damage)); }
   return false;
 }
 
 export function explode(w: World, id: number, owner: number, x: number, y: number, r: number, damage: number, full: boolean) {
   w.booms.push({ id, owner, x, y, r, t: 20 });
-  GLASS.forEach((b, i) => { if (Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h)) < r) w.broken[i] = true; });
+  mapOf(w).glass.forEach((b, i) => { if (Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h)) < r) w.broken[i] = true; });
   if (!full) return;
   w.fighters.forEach((o, i) => {
     if (!canHit(o)) return;
-    const cy = middle(o), d = Math.max(0, Math.hypot(o.x - x, cy - y) - 6); if (d >= r || !clear(x, y - 1, o.x, cy)) return;
+    const cy = middle(o), d = Math.max(0, Math.hypot(o.x - x, cy - y) - 6); if (d >= r || !clear(w, x, y - 1, o.x, cy)) return;
     const near = 1 - d / r * 0.6, dir = Math.sign(o.x - x) || -o.face;
     hurt(w, o, Math.round(damage * near * (i === owner ? W.SELF_DAMAGE : 1)), dir, { x: 230 * near, y: -260 * near });
   });
-  PROPS.forEach((p, i) => { if (w.props[i].hp > 0 && Math.hypot(p.x + p.w / 2 - x, w.props[i].y + p.h / 2 - y) < r + 6) damageProp(w, i, 40, true); });
+  w.loads.forEach((_, i) => { const b = loadAt(w, i); if (b && Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - 14 - y, 0, y - b.y - b.h)) < r) damageCable(w, i, 99); });
+  mapOf(w).props.forEach((p, i) => { if (w.props[i].hp > 0 && Math.hypot(p.x + p.w / 2 - x, w.props[i].y + p.h / 2 - y) < r + 6) damageProp(w, i, 40, true); });
 }
 
 export function damageProp(w: World, i: number, amount: number, blast = false) {
-  const p = w.props[i], d = PROPS[i]; if (p.hp <= 0) return;
+  const p = w.props[i], d = mapOf(w).props[i]; if (p.hp <= 0) return;
   p.hp = Math.max(0, p.hp - amount); if (p.hp) return;
   if (d.drum) p.fuse = blast ? W.DRUM.chain : W.DRUM.lit;
   else if (d.loot) drop(w, d.loot, fullCount(d.loot), d.x + d.w / 2, p.y);
 }
 
 function stepProps(w: World) {
-  PROPS.forEach((d, i) => {
+  mapOf(w).props.forEach((d, i) => {
     const p = w.props[i];
     if (d.drum) { if (p.fuse && !--p.fuse) { const x = d.x + d.w / 2; explode(w, 900000 + i, -1, x, p.y + 10, W.DRUM.r, W.DRUM.damage, true); for (const o of [-24, -8, 8, 24]) addFire(w, x + o, p.y, W.FIRE_LIFE); } return; }
     if (p.hp <= 0) return;
     // A crate with nothing under it falls, and hurts whoever is below
     p.vy = Math.min(500, p.vy + 900 * DT); const low = p.y + d.h, ny = p.y + p.vy * DT;
-    const floor = [...SOLIDS, ...PLATFORMS, ...PROPS.flatMap((q, j) => j !== i && !q.drum && w.props[j].hp > 0 ? [crate(w, j)] : [])].find(b => d.x + d.w > b.x && d.x < b.x + b.w && low <= b.y + 0.01 && ny + d.h >= b.y);
+    const floor = [...mapOf(w).solids, ...mapOf(w).platforms, ...mapOf(w).props.flatMap((q, j) => j !== i && !q.drum && w.props[j].hp > 0 ? [crate(w, j)] : [])].find(b => d.x + d.w > b.x && d.x < b.x + b.w && low <= b.y + 0.01 && ny + d.h >= b.y);
     if (floor) { p.y = floor.y - d.h; p.vy = 0; } else p.y = ny;
-    if (p.y > ROOM.sea) { p.hp = 0; return; }
+    if (p.y > mapOf(w).sea) { p.hp = 0; return; }
     if (p.vy > 90) for (const o of w.fighters) if (canHit(o) && Math.abs(o.x - d.x - d.w / 2) < HALF + d.w / 2 && p.y + d.h > o.y - heightOf(o) && p.y < o.y - 6) { hurt(w, o, 14, o.x < d.x + d.w / 2 ? -1 : 1, { x: 60, y: -80 }); damageProp(w, i, 99); return; }
   });
 }
 
 /** Follow a flame until something solid stops it, and set alight what it touches. Returns how far it got. */
 function lick(w: World, x0: number, y0: number, ux: number, uy: number, range: number) {
-  const load = cargo(w.tick);
   for (let d = 2, px = x0, py = y0; d <= range; d += 2) {
-    const x = x0 + ux * d, y = y0 + uy * d; if (x < 0 || x > ROOM.w) return d;
+    const x = x0 + ux * d, y = y0 + uy * d; if (x < 0 || x > mapOf(w).w) return d;
     // On top when it came from above, otherwise on the side it reached
     const light = (b: Box, on = 0) => { const top = py <= b.y; flame(w, top ? x : px, top ? b.y : py, W.FIRE_LIFE, on); return d; };
-    GLASS.forEach((b, q) => { if (!w.broken[q] && inside(x, y, b, 2)) w.broken[q] = true; });
-    const s = SOLIDS.find(b => inside(x, y, b)); if (s) return light(s);
-    if (inside(x, y, load)) return light(load, -1);
-    const c = PROPS.findIndex((p, q) => !p.drum && w.props[q].hp > 0 && inside(x, y, crate(w, q)));
-    if (c >= 0) { flame(w, PROPS[c].x + PROPS[c].w / 2, w.props[c].y, W.FIRE_LIFE, c + 1); return d; }
-    const thin = PLATFORMS.find(b => inside(x, y, b)); if (thin) flame(w, x, thin.y, W.FIRE_LIFE); // through thin floors, which burn on top
+    mapOf(w).glass.forEach((b, q) => { if (!w.broken[q] && inside(x, y, b, 2)) w.broken[q] = true; });
+    const s = mapOf(w).solids.find(b => inside(x, y, b)); if (s) return light(s);
+    const load = loadHere(w, x, y); if (load >= 0) return light(loadAt(w, load)!, -1 - load);
+    const c = mapOf(w).props.findIndex((p, q) => !p.drum && w.props[q].hp > 0 && inside(x, y, crate(w, q)));
+    if (c >= 0) { flame(w, mapOf(w).props[c].x + mapOf(w).props[c].w / 2, w.props[c].y, W.FIRE_LIFE, c + 1); return d; }
+    const thin = mapOf(w).platforms.find(b => inside(x, y, b)); if (thin) flame(w, x, thin.y, W.FIRE_LIFE); // through thin floors, which burn on top
     px = x; py = y;
   }
   return range;
@@ -251,20 +292,21 @@ function flame(w: World, x: number, y: number, t: number, on = 0) {
 }
 /** Put a flame on the floor below a point. */
 export function addFire(w: World, x: number, y: number, t: number) {
-  const floor = Math.min(...[...SOLIDS, ...PLATFORMS].filter(b => x >= b.x && x <= b.x + b.w && b.y >= y - 6 && b.y < y + 70).map(b => b.y));
+  const floor = Math.min(...[...mapOf(w).solids, ...mapOf(w).platforms].filter(b => x >= b.x && x <= b.x + b.w && b.y >= y - 6 && b.y < y + 70).map(b => b.y));
   if (!Number.isFinite(floor)) return;
   flame(w, x, floor, t);
 }
-function splash(w: World, s: Shot) { for (const o of [-30, -18, -6, 6, 18, 30]) if (clear(s.x, s.y - 3, s.x + o, s.y - 3)) addFire(w, s.x + o, s.y - 4, W.FIRE_LIFE); }
+function splash(w: World, s: Shot) { for (const o of [-30, -18, -6, 6, 18, 30]) if (clear(w, s.x, s.y - 3, s.x + o, s.y - 3)) addFire(w, s.x + o, s.y - 4, W.FIRE_LIFE); }
 
 function stepFires(w: World) {
-  const load = cargo(w.tick), moved = load.x - cargo(w.tick - 1).x, fell: Fire[] = [];
+  const fell: Fire[] = [];
   for (const q of w.fires) {
     q.t--;
-    if (q.on === -1) { q.x += moved; q.y = Math.min(Math.max(q.y, load.y), load.y + load.h); }
-    else if (q.on) { const p = w.props[q.on - 1]; if (p.hp > 0) q.y = p.y; else { fell.push({ ...q }); q.t = 0; continue; } }
+    const load = q.on && q.on < 0 ? loadAt(w, -1 - q.on) : undefined;
+    if (load) { q.x += load.x - loadAt(w, -1 - q.on!, w.tick - 1)!.x; q.y += load.y - loadAt(w, -1 - q.on!, w.tick - 1)!.y; q.y = Math.min(Math.max(q.y, load.y), load.y + load.h); }
+    else if (q.on && q.on > 0) { const p = w.props[q.on - 1]; if (p.hp > 0) q.y = p.y; else { fell.push({ ...q }); q.t = 0; continue; } }
     for (const o of w.fighters) if (canHit(o) && Math.abs(o.x - q.x) < 9 && o.y > q.y - 10 && o.y - heightOf(o) < q.y) o.burn = W.BURN_ROLLS;
-    if (w.tick % 10 === 0) PROPS.forEach((d, i) => { if (w.props[i].hp > 0 && Math.abs(d.x + d.w / 2 - q.x) < d.w / 2 + 6 && (q.on === i + 1 || Math.abs(w.props[i].y + d.h - q.y) < 8)) { damageProp(w, i, 2); if (!d.drum && !w.props[i].hp) addFire(w, d.x + d.w / 2, q.y - 2, W.FIRE_LIFE); } });
+    if (w.tick % 10 === 0) mapOf(w).props.forEach((d, i) => { if (w.props[i].hp > 0 && Math.abs(d.x + d.w / 2 - q.x) < d.w / 2 + 6 && (q.on === i + 1 || Math.abs(w.props[i].y + d.h - q.y) < 8)) { damageProp(w, i, 2); if (!d.drum && !w.props[i].hp) addFire(w, d.x + d.w / 2, q.y - 2, W.FIRE_LIFE); } });
   }
   w.fires = w.fires.filter(q => q.t > 0);
   for (const q of fell) addFire(w, q.x, q.y, q.t); // its crate is gone
@@ -276,18 +318,18 @@ function stepFires(w: World) {
 
 /** Leave something on the floor below. */
 export function drop(w: World, kind: number, n: number, x: number, y: number) {
-  const floor = Math.min(...[...SOLIDS, ...PLATFORMS].filter(b => x >= b.x && x <= b.x + b.w && b.y >= y - 2).map(b => b.y));
+  const floor = Math.min(...[...mapOf(w).solids, ...mapOf(w).platforms].filter(b => x >= b.x && x <= b.x + b.w && b.y >= y - 2).map(b => b.y));
   if (n > 0 && Number.isFinite(floor)) w.items.push({ kind, x, y: floor, n, t: W.DROPPED, turn: 0 });
 }
 /** Take what lies here. `free`: only what we have nothing of, which happens by walking over it. Otherwise it takes
  *  crouch and attack, and replaces what we hold. Returns false when there is nothing to take. */
 export function pickUp(w: World, f: Fighter, full: boolean, free = false) {
-  const i = w.items.findIndex((q, i) => (i >= SPOTS.length || !q.t) && Math.abs(q.x - f.x) < 11 && Math.abs(q.y - f.y) < 8 && (free ? !has(f, q.kind) : wants(f, q)));
+  const i = w.items.findIndex((q, i) => (i >= mapOf(w).spots.length || !q.t) && Math.abs(q.x - f.x) < 11 && Math.abs(q.y - f.y) < 8 && (free ? !has(f, q.kind) : wants(f, q)));
   if (i < 0) return false;
   if (!full) return true; // the server decides; until then only skip the attack
   const q = w.items[i], got = { ...q };
-  if (i >= SPOTS.length) w.items.splice(i, 1);
-  else { const kinds = SPOTS[i].kinds; q.turn++; q.kind = kinds[q.turn % kinds.length]; q.n = fullCount(q.kind); q.t = W.AID[q.kind]?.back ?? W.ITEM_BACK; }
+  if (i >= mapOf(w).spots.length) w.items.splice(i, 1);
+  else { const kinds = mapOf(w).spots[i].kinds; q.turn++; q.kind = kinds[q.turn % kinds.length]; q.n = fullCount(q.kind); q.t = W.AID[q.kind]?.back ?? W.ITEM_BACK; }
   take(f, got); return true;
 }
 const has = (f: Fighter, kind: number) => kind <= W.LAST_GUN ? f.gun : kind <= W.LAST_CAN ? f.cans : W.AID[kind] ? +(f.health >= 100) : f.tool;

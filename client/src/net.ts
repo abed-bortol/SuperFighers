@@ -1,7 +1,6 @@
 // Online play. Your own fighter moves at once (prediction) and is corrected by the
 // server; everyone else is drawn slightly in the past so their movement stays smooth.
-import { ridden, type Boom, type Fire, type Item, type Prop, type Shot } from '../../shared/arms.ts';
-import { cargo } from '../../shared/map.ts';
+import { loadAt, ridden, type Boom, type Fire, type Item, type Prop, type Shot } from '../../shared/arms.ts';
 import { DEFAULT_TUNING, step, type Fighter, type World } from '../../shared/sim.ts';
 import { unpackWorld, type ToClient, type ToServer } from '../../shared/protocol.ts';
 
@@ -127,8 +126,8 @@ export class NetGame {
         const jump = Math.hypot(q.x - p.x, q.y - p.y) > 60;
         f = { ...p, modeT: p.modeT + t * (b.tick - a.tick) / 60 };
         x = jump ? p.x : mix(p.x, q.x, t); y = jump ? p.y : mix(p.y, q.y, t);
-        if (p.onCargo && q.onCargo) { // keep riders on the container as we see it
-          const seen = cargo(w.tick - 1 + alpha), then = cargo(mix(a.tick, b.tick, t)); x += seen.x - then.x; y += seen.y - then.y;
+        if (p.onCargo && q.onCargo === p.onCargo) { // keep riders on the container as we see it
+          const seen = loadAt(w, p.onCargo - 1, w.tick - 1 + alpha), then = loadAt(b, p.onCargo - 1, mix(a.tick, b.tick, t)); if (seen && then) { x += seen.x - then.x; y += seen.y - then.y; }
         }
       }
       let tr = this.traces.get(slot);

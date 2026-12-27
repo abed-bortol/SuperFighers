@@ -110,7 +110,7 @@ describe('guns', () => {
     w = flame(640, 290, 0); expect(w.fires.some(q => q.x > 665 && q.x <= 672 && q.y < 285)).toBe(true); // the cabin wall
     w = flame(150, 235, 80); expect(w.fires.some(q => q.y === 180)).toBe(true); // the roof, from below
     w = flame(120, 180, 0, -1); expect(w.props[1].hp).toBeLessThan(20); // crates
-    w = newWorld(); w.fighters = [{ ...newFighter(380, 250), gun: FLAMER, ammo: 45 }]; run(w, 20); expect(w.fighters[0].onCargo).toBe(true); run(w, 2, H); w.fighters[0].aim = -40; run(w, 40);
+    w = newWorld(); w.fighters = [{ ...newFighter(380, 250), gun: FLAMER, ammo: 45 }]; run(w, 20); expect(w.fighters[0].onCargo).toBe(1); run(w, 2, H); w.fighters[0].aim = -40; run(w, 40);
     const q = w.fires.find(q => q.on === -1)!; expect(q).toBeTruthy(); const gap = q.x - cargo(w.tick).x; run(w, 60); expect(q.x - cargo(w.tick).x).toBeCloseTo(gap, 3);
   });
   it('a fire on a crate falls to the floor when the crate is gone', () => {

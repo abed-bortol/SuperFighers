@@ -21,6 +21,8 @@ export const GUNS: (Gun | undefined)[] = [undefined,
 export const CANS = [undefined, { name: 'Grenade', count: 3 }, { name: 'Tar charge', count: 2 }, { name: 'Oil bottle', count: 2 }] as const;
 export const WRENCH = { name: 'Pipe wrench', hits: 10, damage: 6, reach: 5 };
 /** Things lying around: 1-8 guns, 9-11 throwables, 12 the wrench, 13 the bandage, 14 the medkit. */
+/** Crane loads: how much their cable takes, and the damage to whoever they fall on. */
+export const LOAD = { cable: 12, damage: 70 };
 export const LAST_GUN = 8, LAST_CAN = 11, TOOL = 12, BANDAGE = 13, MEDKIT = 14;
 /** Health given back, and ticks until the next one appears. */
 export const AID: Record<number, { name: string; heal: number; back: number }> = { [BANDAGE]: { name: 'Bandage', heal: 25, back: 1200 }, [MEDKIT]: { name: 'Medkit', heal: 100, back: 2400 } };

@@ -72,7 +72,7 @@ strikes metal, and waves wash loose objects across the deck.
 - Rounds are short, about one to two minutes
 
 ### Original maps
-1. **Crane Deck:** tall, ladders, swinging loads
+1. **Crane Deck:** two docks and a tower crane, eight ladders, four levels, three swinging loads whose cables can be cut
 2. **Pump Hall:** tight indoor corridors, steam vents
 3. **Wreck Reef:** broken ship halves joined by ropes, early tide
 
@@ -177,5 +177,7 @@ speeds and jump heights will be tuned by playing step 1.
 - **Step 3, melee:** works on one computer and online. Hits are judged where the
   server sees the fighters; allowing for long-distance delay comes with step 8.
 - **Step 4, weapons and explosions:** ready to try, on one computer and online. Eight guns, three
-  throwables, a wrench, fire, breakable crates and exploding drums. Shooting crane loads
-  down comes with the Crane Deck map. Messages must get smaller before internet play (step 8).
+  throwables, a wrench, fire, breakable crates and exploding drums. Messages must get smaller before internet play (step 8).
+- **Step 5, Crane Deck and final art style:** ready to try, on one computer and online. Online
+  play uses this map; on one computer the practice room can still be chosen. The rising tide
+  and lightning strikes come with rounds in step 6.

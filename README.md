@@ -1,7 +1,7 @@
 # Stormdock
 
 A fast 2D arena brawler on storm-battered sea platforms. Work in progress: right now it is
-a practice room with movement, melee and weapons for up to 8 players on the same network. See `PLAN.md` for the full plan.
+the Crane Deck map and a practice room, with movement, melee and weapons, for up to 8 players on the same network. See `PLAN.md` for the full plan.
 
 ## Play
 
@@ -26,6 +26,7 @@ each other.
 | H | Shoot: hold and move the aim with W and S, let go to fire. A quick tap fires ahead |
 | J | Throw: aim the same way, hold longer to throw further |
 | Walk over an item | Take it, if you have nothing of that kind |
+| Crane loads | Ride them, or shoot the cable to drop them on someone |
 | Bandage, medkit | Heal 25% or 100%: walk over it when hurt; with full health S + F only takes it away |
 | S + F on an item, or F while rolling over it | Swap for it |
 | 4 6 8 5, 7 9, 1 3 | Second player, in "This computer only" |
