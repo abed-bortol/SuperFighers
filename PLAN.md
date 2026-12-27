@@ -23,12 +23,13 @@ strikes metal, and waves wash loose objects across the deck.
 ### Movement
 | Action | Behaviour |
 |---|---|
-| Sprint | Tap left or right twice and keep holding |
+| Sprint | Tap left or right twice and keep holding. Lasts 5 s, refills in 10 s, usable when part full |
 | Run / jump | Quick start and stop, variable jump height, some air control |
 | Crouch / roll | Low profile; crouch while sprinting rolls. A roll dodges shots briefly, then a short recovery |
 | Climb | Ladders, ropes and ledges |
 | Drop | Fall through thin platforms |
-| Dive | Jump while sprinting, from the floor or in the air. Long airborne lunge: knocks fighters down, breaks glass, softens landings |
+| Dive | Jump while sprinting, from the floor or in the air. A curved leap, up and then down: knocks fighters down, breaks glass |
+| Falls | High falls cost health; a clean dive landing is safe, hitting a wall mid-dive is not |
 | Knockdown | Heavy hits and blasts throw fighters; they land, slide and get up |
 
 ### Combat
@@ -57,7 +58,7 @@ strikes metal, and waves wash loose objects across the deck.
 
 ### Match feel
 - The camera follows all fighters: it zooms in for close fights and out when they spread
-- Each fighter has health plus an energy bar spent on rolls, dives and heavy attacks
+- Each fighter has a health bar and a sprint bar; dives and rolls start from a sprint
 - Arenas are layered: rooms, rooftops, ladders and moving footholds between them
 - Glass, crates and lights break and stay broken for the round
 - Rounds are short, about one to two minutes

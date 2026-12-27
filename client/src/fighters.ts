@@ -1,6 +1,6 @@
 // Pixel fighters, drawn in code. Every frame is built from a small skeleton,
 // so all crew members share one set of animations.
-export interface Crew { name: string; role: string; colors: Record<string, string>; coat: 'long' | 'short' | 'cape'; head: string[] }
+export interface Crew { name: string; role: string; colors: Record<string, string>; coat: 'long' | 'short' | 'cape'; head: string[]; back: string[] }
 
 const SKINS = { light: ['#f0b98d', '#c98662'], tan: ['#c98a5b', '#9c6240'], dark: ['#8a5636', '#643a25'] };
 const pal = (skin: keyof typeof SKINS, c: Record<string, string>) => ({ s: SKINS[skin][0], d: SKINS[skin][1], e: '#10181c', ...c });
@@ -8,26 +8,32 @@ const pal = (skin: keyof typeof SKINS, c: Record<string, string>) => ({ s: SKINS
 export const CREW: Crew[] = [
   { name: 'Marlow', role: 'Skipper', coat: 'long',
     colors: pal('light', { h: '#ffc62e', H: '#d08a14', c: '#ffc62e', C: '#d08a14', t: '#fff0c2', p: '#2f4a5a', P: '#213642', b: '#3a2a22' }),
-    head: ['..hhhhh...', '.hhhhhhh..', 'hhhhhhhhh.', 'hhhHsssss.', 'hhHssesse.', 'hhHssesse.', 'hhHssssss.', 'HHHhsdds..', '.HHhhh....'] },
+    head: ['..hhhhh...', '.hhhhhhh..', 'hhhhhhhhh.', 'hhhHsssss.', 'hhHssesse.', 'hhHssesse.', 'hhHssssss.', 'HHHhsdds..', '.HHhhh....'],
+    back: ['...hhhh...', '..hhhhhh..', '.hhhhhhhh.', '.hhhhhhhh.', '.hhhHHhhh.', '.hhhHHhhh.', '.HhhhhhhH.', '..HhhhhH..', '...HHHH...'] },
   { name: 'Brine', role: 'Deep diver', coat: 'short',
     colors: pal('dark', { h: '#e0803a', H: '#a34f24', c: '#b8452f', C: '#7f2b22', t: '#ffd48a', g: '#7fe3e0', G: '#d9fffb', p: '#7f2b22', P: '#5c1f1b' }),
-    head: ['..hhhhhh..', '.hhhhhhhh.', 'hhhhhttttt', 'hhhhtgGggt', 'hhhhtGgggt', 'hhhhtggggt', 'HhhhhttttH', '.HHHhhhHH.', '..tttttt..'] },
+    head: ['..hhhhhh..', '.hhhhhhhh.', 'hhhhhttttt', 'hhhhtgGggt', 'hhhhtGgggt', 'hhhhtggggt', 'HhhhhttttH', '.HHHhhhHH.', '..tttttt..'],
+    back: ['..hhhhhh..', '.hhhhhhhh.', 'hhhhhhhhhh', 'hhhhhhhhhh', 'hthhhhhhth', 'hhhhhhhhhh', 'HhhhhhhhhH', '.HHhhhhHH.', '..tttttt..'] },
   { name: 'Sparks', role: 'Welder', coat: 'short',
     colors: pal('tan', { h: '#8fa3a8', H: '#5a6c72', b: '#e2476b', c: '#2fa79b', C: '#1c746e', t: '#b8c7c9', g: '#ffe27a', p: '#1c746e', P: '#13544f' }),
-    head: ['..bbbbb...', '.bbbbbbb..', '.bbhhhhhh.', '.sbhhhhhh.', '.sshgggggh', '.sshgggggh', '..dhhhhhh.', '..dHhhhhH.', '...HHHHH..'] },
+    head: ['..bbbbb...', '.bbbbbbb..', '.bbhhhhhh.', '.sbhhhhhh.', '.sshgggggh', '.sshgggggh', '..dhhhhhh.', '..dHhhhhH.', '...HHHHH..'],
+    back: ['..bbbbbb..', '.bbbbbbbb.', '.bbbbbbbb.', '.HHHHHHHH.', '.sssbbsss.', '.sssbbsss.', '.sssbsbss.', '..dssssd..', '...dddd...'] },
   { name: 'Old Gull', role: 'Bosun', coat: 'short',
     colors: pal('light', { h: '#d9483b', H: '#9c2c28', b: '#e9eef0', c: '#e9e6da', C: '#b3b2a8', t: '#2c5f8f', p: '#27394f', P: '#1a2738' }),
-    head: ['...hhhhh..', '..hhhhhhh.', '..HHHHHHH.', '..bssssss.', '..bssesse.', '..bbssesse', '..bbbbbbb.', '..bbbbbbb.', '...bbbbb..'] },
+    head: ['...hhhhh..', '..hhhhhhh.', '..HHHHHHH.', '..bssssss.', '..bssesse.', '..bbssesse', '..bbbbbbb.', '..bbbbbbb.', '...bbbbb..'],
+    back: ['...hhhh...', '..hhhhhh..', '.hhhhhhhh.', '.HHHHHHHH.', '.bbbbbbbb.', '.sbbbbbbs.', '.sbbbbbbs.', '..dssssd..', '...dssd...'] },
   { name: 'Kelp', role: 'Net runner', coat: 'cape',
     colors: pal('dark', { b: '#241a1f', t: '#ff9d3b', c: '#55a84a', C: '#357336', p: '#5a4636', P: '#3f3026' }),
-    head: ['..bbbbbb..', '.bbbbbbbb.', '.tttttttt.', '.bbssssss.', 'bbbssesse.', 'bb.ssesse.', 'bb.ssssss.', 'bb..sdds..', 'tt........'] },
+    head: ['..bbbbbb..', '.bbbbbbbb.', '.tttttttt.', '.bbssssss.', 'bbbssesse.', 'bb.ssesse.', 'bb.ssssss.', 'bb..sdds..', 'tt........'],
+    back: ['..bbbbbb..', '.bbbbbbbb.', '.tttttttt.', '.bbbbbbbb.', '.bbbbbbbb.', '.bbbbbbbb.', '..bbbbbb..', '...bbbb...', '....bb....', '....bb....', '....bb....', '....tt....'] },
   { name: 'Rivet', role: 'Crane boss', coat: 'long',
     colors: pal('tan', { h: '#f4f1e4', H: '#b9b7aa', c: '#ff7a2f', C: '#bf4d17', t: '#f6ff8f', g: '#54c8e8', p: '#3a3f4a', P: '#282c35', b: '#5a2f1c' }),
-    head: ['...hhhhh..', '..hhthhhh.', '.hhhthhhh.', '.HHHHHHHHH', '..btttttt.', '..bsggsgg.', '..bssssss.', '..dssdds..', '...dsss...'] },
+    head: ['...hhhhh..', '..hhthhhh.', '.hhhthhhh.', '.HHHHHHHHH', '..btttttt.', '..bsggsgg.', '..bssssss.', '..dssdds..', '...dsss...'],
+    back: ['...hhhh...', '..hhtthh..', '.hhhtthhh.', '.hhhtthhh.', 'HHHHHHHHHH', '.tttttttt.', '.bbbbbbbb.', '..bssssb..', '...dssd...'] },
 ];
 
 type V = [number, number];
-interface Pose { hip: V; chest: V; head: V; hands: [V, V]; feet: [V, V]; knees?: [V, V]; spin?: 0 | 1 | 2 | 3; pivot?: number; blink?: boolean }
+interface Pose { hip: V; chest: V; head: V; hands: [V, V]; feet: [V, V]; knees?: [V, V]; spin?: 0 | 1 | 2 | 3; pivot?: number; blink?: boolean; back?: boolean; tilt?: number }
 
 const base: Pose = { hip: [0, -9], chest: [0, -17], head: [1, -18], hands: [[5, -11], [-4, -10]], feet: [[3, 0], [-3, 0]] };
 const pose = (p: Partial<Pose>): Pose => ({ ...base, ...p });
@@ -42,6 +48,7 @@ const runFrame = (i: number, lean = 0): Pose => {
 };
 const tuck: Pose = pose({ hip: [-2, -5], chest: [1, -10], head: [2, -9], hands: [[5, -4], [3, -3]], feet: [[4, -1], [1, 0]], knees: [[4, -6], [3, -5]], pivot: -7 });
 
+export const DIVE_TILTS = Array.from({ length: 11 }, (_, i) => -35 + i * 7.5);
 export const ANIM: Record<string, Pose[]> = {
   idle: [base, base, lift(base, 1), lift(base, 1)],
   run: Array.from({ length: 8 }, (_, i) => runFrame(i)),
@@ -52,15 +59,32 @@ export const ANIM: Record<string, Pose[]> = {
   jump: [pose({ hands: [[7, -20], [-6, -16]], feet: [[5, -4], [-4, 0]], knees: [[5, -8], [-1, -4]] })],
   fall: [pose({ hands: [[8, -21], [-8, -21]], feet: [[4, -1], [-5, -3]], knees: [[4, -6], [-1, -5]] })],
   roll: [0, 1, 2, 3].map(s => ({ ...tuck, spin: s as 0 | 1 | 2 | 3 })),
-  dive: [pose({ hands: [[3, -30], [-1, -29]], feet: [[1, 0], [-2, -1]], spin: 1, pivot: -13 })],
+  // One frame per body angle, from nose up to nose down
+  dive: DIVE_TILTS.map(tilt => pose({ hands: [[3, -30], [-1, -29]], feet: [[1, 0], [-2, -1]], spin: 1, pivot: -13, tilt })),
+  tumble: [0, 1, 2, 3].map(s => ({ ...tuck, spin: s as 0 | 1 | 2 | 3 })),
+  ko: [pose({ hands: [[5, -14], [-4, -8]], feet: [[2, 0], [-3, -1]], spin: 1, pivot: -13, blink: true })],
   slide: [pose({ hands: [[4, -29], [-4, -27]], feet: [[2, 0], [-4, -2]], spin: 1, pivot: -13 })],
-  climb: [pose({ hands: [[4, -25], [3, -18]], feet: [[4, -4], [2, 0]], knees: [[5, -7], [3, -4]] }), pose({ hands: [[4, -19], [3, -24]], feet: [[3, 0], [4, -5]], knees: [[4, -4], [5, -7]] })],
+  // Seen from behind, facing the ladder
+  climb: [
+    pose({ back: true, head: [0, -18], hands: [[5, -26], [-5, -19]], feet: [[3, 0], [-3, -5]], knees: [[3, -5], [-4, -8]] }),
+    pose({ back: true, head: [0, -18], hands: [[5, -19], [-5, -26]], feet: [[3, -5], [-3, 0]], knees: [[4, -8], [-3, -5]] }),
+  ],
   stagger: [pose({ hip: [-1, -6], chest: [2, -11], head: [4, -9], hands: [[7, -1], [-5, -4]], feet: [[4, 0], [-5, 0]], knees: [[5, -5], [-1, -3]], blink: true })],
   guard: [pose({ chest: [1, -17], head: [2, -18], hands: [[9, -17], [7, -14]], feet: [[5, 0], [-5, 0]], knees: [[5, -5], [-3, -4]] })],
 };
 
 export const SIZE = 48;
 const OX = 24, OY = 40, INK = '#0a1519';
+
+/** Rotate the pixels before outlining, so angled bodies stay crisp. */
+function tilted(grid: (string | undefined)[], deg: number) {
+  const out: (string | undefined)[] = new Array(SIZE * SIZE), a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), cx = OX, cy = OY - 7;
+  for (let y = 1; y < SIZE - 1; y++) for (let x = 1; x < SIZE - 1; x++) {
+    const dx = x - cx, dy = y - cy, X = Math.round(cx + dx * c + dy * s), Y = Math.round(cy - dx * s + dy * c);
+    if (X >= 0 && X < SIZE && Y >= 0 && Y < SIZE) out[y * SIZE + x] = grid[Y * SIZE + X];
+  }
+  return out;
+}
 
 export function drawFrame(c: Crew, p: Pose): HTMLCanvasElement {
   const grid: (string | undefined)[] = new Array(SIZE * SIZE);
@@ -91,34 +115,43 @@ export function drawFrame(c: Crew, p: Pose): HTMLCanvasElement {
     seg(s, el, col, 3); seg(el, h, col, 3);
     for (let x = 0; x < 3; x++) for (let y = 0; y < 3; y++) put(h[0] + x - 1, h[1] + y - 1, hand);
   };
-  arm(1, k.C, k.d); leg(1, k.P, '#1a1412'); leg(0, k.p, '#2b211d');
+  if (p.back) {
+    for (const i of [0, 1] as const) {
+      const side = i ? -1 : 1, s: V = [side * 4, p.chest[1] + 2], h = p.hands[i], el: V = [side * 6, (s[1] + h[1]) / 2 + 1], f = p.feet[i];
+      seg(s, el, k.c, 3); seg(el, h, i ? k.C : k.c, 3);
+      for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) put(h[0] + x, h[1] + y, k.s);
+      seg([side * 2, p.hip[1]], p.knees![i], i ? k.P : k.p, 3); seg(p.knees![i], [f[0], f[1] - 2], i ? k.P : k.p, 3);
+      for (let x = -1; x < 2; x++) for (let y = -1; y < 1; y++) put(f[0] + x, f[1] + y, y ? '#2b211d' : '#1a1412');
+    }
+  } else { arm(1, k.C, k.d); leg(1, k.P, '#1a1412'); leg(0, k.p, '#2b211d'); }
   // Coat, chest down past the hips
   const len = p.hip[1] - p.chest[1] + (c.coat === 'long' ? 4 : c.coat === 'cape' ? 2 : 1);
   for (let y = 0; y <= len; y++) {
     const t = y / Math.max(1, len), cx = Math.round(p.chest[0] + (p.hip[0] - p.chest[0]) * Math.min(1, t));
     const half = c.coat === 'cape' ? 4 + Math.round(t * 2) : y === 0 ? 3 : 4;
     for (let x = -half; x <= half; x++) {
-      let col = x < -1 - Math.round(t) ? k.C : k.c;
+      let col = p.back ? (Math.abs(x) === half || !x ? k.C : k.c) : x < -1 - Math.round(t) ? k.C : k.c;
       if (c.name === 'Old Gull' && y % 3 === 1) col = k.t;
       if (c.coat === 'long' && y === len - 2) col = k.t;
       if (c.name === 'Brine' && y === Math.round(len * .6)) col = k.t;
-      if (c.name === 'Sparks' && x === 1 && y < len - 2) col = k.t;
+      if (c.name === 'Sparks' && !p.back && x === 1 && y < len - 2) col = k.t;
       if (c.name === 'Rivet' && (x === 2 || x === -2) && y < len - 2) col = k.t;
       if (c.coat === 'cape' && y === len) col = (x & 1) ? undefined! : k.t;
       put(cx + x, p.chest[1] + y, col);
     }
   }
-  c.head.forEach((row, r) => [...row].forEach((ch, x) => {
+  (p.back ? c.back : c.head).forEach((row, r) => [...row].forEach((ch, x) => {
     if (ch === '.') return;
     const blink = p.blink && ch === 'e' ? k.d : k[ch];
     put(p.head[0] + x - 5, p.head[1] + r - 8, blink);
   }));
-  arm(0, k.c, k.s);
+  if (!p.back) arm(0, k.c, k.s);
+  const pix = p.tilt ? tilted(grid, p.tilt) : grid;
   const cv = document.createElement('canvas'); cv.width = cv.height = SIZE;
   const g = cv.getContext('2d')!;
   for (let y = 1; y < SIZE - 1; y++) for (let x = 1; x < SIZE - 1; x++) {
     const i = y * SIZE + x;
-    const col = grid[i] ?? (grid[i - 1] || grid[i + 1] || grid[i - SIZE] || grid[i + SIZE] ? INK : undefined);
+    const col = pix[i] ?? (pix[i - 1] || pix[i + 1] || pix[i - SIZE] || pix[i + SIZE] ? INK : undefined);
     if (col) { g.fillStyle = col; g.fillRect(x, y, 1, 1); }
   }
   return cv;

@@ -39,9 +39,30 @@ describe('movement', () => {
     w = at(190, 290); sprint(w, Btn.right, 8); const f = run(w, 1, Btn.right | Btn.down); run(w, 21, Btn.right);
     expect(f.x).toBeGreaterThan(236); f.x = 260; f.vx = 0; f.mode = 'move'; f.crouch = true; run(w, 20); expect(f.crouch).toBe(true);
   });
-  it('without enough energy, sprint + jump is a normal jump', () => {
-    const w = at(160, 290); sprint(w, Btn.right, 6); w.fighters[0].energy = 5; const f = run(w, 1, Btn.right | Btn.up);
-    expect(f.mode).toBe('move'); expect(f.vy).toBeLessThan(-200);
+  it('sprint lasts 5 seconds, then refills in 10', () => {
+    const w = at(160, 290), f = w.fighters[0]; run(w, 3, Btn.right); run(w, 3); let n = 0;
+    do { step(w, [Btn.right]); f.x = 160; n++; } while (f.sprint);
+    expect(n / 60).toBeCloseTo(5, 1); run(w, 20, Btn.right); expect(f.vx).toBeLessThan(136);
+    f.x = 160; f.energy = 0; run(w, 300); expect(f.energy).toBeCloseTo(50, 0); run(w, 301); expect(f.energy).toBe(100);
+  });
+  it('can sprint from a part-full bar and uses it up', () => {
+    const w = at(160, 290); w.fighters[0].energy = 30; const f = sprint(w, Btn.right, 10); expect(f.sprint).toBe(1); expect(f.energy).toBeLessThan(30);
+  });
+  it('dives in an arc: up first, then down', () => {
+    const w = at(80, 180); sprint(w, Btn.right, 2); const f = w.fighters[0], y0 = f.y; let top = y0, n = 0;
+    run(w, 1, Btn.right | Btn.up); while (f.mode === 'dive' && f.y <= y0 && n++ < 90) { step(w, [0]); top = Math.min(top, f.y); }
+    expect(y0 - top).toBeGreaterThan(22); expect(y0 - top).toBeLessThan(40); expect(n).toBeGreaterThan(20);
+  });
+  const drop = (mode: 'move' | 'dive' | 'tumble', y: number) => { const w = newWorld(), f = newFighter(100, y); f.mode = mode; w.fighters = [f]; f.dropT = 200; run(w, 100); return f; };
+  it('high falls hurt, normal jumps do not, and a dive landing is safe', () => {
+    expect(drop('move', 230).health).toBe(100); expect(drop('move', 180).health).toBe(80);
+    expect(drop('move', 120).health).toBeLessThan(60); expect(drop('dive', 120).health).toBe(100); expect(drop('tumble', 120).health).toBeLessThan(60);
+  });
+  it('hitting a wall mid-dive spoils the landing', () => {
+    const w = newWorld(), f = newFighter(480, 235); f.mode = 'dive'; f.vx = 225; f.vy = -50; w.fighters = [f]; run(w, 6); expect(f.mode).toBe('tumble');
+  });
+  it('is knocked out at zero health, then returns with full health', () => {
+    const w = newWorld(), f = newFighter(100, 180); f.health = 5; f.dropT = 200; w.fighters = [f]; run(w, 60); expect(f.mode).toBe('ko'); run(w, 90); expect([f.mode, f.health]).toEqual(['move', 100]);
   });
   it('climbs a ladder to the top and stands there', () => {
     const w = at(196, 290); const f = run(w, 150, Btn.up); expect(f.y).toBeCloseTo(180, 0);
@@ -52,7 +73,7 @@ describe('movement', () => {
   });
   it('walks on glass, a dive breaks it, and it never comes back', () => {
     expect(run(at(575, 201), 30).y).toBe(201);
-    const w = at(530, 200); sprint(w, Btn.right, 2); run(w, 1, Btn.right | Btn.up); run(w, 60);
+    const w = at(502, 200); sprint(w, Btn.right, 2); run(w, 1, Btn.right | Btn.up); run(w, 60);
     expect(w.broken.some(Boolean)).toBe(true); const after = [...w.broken]; run(w, 60 * 60); expect(w.broken).toEqual(after);
   });
   it('rides the swinging cargo', () => {

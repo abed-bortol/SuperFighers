@@ -2,7 +2,7 @@ import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Sprite, Texture, TilingSprite } from 'pixi.js';
 import { GLASS, ROOM, cargo } from '../../shared/map.ts';
 import { Btn, DEFAULT_TUNING, DT, newWorld, step, type Fighter, type Tuning } from '../../shared/sim.ts';
-import { ANIM, CREW, FOOT, drawFrame } from './fighters.ts';
+import { ANIM, CREW, DIVE_TILTS, FOOT, drawFrame } from './fighters.ts';
 import * as art from './scene.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -11,7 +11,11 @@ const store = { get: (k: string) => { try { return localStorage.getItem(k); } ca
 
 // ---------- settings ----------
 const tuning: Tuning = { ...DEFAULT_TUNING };
-try { Object.assign(tuning, JSON.parse(store.get('stormdock-tuning') ?? '{}')); } catch { /* ignore bad data */ }
+try {
+  const saved = JSON.parse(store.get('stormdock-tuning') ?? '{}');
+  if (store.get('stormdock-dive') !== '2') { delete saved.diveLift; store.set('stormdock-dive', '2'); } // the dive arc changed, use its new default once
+  Object.assign(tuning, saved);
+} catch { /* ignore bad data */ }
 let crew = Math.min(CREW.length - 1, Math.max(0, Number(store.get('stormdock-crew')) || 0));
 
 const LABELS: [keyof Tuning, string, number, number, number][] = [
@@ -96,6 +100,11 @@ const drops = Array.from({ length: 150 }, () => ({ x: Math.random(), y: Math.ran
 function look(f: Fighter): [string, number] {
   const t = f.modeT;
   if (f.mode === 'roll') return ['roll', Math.floor(t / tuning.rollTime * 6) % 4];
+  if (f.mode === 'tumble') return ['tumble', Math.floor(t * 12) % 4];
+  if (f.mode === 'dive') {
+    const deg = Math.atan2(f.vy, Math.abs(f.vx)) * 180 / Math.PI;
+    return ['dive', Math.max(0, Math.min(DIVE_TILTS.length - 1, Math.round((deg - DIVE_TILTS[0]) / 7.5)))];
+  }
   if (f.mode === 'climb') return ['climb', Math.floor(f.y / 9) & 1];
   if (f.mode !== 'move') return [f.mode, 0];
   if (!f.grounded) return [f.vy < 0 ? 'jump' : 'fall', 0];
@@ -105,13 +114,15 @@ function look(f: Fighter): [string, number] {
 }
 
 const f = world.fighters[0];
-let prev = { x: f.x, y: f.y }, cam = { x: f.x + 60, y: f.y - 50, wide: 400 }, acc = 0, last = performance.now(), storm = 4, flashA = 0;
+let prev = { x: f.x, y: f.y }, cam = { x: f.x + 60, y: f.y - 50, wide: 400 }, acc = 0, last = performance.now(), storm = 4, flashA = 0, hurtT = 0;
 
 function tick() {
   prev = { x: f.x, y: f.y };
-  const was = { grounded: f.grounded, vy: f.vy, mode: f.mode, splashes: f.splashes, x: f.x, broken: [...world.broken] };
+  const was = { grounded: f.grounded, vy: f.vy, mode: f.mode, splashes: f.splashes, health: f.health, x: f.x, broken: [...world.broken] };
   step(world, [readInput()], tuning);
   if (f.splashes > was.splashes) { spray(34, was.x, ROOM.sea, ['#8fd6cf', '#e9fbf5', '#2a8188'], 260, 520, 16); prev = { x: f.x, y: f.y }; }
+  if (f.health < was.health) { hurtT = .5; spray(12, f.x, f.y - 6, ['#ff6b57', '#ffd48a'], 150, 400); }
+  if (Math.hypot(f.x - prev.x, f.y - prev.y) > 40) prev = { x: f.x, y: f.y }; // respawned
   if (!was.grounded && f.grounded && was.vy > 200) spray(8, f.x, f.y, ['#d8cdb4', '#8d9a94'], 90, 120, 12);
   if (was.mode !== f.mode && f.mode === 'roll') spray(6, f.x, f.y, ['#d8cdb4'], 80, 80);
   if (f.sprint && f.grounded && f.mode === 'move' && world.tick % 7 === 0) spray(2, f.x - f.face * 5, f.y, ['#d8cdb4', '#8d9a94'], 50, 60, 3);
@@ -125,7 +136,8 @@ function render(alpha: number, dt: number) {
   const W = app.screen.width, H = app.screen.height;
   const x = prev.x + (f.x - prev.x) * alpha, y = prev.y + (f.y - prev.y) * alpha;
   const [anim, i] = look(f);
-  hero.texture = frames[crew][anim][i]; hero.position.set(Math.round(x * 4) / 4, Math.round(y * 4) / 4 + 1); hero.scale.x = f.face;
+  hero.texture = frames[crew][anim][i]; hero.position.set(Math.round(x * 4) / 4, Math.round(y * 4) / 4 + 1); hero.scale.x = f.mode === 'climb' ? 1 : f.face;
+  hurtT = Math.max(0, hurtT - dt); hero.tint = hurtT && Math.floor(hurtT * 16) % 2 === 0 ? '#ff6b57' : '#ffffff';
 
   // Camera: close when calm, wider when fast or high above the deck
   const want = 380 + Math.min(1, Math.hypot(f.vx, f.vy) / 330) * 90 + Math.max(0, 200 - y) * .5;
@@ -150,6 +162,7 @@ function render(alpha: number, dt: number) {
   if (!still && (storm -= dt) < 0) { storm = 6 + Math.random() * 8; flashA = .28; }
   flashA = Math.max(0, flashA - dt * .7);
   flash.clear(); if (flashA) flash.rect(0, 0, W, H).fill({ color: '#d9fff4', alpha: flashA });
+  $('health').style.width = f.health + '%'; $('health').style.background = f.health > 35 ? '#5fd38a' : '#ff6b57';
   $('energy').style.width = f.energy + '%'; $('who').textContent = CREW[crew].name;
 }
 
