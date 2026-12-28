@@ -5,7 +5,7 @@ import { startGame } from '../server/game.ts';
 import { drumNumber } from '../shared/cheats.ts';
 import { RPG } from '../shared/weapons.ts';
 import { LOOK_BACK, newRoom } from '../server/room.ts';
-import { CRANE_DECK, MAPS, PRACTICE } from '../shared/map.ts';
+import { CRANE_DECK, MAPS, PRACTICE, RANDOM_MAP } from '../shared/map.ts';
 import { loadAt } from '../shared/arms.ts';
 import { CREW } from '../client/src/fighters.ts';
 import { BOT, CREWS, PERSON, VERSION, change, changes, packWorld, unpackWorld } from '../shared/protocol.ts';
@@ -167,6 +167,16 @@ describe('online', () => {
     const h = m.hatches[0], o = m.hatches[h.to]; Object.assign(g.world.fighters[0], { x: h.x + 40, y: h.y }); await wait(300); let back = 0, was = false;
     await play(1200, (n, now) => { a.net.tick(n < 50 ? Btn.left : 0); b.net.tick(0); const s = a.net.frame(now, 1).find(q => q.me)!; b.net.frame(now, 1); const up = Math.abs(s.f.y - o.y) < 5; if (was && !up) back++; was ||= up; });
     expect(was).toBe(true); expect(back).toBe(0); for (const w of [g.world, a.net.world!, b.net.world!]) expect(Math.hypot(w.fighters[0].x - o.x, w.fighters[0].y - o.y)).toBeLessThan(10);
+  }, 9000);
+  it('with a random map every match is on another map, until the room maker picks one', async () => {
+    const g = await serve(), a = await join(g.port), b = await join(g.port), say = (p: typeof a, m: object) => p.ws.send(JSON.stringify(m)); await wait(80);
+    say(b, { t: 'map', m: RANDOM_MAP }); await wait(60); expect(a.net.random).toBe(false); say(a, { t: 'map', m: RANDOM_MAP }); await wait(60); expect([a.net.random, b.net.random]).toEqual([true, true]);
+    let last = -1; for (let i = 0; i < 6; i++) {
+      say(a, { t: 'start' }); await wait(80); const { map } = g.world; expect(g.world.match).toBeTruthy(); expect(map).not.toBe(PRACTICE); expect(map).not.toBe(last); expect([a.net.world!.map, b.net.world!.map]).toEqual([map, map]);
+      last = map; if (i % 2) { say(a, { t: 'stop' }); await wait(40); } else g.world.match!.phase = MATCH_OVER;
+    }
+    const c = await join(g.port); await wait(60); expect(c.net.random).toBe(true);
+    say(a, { t: 'map', m: last }); await wait(60); expect(b.net.random).toBe(false); say(a, { t: 'start' }); await wait(80); expect(b.net.world!.map).toBe(last);
   }, 9000);
   it('a dive with someone goes through a passage online, with delay', async () => {
     const id = MAPS.findIndex(m => m.name === 'Wind Yard'), g = await serve(id), a = await join(g.port, 80), b = await join(g.port, 80); await wait(300);

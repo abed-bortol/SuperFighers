@@ -1,6 +1,6 @@
 import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
-import { CRANE_DECK, MAPS, arenaFor, type Box } from '../../shared/map.ts';
+import { CRANE_DECK, MAPS, RANDOM_MAP, arenaFor, randomArena, type Box } from '../../shared/map.ts';
 import { ESCAPE, STRIKES } from '../../shared/melee.ts';
 import { BLINKS, GUN_OUT, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, TAKE_REACH, itemName } from '../../shared/weapons.ts';
 import { HELD, itemNear, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
@@ -102,7 +102,7 @@ const readInput = (p: 0 | 1) => { let b = tapped[p]; tapped[p] = 0; if (!p || se
 
 // ---------- drawing ----------
 const wanted = store.get('stormdock-map');
-let arena = wanted !== null && MAPS[+wanted] ? +wanted : CRANE_DECK; // the map to use on this computer
+let random = wanted === String(RANDOM_MAP), arena = wanted !== null && MAPS[+wanted] ? +wanted : CRANE_DECK; // the map to use on this computer
 /** Other weapons every time. */
 const luck = () => Math.floor(Math.random() * 1e9);
 let world: World = newWorld(arena, luck()); // the room on this computer; online, the predicted one
@@ -538,11 +538,12 @@ function render(now: number, alpha: number, dt: number) {
 }
 
 // ---------- menu, results and calls ----------
-const state = (): MenuState => link ? { seats: link.game.seats, goal: link.game.goal, rise: link.game.rise, map: arenaFor(world.map), me: link.game.me, online: true, running: !!world.match, room: link.room, host: link.game.host } : { seats, goal, rise, map: arenaFor(arena), me: 0, online: false, running: playing === 'match', host: 0 };
-function chooseMap(i: number) { if (link) { if (isBoss(state()) && world.map !== i) link.say({ t: 'map', m: i }); } else { arena = i; store.set('stormdock-map', String(i)); const was = playing; goLocal(); playing = was === 'practice' ? was : 'menu'; } }
+const state = (): MenuState => link ? { seats: link.game.seats, goal: link.game.goal, rise: link.game.rise, map: link.game.random ? RANDOM_MAP : arenaFor(world.map), me: link.game.me, online: true, running: !!world.match, room: link.room, host: link.game.host } : { seats, goal, rise, map: random ? RANDOM_MAP : arenaFor(arena), me: 0, online: false, running: playing === 'match', host: 0 };
+function chooseMap(i: number) { if (link) { if (isBoss(state()) && (link.game.random || world.map !== i)) link.say({ t: 'map', m: i }); } else { store.set('stormdock-map', String(i)); random = i === RANDOM_MAP; if (random) { menuKey = ''; return; } arena = i; const was = playing; goLocal(); playing = was === 'practice' ? was : 'menu'; } }
+let played = -1; // the map of the last match
 function startMatch() {
   if (link) { link.say({ t: 'start' }); return; } if (notReady(seats)) return;
-  arena = arenaFor(arena); world = newMatch(arena, seats.map(s => s.kind ? s.team : -1), goal, rise, luck()); here = -1; seenRound = 0; playing = 'match'; paused = false; two = false; menuKey = ''; down.clear();
+  arena = random ? randomArena(played) : arenaFor(arena); played = arena; world = newMatch(arena, seats.map(s => s.kind ? s.team : -1), goal, rise, luck()); here = -1; seenRound = 0; playing = 'match'; paused = false; two = false; menuKey = ''; down.clear();
   brains.clear(); seats.forEach((s, i) => { if (s.kind >= BOT) brains.set(i, newBrain(s.kind - BOT)); }); $('hint').hidden = true;
 }
 function toMenu() { if (link) { if (world.match && !isBoss(state())) return; if (world.match) link.say({ t: 'stop' }); lobby = true; } else { goLocal(); playing = 'menu'; } menuKey = ''; }
@@ -574,7 +575,7 @@ function overlay() {
   if (points !== boardKey) { boardKey = points; board.hidden = !points; if (points) drawBoard(board, m!, st); }
   let big = '', small = '';
   if (link?.lost) { big = 'Connection lost'; small = 'Trying to get you back in'; }
-  else if (m?.phase === READY) { big = `Round ${m.round}`; small = goalText(m.goal); }
+  else if (m?.phase === READY) { big = `Round ${m.round}`; small = st.map === RANDOM_MAP && m.round === 1 ? `${MAPS[world.map].name}. ${goalText(m.goal)}` : goalText(m.goal); }
   else if (m?.phase === FIGHT) { if (m.t < 50) big = 'Fight!'; else if (m.rise && m.t > TIDE_WARN && m.t < TIDE_AT + 90) { big = 'The water is rising'; small = 'Climb!'; } }
   else if (m?.phase === ROUND_OVER) { const who = m.winner && winnerName(m, m.winner, st.seats, st.me, st.online); big = !who ? 'Nobody wins this round' : who === 'You' ? 'You win the round' : `${who} wins the round`; }
   if (callKey !== big) { callKey = big; if (big && !link?.lost) sound.play(m?.phase === READY ? 'round' : m?.phase === FIGHT ? 'fight' : 'over'); const s = document.createElement('small'); s.textContent = small; $('call').replaceChildren(...(big ? [big, s] : [])); $('call').style.color = !link?.lost && m?.phase === ROUND_OVER && m.winner < 10 ? TEAM_COLORS[m.winner] ?? '' : ''; }

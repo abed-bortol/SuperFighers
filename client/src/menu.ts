@@ -1,5 +1,5 @@
 // The start menu, the results and the pause screen. They lie over the game.
-import { MAPS } from '../../shared/map.ts';
+import { MAPS, RANDOM_MAP } from '../../shared/map.ts';
 import { TEAMS, sideOf, type Match } from '../../shared/match.ts';
 import { BOT, EMPTY, GOALS, PERSON, notReady, type Seat } from '../../shared/protocol.ts';
 import { LEVELS } from '../../shared/bots.ts';
@@ -20,7 +20,7 @@ export const face = (crew: number) => { const i = make('img', 'mug'); i.src = fa
 const arrow = (by: number, label: string, go: () => void) => { const b = make('button', 'arrow', by < 0 ? '\u25C0' : '\u25B6'); b.onclick = go; b.setAttribute('aria-label', label); return b; };
 const bodies = CREW.map(c => { const cv = make('canvas'); cv.width = 30; cv.height = 32; cv.getContext('2d')!.drawImage(drawFrame(c, ANIM.guard[0]), -9, -11); return cv.toDataURL(); });
 const portrait = (crew: number) => { const i = make('img'); i.src = bodies[crew]; i.alt = ''; return i; };
-const thumbs: string[] = [];
+const thumbs: Record<number, string> = {}, mapName = (map: number) => map === RANDOM_MAP ? 'Random map' : MAPS[map].name;
 const picture = (map: number) => { const i = make('img'); i.src = thumbs[map] ??= thumb(map).toDataURL(); i.alt = ''; return i; };
 export const seatName = (s: Seat, i: number, me: number, online: boolean) => s.kind !== PERSON ? CREW[s.crew].name : i === me ? 'You' : online ? `Player ${i + 1}${s.away ? ' (away)' : ''}` : 'Player 2';
 
@@ -43,9 +43,9 @@ export function drawMenu(box: HTMLElement, st: MenuState, act: MenuActions) {
     const team = choice(`Place ${i + 1}: team`, TEAMS.map((t, k) => [k, t]), s.team, n => act.seat(i, { team: n })); team.disabled = !s.kind || !mayChange; team.dataset.key = 't' + i; if (s.kind) card.append(team);
     list.append(card);
   });
-  const side = make('div', 'side'), move = (n: number) => () => act.map((st.map - 1 + n + MAPS.length - 1) % (MAPS.length - 1) + 1); // all but the practice room
+  const side = make('div', 'side'), move = (n: number) => () => act.map((Math.max(0, st.map) + n + MAPS.length) % MAPS.length || RANDOM_MAP); // the random map takes the place of the practice room
   const pic = make('button', 'pic'), back = arrow(-1, 'Map before', move(-1)), next = arrow(1, 'Next map', move(1)); pic.onclick = act.maps; pic.dataset.key = 'p'; back.dataset.key = 'b'; next.dataset.key = 'n';
-  pic.setAttribute('aria-label', 'Show all maps'); pic.append(picture(st.map)); if (boss) pic.append(make('span', '', 'All maps')); const bar = make('div', 'mapbar'); bar.append(back, make('b', '', MAPS[st.map].name), next);
+  pic.setAttribute('aria-label', 'Show all maps'); pic.append(picture(st.map)); if (boss) pic.append(make('span', '', 'All maps')); const bar = make('div', 'mapbar'); bar.append(back, make('b', '', mapName(st.map)), next);
   const goal = choice('Rounds to win', GOALS.map(n => [n, goalText(n)]), st.goal, act.goal); goal.dataset.key = 'g';
   const rise = choice('Rising water', [[0, 'Rising water: off'], [1, 'Rising water: on']], st.rise ? 1 : 0, n => act.rise(n === 1)); rise.dataset.key = 'r';
   const why = notReady(st.seats, st.online ? 2 : 1), start = button('Start match', act.start, 'go'); start.disabled = !!why; start.dataset.key = 's';
@@ -60,8 +60,8 @@ export function drawMenu(box: HTMLElement, st: MenuState, act: MenuActions) {
 /** Every map at a glance. The practice room is only for walking around. */
 export function drawMaps(box: HTMLElement, now: number, pick: (i: number) => void, done: () => void) {
   const inner = make('div', 'panel atlas'), grid = make('div', 'maps');
-  for (let k = 1; k <= MAPS.length; k++) {
-    const i = k % MAPS.length, b = button('', () => pick(i)); b.append(picture(i), make('b', '', MAPS[i].name)); if (!i) b.append(make('small', '', 'Only for practice')); b.setAttribute('aria-pressed', String(i === now)); grid.append(b);
+  for (const i of [RANDOM_MAP, ...MAPS.keys()].sort((a, b) => Number(!a) - Number(!b))) {
+    const b = button('', () => pick(i)); b.append(picture(i), make('b', '', mapName(i))); if (i === RANDOM_MAP) b.append(make('small', '', 'Another map every match')); if (!i) b.append(make('small', '', 'Only for practice')); b.setAttribute('aria-pressed', String(i === now)); grid.append(b);
   }
   inner.append(make('h2', '', 'Choose a map'), grid, button('Back', done)); box.replaceChildren(inner); box.hidden = false; inner.querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
 }

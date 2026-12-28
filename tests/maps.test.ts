@@ -1,7 +1,7 @@
 import { CREW, CUTS } from '../client/src/fighters.ts';
 import { describe, expect, it } from 'vitest';
 import { walls } from '../shared/arms.ts';
-import { type Hatch, MAPS, type Box, type GameMap } from '../shared/map.ts';
+import { type Hatch, MAPS, type Box, type GameMap, PRACTICE, randomArena } from '../shared/map.ts';
 import { hurt, Btn, newFighter, newWorld, step, type World } from '../shared/sim.ts';
 
 const { left: L, right: R, up: U, down: D } = Btn;
@@ -131,5 +131,12 @@ it('a fighter dropped by a box beside a passage never stays stuck in it', () => 
   for (const id of MAPS.keys()) for (const h of MAPS[id].hatches) for (const d of [2, 6, 10, 14, 20]) {
     const w = newWorld(id), f = newFighter(h.x - h.side * d, h.y); w.fighters = [f]; for (let i = 0; i < 2; i++) step(w, [0]); hurt(w, f, 5, h.side, { x: 60, y: -70 }); for (let i = 0; i < 100; i++) step(w, [0]);
     const x = f.x; expect([f.mode, f.grounded], `${id} ${d}`).toEqual(['move', true]); const away = f.x < h.x ? Btn.left : Btn.right; for (let i = 0; i < 12; i++) step(w, [away]); expect(Math.abs(f.x - x), `${id} ${d} can walk away`).toBeGreaterThan(4);
+  }
+});
+
+it('a random map is never the practice room or the map just played, and every other map comes up', () => {
+  for (const last of [-1, ...MAPS.keys()]) {
+    const got = new Set(Array.from({ length: 200 }, (_, i) => randomArena(last, i / 200))); expect(got.has(PRACTICE)).toBe(false); expect(got.has(last)).toBe(false);
+    expect(got.size).toBe(MAPS.length - (last > 0 ? 2 : 1));
   }
 });

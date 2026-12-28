@@ -170,8 +170,15 @@ export const container = (w: number, h: number, color = 'red') => canvas(w, h, g
   R(g, 0, 0, w, 2, hi); for (const x of [0, w - 3]) { R(g, x, 0, 3, 3, '#e9e6da'); R(g, x, h - 3, 3, 3, '#4c5a5a'); }
 });
 export const loadColors = (color = 'red') => PAINT[color];
+/** The picture for a random map: a strip of sky from every map behind a question mark. */
+const anyThumb = () => canvas(192, 108, g => {
+  const maps = MAPS.map((_, i) => i).filter(i => i !== PRACTICE), w = 192 / maps.length;
+  maps.forEach((m, k) => { const c = themeOf(m)?.sky ?? ['#0d2a3a', '#164354', '#22606c', '#357f83'], h = 108 / c.length; c.forEach((col, j) => { g.fillStyle = col; g.fillRect(Math.round(k * w), Math.round(j * h), Math.ceil(w), Math.ceil(h)); }); });
+  const mark = ['.####.', '##..##', '....##', '...##.', '..##..', '..##..', '......', '..##..', '..##..'];
+  for (const [d, col] of [[3, '#08222a'], [0, '#ffe27a']] as const) mark.forEach((r, y) => [...r].forEach((p, x) => { if (p === '#') { g.fillStyle = col; g.fillRect(66 + x * 10 + d, 9 + y * 10 + d, 10, 10); } }));
+});
 /** A small picture of a map for the buttons. */
-export const thumb = (map: number) => canvas(192, 108, g => {
+export const thumb = (map: number) => map < 0 ? anyThumb() : canvas(192, 108, g => {
   const m = MAPS[map], k = Math.min(192 / m.w, 108 / (m.h - 40)), w = m.w * k, h = m.h * k; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   g.drawImage(sky(map), 0, 0, 480, 270, 0, 0, 192, 108); g.drawImage(farRigs(map), 0, 60, 480, 270, 0, 0, 192, 108);
   const water = themeOf(map) ? themeOf(map)!.water?.[0] : ['#8fd6cf', '#2a8188', '#0f4a55']; g.drawImage(room(map), (192 - w) / 2, 108 - h + 6, w, h); if (water) { const y = 108 - h + 6 + m.sea * k; R(g, 0, y, 192, 30, water[1]); R(g, 0, y, 192, 1, water[0]); }

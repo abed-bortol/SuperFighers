@@ -1,7 +1,7 @@
 // One room: its people, its seats and its match. Rooms know nothing about each other.
 import type { WebSocket } from 'ws';
 import { freshRoom, spotOf, type Spot } from '../shared/arms.ts';
-import { MAPS, arenaFor } from '../shared/map.ts';
+import { MAPS, RANDOM_MAP, arenaFor, randomArena } from '../shared/map.ts';
 import { DEFAULT_TUNING, leave, newFighter, step, type World } from '../shared/sim.ts';
 import { botInput, newBrain, type Brain } from '../shared/bots.ts';
 import { cheat } from '../shared/cheats.ts';
@@ -27,12 +27,12 @@ const luck = () => Math.floor(Math.random() * 1e9);
 export type Room = ReturnType<typeof newRoom>;
 export function newRoom(code: string, map: number, every = 1) {
   const WAIT_FOR = every + 1; // inputs kept in hand to hide small delivery gaps
-  let { starts } = MAPS[map], changed = 0, goal = 2, rise = false, host = -1, emptySince = Date.now();
+  let { starts } = MAPS[map], changed = 0, played = -1, goal = 2, rise = false, random = false, host = -1, emptySince = Date.now();
   const players = new Map<number, Player>(), brains = new Map<number, Brain>();
   const nobody = (i: number): Seat => ({ kind: EMPTY, crew: i % CREWS, team: 0 }), seats = Array.from({ length: MAX_PLAYERS }, (_, i) => nobody(i));
   const world: World = { tick: 0, ...freshRoom(map, luck()), fighters: starts.map(p => ({ ...newFighter(p.x, p.y), active: false })) };
   const here = () => [...players.values()].filter(p => !p.lost);
-  const who = () => { for (const p of here()) send(p.ws, { t: 'who', p: seats, goal, rise, host }); };
+  const who = () => { for (const p of here()) send(p.ws, { t: 'who', p: seats, goal, rise, host, random }); };
   /** Back to walking around freely, without a match. */
   const free = () => { brains.clear(); Object.assign(world, freshRoom(map, luck()), { match: undefined, fighters: starts.map((p, i) => ({ ...newFighter(p.x, p.y), face: p.face ?? 1, active: players.has(i) })) }); };
 
@@ -61,7 +61,7 @@ export function newRoom(code: string, map: number, every = 1) {
       if (!m.goal && new Set(m.teams.flatMap((t, i) => t < 0 ? [] : [sideOf(m, i)])).size < 2) free(); // nobody left to play against, and it would never end
     }
     who();
-    if (!players.size) { free(); seats.forEach((_, i) => { seats[i] = nobody(i); }); goal = 2; rise = false; emptySince = Date.now(); } // an empty room is a fresh room
+    if (!players.size) { free(); seats.forEach((_, i) => { seats[i] = nobody(i); }); goal = 2; rise = false; random = false; emptySince = Date.now(); } // an empty room is a fresh room
   }
   /** The connection broke: the fighter stands still and the place waits. */
   function lose(me: Player) { me.lost = Date.now(); me.held = 0; me.queue = []; seats[me.slot].away = true; who(); }
@@ -81,9 +81,12 @@ export function newRoom(code: string, map: number, every = 1) {
     else if (m.t === 'rise' && boss && !world.match && typeof m.on === 'boolean') { rise = m.on; who(); }
     else if (m.t === 'start' && boss && (!world.match || world.match.phase === MATCH_OVER)) {
       if (notReady(seats, 2)) return; brains.clear(); seats.forEach((s, i) => { if (s.kind >= BOT) brains.set(i, newBrain(s.kind - BOT)); });
-      map = arenaFor(map); starts = MAPS[map].starts; const { tick } = world; Object.assign(world, newMatch(map, seats.map(s => s.kind ? s.team : -1), goal, rise, luck()), { tick }); who();
+      map = random ? randomArena(played) : arenaFor(map); played = map; starts = MAPS[map].starts; const { tick } = world; Object.assign(world, newMatch(map, seats.map(s => s.kind ? s.team : -1), goal, rise, luck()), { tick }); who();
     } else if (m.t === 'stop' && boss && world.match) { free(); who(); }
-    else if (m.t === 'map' && boss && (!world.match || world.match.phase === MATCH_OVER) && Number.isInteger(m.m) && MAPS[m.m] && m.m !== map && Date.now() - changed > 300) {
+    else if (m.t === 'map' && boss && (!world.match || world.match.phase === MATCH_OVER) && (m.m === RANDOM_MAP || Number.isInteger(m.m) && MAPS[m.m])) {
+      if (m.m === RANDOM_MAP || m.m === map) { random = m.m === RANDOM_MAP; who(); return; }
+      if (Date.now() - changed <= 300) return;
+      if (random) { random = false; who(); }
       map = m.m; changed = Date.now(); ({ starts } = MAPS[map]); free();
     }
     else if (m.t === 'in' && Number.isInteger(m.s) && Array.isArray(m.b) && m.b.length <= 30) {
