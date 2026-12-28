@@ -81,7 +81,7 @@ export function newRoom(code: string, map: number, every = 1) {
     else if (m.t === 'rise' && boss && !world.match && typeof m.on === 'boolean') { rise = m.on; who(); }
     else if (m.t === 'start' && boss && (!world.match || world.match.phase === MATCH_OVER)) {
       if (notReady(seats, 2)) return; brains.clear(); seats.forEach((s, i) => { if (s.kind >= BOT) brains.set(i, newBrain(s.kind - BOT)); });
-      map = random ? randomArena(played) : arenaFor(map); played = map; starts = MAPS[map].starts; const { tick } = world; Object.assign(world, newMatch(map, seats.map(s => s.kind ? s.team : -1), goal, rise, luck()), { tick }); who();
+      map = random ? randomArena(played) : arenaFor(map); played = map; starts = MAPS[map].starts; const { tick } = world; Object.assign(world, newMatch(map, seats.map(s => s.kind ? s.team : -1), goal, rise, luck(), random), { tick }); who();
     } else if (m.t === 'stop' && boss && world.match) { free(); who(); }
     else if (m.t === 'map' && boss && (!world.match || world.match.phase === MATCH_OVER) && (m.m === RANDOM_MAP || Number.isInteger(m.m) && MAPS[m.m])) {
       if (m.m === RANDOM_MAP || m.m === map) { random = m.m === RANDOM_MAP; who(); return; }
@@ -125,6 +125,7 @@ export function newRoom(code: string, map: number, every = 1) {
       const v = players.get(i)?.sees; if (!v || v >= world.tick - 1) return; // computers see everyone where they are
       return past.find(p => p.tick >= Math.max(v, world.tick - LOOK_BACK))?.at[j];
     });
+    if (world.map !== map) { played = map = world.map; ({ starts } = MAPS[map]); } // a new round on a random map
     const place = `${world.map}/${world.match?.round}`; if (place !== scene) { scene = place; past = []; }
     past.push({ tick: world.tick, at: world.fighters.map(f => f.active ? spotOf(f) : undefined) }); if (past.length > LOOK_BACK) past.shift();
   }

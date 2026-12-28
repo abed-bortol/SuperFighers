@@ -61,7 +61,7 @@ export function drawMenu(box: HTMLElement, st: MenuState, act: MenuActions) {
 export function drawMaps(box: HTMLElement, now: number, pick: (i: number) => void, done: () => void) {
   const inner = make('div', 'panel atlas'), grid = make('div', 'maps');
   for (const i of [RANDOM_MAP, ...MAPS.keys()].sort((a, b) => Number(!a) - Number(!b))) {
-    const b = button('', () => pick(i)); b.append(picture(i), make('b', '', mapName(i))); if (i === RANDOM_MAP) b.append(make('small', '', 'Another map every match')); if (!i) b.append(make('small', '', 'Only for practice')); b.setAttribute('aria-pressed', String(i === now)); grid.append(b);
+    const b = button('', () => pick(i)); b.append(picture(i), make('b', '', mapName(i))); if (i === RANDOM_MAP) b.append(make('small', '', 'Another map every round')); if (!i) b.append(make('small', '', 'Only for practice')); b.setAttribute('aria-pressed', String(i === now)); grid.append(b);
   }
   inner.append(make('h2', '', 'Choose a map'), grid, button('Back', done)); box.replaceChildren(inner); box.hidden = false; inner.querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
 }

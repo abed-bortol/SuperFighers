@@ -122,7 +122,7 @@ const craneDeck: GameMap = {
 export const arenaFor = (map: number) => map === PRACTICE ? CRANE_DECK : map;
 export const PRACTICE = 0, CRANE_DECK = 1;
 export const MAPS: GameMap[] = [practice, craneDeck, windYard, billboard, pumpHall, wreckReef, frostStation, redCanyon, neonMarket];
-/** Instead of a map number: another map for every match. */
+/** Instead of a map number: another map for every round. */
 export const RANDOM_MAP = -1;
-/** Any map for a match, but not the one just played. */
+/** Any map for a round, but not the one just played. */
 export const randomArena = (last: number, roll = Math.random()) => { const all = MAPS.map((_, i) => i).filter(i => i !== PRACTICE && i !== last); return all[Math.floor(roll * all.length)]; };

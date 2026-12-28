@@ -41,7 +41,7 @@ export type ToServer =
 export type ToClient =
   | { t: 'hi'; i: number; room: string }
   | { t: 'no'; why: 'full' | 'version' | 'room' | 'busy' | 'moved' | 'slow' }
-  | { t: 'who'; p: Seat[]; goal: number; rise: boolean; host: number; random: boolean } // one seat for each place, which one made the room, and if every match gets another map
+  | { t: 'who'; p: Seat[]; goal: number; rise: boolean; host: number; random: boolean } // one seat for each place, which one made the room, and if every round gets another map
   | { t: 's'; k: number; m: number; a: number; b: PackedMatch | 0; g: number; f: number[][]; r: number[][][] } // tick, map, last input used, broken glass bits, fighters, the rest of the room
   | { t: 'd'; a: number; d: Change } // the same as 's', but only what changed since the one before
   | { t: 'said'; text: string } // the answer to a command

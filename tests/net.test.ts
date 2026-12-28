@@ -168,13 +168,15 @@ describe('online', () => {
     await play(1200, (n, now) => { a.net.tick(n < 50 ? Btn.left : 0); b.net.tick(0); const s = a.net.frame(now, 1).find(q => q.me)!; b.net.frame(now, 1); const up = Math.abs(s.f.y - o.y) < 5; if (was && !up) back++; was ||= up; });
     expect(was).toBe(true); expect(back).toBe(0); for (const w of [g.world, a.net.world!, b.net.world!]) expect(Math.hypot(w.fighters[0].x - o.x, w.fighters[0].y - o.y)).toBeLessThan(10);
   }, 9000);
-  it('with a random map every match is on another map, until the room maker picks one', async () => {
+  it('with a random map every match and round is on another map, until the room maker picks one', async () => {
     const g = await serve(), a = await join(g.port), b = await join(g.port), say = (p: typeof a, m: object) => p.ws.send(JSON.stringify(m)); await wait(80);
     say(b, { t: 'map', m: RANDOM_MAP }); await wait(60); expect(a.net.random).toBe(false); say(a, { t: 'map', m: RANDOM_MAP }); await wait(60); expect([a.net.random, b.net.random]).toEqual([true, true]);
     let last = -1; for (let i = 0; i < 6; i++) {
       say(a, { t: 'start' }); await wait(80); const { map } = g.world; expect(g.world.match).toBeTruthy(); expect(map).not.toBe(PRACTICE); expect(map).not.toBe(last); expect([a.net.world!.map, b.net.world!.map]).toEqual([map, map]);
       last = map; if (i % 2) { say(a, { t: 'stop' }); await wait(40); } else g.world.match!.phase = MATCH_OVER;
     }
+    say(a, { t: 'start' }); await wait(80); const w = g.world; last = w.map; for (let i = 0; i < 3; i++) { Object.assign(w.match!, { phase: ROUND_OVER, t: 9999 }); await wait(120); expect(w.map).not.toBe(last); last = w.map; expect([a.net.world!.map, b.net.world!.map]).toEqual([last, last]); expect(b.net.world!.fighters[1].x).toBeCloseTo(w.fighters[1].x, 0); }
+    say(a, { t: 'stop' }); await wait(60); expect(g.world.map).toBe(last);
     const c = await join(g.port); await wait(60); expect(c.net.random).toBe(true);
     say(a, { t: 'map', m: last }); await wait(60); expect(b.net.random).toBe(false); say(a, { t: 'start' }); await wait(80); expect(b.net.world!.map).toBe(last);
   }, 9000);

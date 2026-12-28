@@ -15,6 +15,8 @@ const SKILL = [
 ];
 /** What a computer fighter remembers between ticks. */
 export interface Brain {
+  /** The map all of this is about. */
+  map: number;
   level: number; path: { at: number; edge: Edge }[]; think: number; foe: number; fire: number; hit: number; aim: number; low: number; sprint: number; roll: number;
   stuck: number; x: number; y: number; dodge: number; key: number; pause: number; begun: number; want: number;
   /** An item or a place that did not work out, left alone for a while. */
@@ -24,7 +26,7 @@ export interface Brain {
   /** Ticks left of simply walking away from where we are stuck, to the right or (below 0) to the left. */
   off: number;
 }
-export const newBrain = (level: number): Brain => ({ level, path: [], think: 0, foe: -1, fire: 40, hit: 0, aim: 0, low: 0, sprint: 0, roll: 0, stuck: 0, x: 0, y: 0, dodge: 0, key: 0, pause: 0, begun: -1, want: -1, skip: -1, bad: -1, sulk: 0, same: 0, at: -1, back: false, off: 0 });
+export const newBrain = (level: number): Brain => ({ map: -1, level, path: [], think: 0, foe: -1, fire: 40, hit: 0, aim: 0, low: 0, sprint: 0, roll: 0, stuck: 0, x: 0, y: 0, dodge: 0, key: 0, pause: 0, begun: -1, want: -1, skip: -1, bad: -1, sulk: 0, same: 0, at: -1, back: false, off: 0 });
 const RANGE = [0, 260, 210, 280, 105, 460, 300, 56, 280]; // from how far each gun is worth firing
 const { left: L, right: R, up: U, down: D, attack: F, block: G, shoot: H, toss: J } = Btn;
 const middle = (o: Fighter) => o.y - heightOf(o) / 2;
@@ -46,6 +48,7 @@ function worth(f: Fighter, q: Item) {
 const support = (w: World, x: number, y: number) => { const sea = seaOf(w); return [...walls(w), ...mapOf(w).platforms, ...loads(w)].some(b => x + HALF > b.x && x - HALF < b.x + b.w && b.y >= y - 2 && b.y < Math.min(sea, y + 112)); };
 /** The keys this fighter holds this tick. The last check keeps them from stepping into nothing. */
 export function botInput(w: World, i: number, b: Brain): number {
+  if (b.map !== w.map) Object.assign(b, newBrain(b.level), { map: w.map }); // another map: the old ways and places mean nothing here
   const f = w.fighters[i], k = decide(w, i, b), way = b.path[0]?.edge.way; if (!f?.active || f.mode !== 'move') return k;
   const dir = k & R ? 1 : k & L ? -1 : 0;
   if (f.grounded) {

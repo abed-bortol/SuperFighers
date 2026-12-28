@@ -24,6 +24,16 @@ describe('a match', () => {
   it('endless rounds never end the match, and keep counting', () => {
     const w = fighting([0, 0], 0); for (let n = 1; n <= 12; n++) { w.fighters[1].health = 0; run(w, DECIDE + 2); expect(w.match!.wins).toEqual([n, 0]); run(w, OVER_TICKS + 1); expect(w.match).toMatchObject({ phase: READY, round: n + 1 }); run(w, READY_TICKS); }
   });
+  it('with a random map every round is on another map, also with computer fighters and endless rounds', () => {
+    const w = newMatch(1, [0, 0, 0], 0, false, 7, true), brains = [0, 1, 2].map(() => newBrain(2)), seen = new Set([w.map]); expect(w.map).toBe(1);
+    for (let n = 1; n <= 24; n++) {
+      const was = w.map; for (let i = 0; i < READY_TICKS + 150; i++) step(w, brains.map((b, k) => botInput(w, k, b)));
+      w.fighters[1].health = w.fighters[2].health = 0; w.fighters[0].health = Math.max(1, w.fighters[0].health); for (let i = 0; i < 700 && w.match!.round === n; i++) step(w, []);
+      expect(w.match).toMatchObject({ phase: READY, round: n + 1 }); expect(w.map).not.toBe(was); expect(w.map).not.toBe(PRACTICE); expect(w.broken).toHaveLength(MAPS[w.map].glass.length); seen.add(w.map);
+      for (const f of w.fighters) expect(MAPS[w.map].starts.some(p => Math.abs(p.x - f.x) < 1)).toBe(true);
+    }
+    expect(seen.size).toBeGreaterThan(4);
+  });
   it('nobody wins when the last two fall together', () => {
     const w = fighting([0, 0]); w.fighters[0].health = 0; run(w, 20); w.fighters[1].health = 0; run(w, DECIDE + 2); expect(w.match).toMatchObject({ phase: ROUND_OVER, winner: 0 }); expect(w.match!.wins).toEqual([0, 0]);
   });

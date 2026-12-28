@@ -1,6 +1,6 @@
 // A match: rounds, teams, the score, and the storm that ends a round that takes too long.
 import { addFire, chance, explode, freshRoom, mapOf } from './arms.ts';
-import { MAPS } from './map.ts';
+import { MAPS, randomArena } from './map.ts';
 import { newFighter, type Fighter, type World } from './sim.ts';
 
 /** Getting ready, fighting, round decided, match decided. */
@@ -21,6 +21,8 @@ export interface Match {
   tide: number;
   /** Chosen before the match: does the water rise after a minute? */
   rise: boolean;
+  /** Another map every round. Only known where the real match runs. */
+  random?: boolean;
   /** Lightning: where, and the ticks until it strikes. Below 0 it has just struck. */
   bolt?: { x: number; y: number; t: number };
 }
@@ -37,14 +39,14 @@ export const seaOf = (w: World) => mapOf(w).sea - (w.match?.tide ?? 0);
 export const standing = (f: Fighter) => f.active && f.mode !== 'ko' && f.health > 0;
 
 /** `teams` as in Match, one entry for each place. */
-export function newMatch(map: number, teams: number[], goal: number, rise = false, dice = 1): World {
+export function newMatch(map: number, teams: number[], goal: number, rise = false, dice = 1, random = false): World {
   const w: World = { tick: 0, fighters: [], ...freshRoom(map, dice) };
-  w.match = { phase: READY, t: 0, round: 0, goal, teams, wins: teams.map(() => 0), winner: 0, tide: 0, rise };
+  w.match = { phase: READY, t: 0, round: 0, goal, teams, wins: teams.map(() => 0), winner: 0, tide: 0, rise, random };
   nextRound(w); return w;
 }
 /** Everyone back in, spread over the map, team mates close to each other. */
 export function nextRound(w: World) {
-  const m = w.match!, map = MAPS[w.map], tick = w.tick; Object.assign(w, freshRoom(w.map, w.dice), { tick });
+  const m = w.match!, id = m.random && m.round ? randomArena(w.map, chance(w.dice, 31)) : w.map, map = MAPS[id], tick = w.tick; Object.assign(w, freshRoom(id, w.dice), { tick });
   Object.assign(m, { phase: READY, t: 0, round: m.round + 1, winner: 0, tide: 0, bolt: undefined });
   const inside = m.teams.map((t, i) => ({ t, i })).filter(p => p.t >= 0).sort((a, b) => sideOf(m, a.i) - sideOf(m, b.i)), starts = [...map.starts].sort((a, b) => a.x - b.x);
   w.fighters = m.teams.map(() => ({ ...newFighter(starts[0].x, starts[0].y), active: false }));

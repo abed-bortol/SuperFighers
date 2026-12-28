@@ -187,7 +187,7 @@ speeds and jump heights will be tuned by playing step 1.
   throwables, a wrench, fire, breakable crates and exploding drums. Messages must get smaller before internet play (step 8).
 - **Step 5, maps and final art style:** ready to try, on one computer and online. Eight maps and
   the practice room; online, any player can move everyone to another map.
-  **Random map** draws another map for every match, never the same one twice in a row.
+  **Random map** draws another map for every round, never the same one twice in a row.
 - **Step 6, computer fighters and matches:** ready to try, on one computer and online. Up to 8 places,
   each a person or a computer fighter (easy, normal, hard), four teams, rounds, results, a pause
   screen, lightning, and rising water after one minute if chosen in the menu. The practice room is not used for matches.
