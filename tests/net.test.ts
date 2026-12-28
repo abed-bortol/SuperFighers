@@ -8,7 +8,7 @@ import { LOOK_BACK, newRoom } from '../server/room.ts';
 import { CRANE_DECK, MAPS, PRACTICE } from '../shared/map.ts';
 import { loadAt } from '../shared/arms.ts';
 import { CREW } from '../client/src/fighters.ts';
-import { BOT, CREWS, PERSON, VERSION, packWorld, unpackWorld } from '../shared/protocol.ts';
+import { BOT, CREWS, PERSON, VERSION, change, changes, packWorld, unpackWorld } from '../shared/protocol.ts';
 import { FIGHT, MATCH_OVER, READY, ROUND_OVER } from '../shared/match.ts';
 import { Btn, escapeKeys, newWorld, step } from '../shared/sim.ts';
 
@@ -73,8 +73,8 @@ describe('online', () => {
     const g = await serve(); const ws = new WebSocket(`ws://localhost:${g.port}/ws`, { origin: 'http://evil.example' });
     expect(await new Promise(r => { ws.on('open', () => r('open')); ws.on('error', () => r('refused')); })).toBe('refused');
   });
-  it('stays smooth with 100 ms delay and 2% loss', async () => {
-    const g = await serve(), a = await join(g.port, 100, 0.02), b = await join(g.port, 100, 0.02); await wait(400);
+  it.each([[100, false], [160, true]])('stays smooth with %i ms delay and 2%% loss (hosted: %s)', async (delay, proxy) => {
+    const g = await serve(PRACTICE, { proxy }), a = await join(g.port, delay, 0.02), b = await join(g.port, delay, 0.02); await wait(400);
     let selfMax = 0, otherMax = 0, instant = true, lastA = NaN, lastB = NaN, before = 0;
     // Jumps well before the ladder: grabbing it moves the fighter onto it at once
     const move = (n: number) => { const c = n % 150; return c > 5 && c < 20 ? Btn.right | Btn.up : c < 60 ? Btn.right : c < 75 ? 0 : c < 135 ? Btn.left : 0; };
@@ -88,6 +88,19 @@ describe('online', () => {
     console.log(`own fighter: largest step ${selfMax.toFixed(1)}, corrections ${a.net.fixes}; other fighter: largest step ${otherMax.toFixed(1)} (normal running step 2.3)`);
     expect(instant).toBe(true); expect(selfMax).toBeLessThan(6); expect(otherMax).toBeLessThan(9);
   }, 12000);
+  it('sends only what changed, and that adds up to the same game', async () => {
+    const rnd = (n: number) => Math.floor(Math.random() * n), nest = (d: number): unknown => d && rnd(4) ? Array.from({ length: rnd(5) }, () => nest(d - 1)) : rnd(3);
+    for (let i = 0; i < 3000; i++) { const x = [nest(3)], y = [nest(3)], c = changes(x, y); expect(change(x, JSON.parse(JSON.stringify(c ?? [0])))).toEqual(y); }
+    const g = await serve(CRANE_DECK, { proxy: true }), a = await join(g.port), b = await join(g.port); await wait(100);
+    let whole = 0, bits = 0; a.ws.on('message', d => { const m = String(d); if (m.startsWith('{"t":"s"')) whole++; if (m.startsWith('{"t":"d"')) bits++; });
+    await play(1500, (n, now) => { a.net.tick(n < 40 ? Btn.right : 0); b.net.tick(n % 50 < 4 ? Btn.up : 0); a.net.frame(now, 1); b.net.frame(now, 1); }); await wait(150);
+    expect(whole).toBeLessThan(3); expect(bits).toBeGreaterThan(38); expect(bits).toBeLessThan(56); // 30 a second
+    for (const p of [a, b]) for (const i of [0, 1]) expect(Math.abs(p.net.world!.fighters[i].x - g.world.fighters[i].x)).toBeLessThan(.01);
+    // Someone whose line hangs is not buried in old pictures, and is up to date again right after
+    let sent = 0; const real = [...g.room.players.values()][1], old = real.ws.send.bind(real.ws); (real.ws as any).send = (m: any) => { sent++; (old as any)(m); };
+    await play(2600, (_, now) => { a.net.tick(0); a.net.frame(now, 1); }); expect(sent).toBeLessThan(60);
+    sent = 0; await play(1000, (_, now) => { a.net.tick(0); b.net.tick(0); a.net.frame(now, 1); b.net.frame(now, 1); }); expect(sent).toBeGreaterThan(20); expect(b.net.world!.tick).toBeGreaterThan(g.world.tick - 6);
+  }, 15000);
   it('a dive carries the other player on both screens', async () => {
     const g = await serve(), a = await join(g.port, 100), b = await join(g.port, 100); await wait(300);
     let gap = 0, sawA = false, sawB = false;
@@ -270,10 +283,10 @@ describe('over the internet', () => {
     const go = (seen?: Parameters<typeof step>[4]) => { const v = structuredClone(w); v.shots.push({ id: 1, owner: 0, kind: 0, x: 180, y: y - 12, vx: 600, vy: 0, t: 10, stuck: -1, ox: 0, oy: 0 }); for (let i = 0; i < 9; i++) step(v, [0, 0], undefined, undefined, seen); return v.fighters[1].health; };
     expect(go()).toBe(100); expect(go((_, j) => j ? { x: 200, y, tall: 25 } : undefined)).toBeLessThan(100);
   });
-  it('messages are small: a tenth of what they were or less than 20 KB a second', async () => {
-    const g = await serve(1), a = await join(g.port), b = await join(g.port); await wait(200); const line = () => (a.ws as any)._socket.bytesRead as number, from = line(); let plain = 0; a.ws.on('message', d => { plain += String(d).length; });
+  it('messages are small without squeezing them, which a small server cannot afford', async () => {
+    const g = await serve(1, { proxy: true }), a = await join(g.port), b = await join(g.port); await wait(200); const line = () => (a.ws as any)._socket.bytesRead as number, from = line(); 
     await play(2000, n => { a.net.tick(n % 60 < 30 ? Btn.right : Btn.left); b.net.tick(n % 40 < 20 ? Btn.left | Btn.up : Btn.shoot); }); const sent = line() - from;
-    expect(a.ws.extensions).toContain('permessage-deflate'); expect(sent / 2).toBeLessThan(20_000); expect(plain / sent).toBeGreaterThan(3);
+    expect(a.ws.extensions).toBe(''); expect(sent / 2).toBeLessThan(20_000);
   });
   it('nobody finds a room by trying codes, and one address cannot open endless rooms or lines', async () => {
     const g = await serve(PRACTICE, { wrong: 3, opened: 2, lines: 6 }); const a = await join(g.port), code = opened.get(g.port)!;

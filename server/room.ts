@@ -6,15 +6,17 @@ import { DEFAULT_TUNING, leave, newFighter, step, type World } from '../shared/s
 import { botInput, newBrain, type Brain } from '../shared/bots.ts';
 import { cheat } from '../shared/cheats.ts';
 import { MATCH_OVER, newMatch, sideOf } from '../shared/match.ts';
-import { BOT, CREWS, EMPTY, GOALS, MAX_PLAYERS, PERSON, SNAPSHOT_EVERY, notReady, packWorld, type Seat, type ToClient } from '../shared/protocol.ts';
+import { BOT, CREWS, EMPTY, GOALS, MAX_PLAYERS, PERSON, asList, changes, notReady, packWorld, type Seat, type ToClient } from '../shared/protocol.ts';
 
 /** `lost` is when the connection broke; 0 while connected. The place is kept for a while. */
-export interface Player { ws: WebSocket; key: string; slot: number; lost: number; queue: { s: number; b: number; v: number }[]; sees: number; got: number; used: number; held: number; dry: number; ready: boolean; spare: number; seen: number }
-const WAIT_FOR = 2; // inputs kept in hand to hide small delivery gaps
+export interface Player { ws: WebSocket; key: string; slot: number; lost: number; queue: { s: number; b: number; v: number }[]; sees: number; got: number; used: number; held: number; dry: number; ready: boolean; spare: number; seen: number;
+  /** The number of the last picture sent to them, and the newest moment they have shown us they are at. */ base: number; at: number }
 /** How far back a hit may reach for someone with a slow connection, in ticks: a quarter of a second. */
 export const LOOK_BACK = 15;
-const FULL = 48_000; // bytes still waiting for a slow line; more pictures would only make it later
-const fresh = () => ({ lost: 0, queue: [], sees: 0, got: 0, used: 0, held: 0, dry: 0, ready: false, spare: 99, seen: 0 });
+const FULL = 16_000; // bytes still waiting for a slow line; more pictures would only make it later
+/** Someone this many ticks behind gets a picture only now and then, or old ones would pile up on the way to them. */
+const BEHIND = 75, NOW_AND_THEN = 15;
+const fresh = () => ({ lost: 0, queue: [], sees: 0, got: 0, used: 0, held: 0, dry: 0, ready: false, spare: 99, seen: 0, base: -1, at: 0 });
 
 export const send = (ws: WebSocket, m: ToClient) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); };
 const range = (n: unknown, most: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= most;
@@ -23,7 +25,8 @@ const crewId = (n: unknown) => range(n, CREWS - 1) ? n as number : 0;
 /** Other weapons every time. */
 const luck = () => Math.floor(Math.random() * 1e9);
 export type Room = ReturnType<typeof newRoom>;
-export function newRoom(code: string, map: number) {
+export function newRoom(code: string, map: number, every = 1) {
+  const WAIT_FOR = every + 1; // inputs kept in hand to hide small delivery gaps
   let { starts } = MAPS[map], changed = 0, goal = 2, rise = false, host = -1, emptySince = Date.now();
   const players = new Map<number, Player>(), brains = new Map<number, Brain>();
   const nobody = (i: number): Seat => ({ kind: EMPTY, crew: i % CREWS, team: 0 }), seats = Array.from({ length: MAX_PLAYERS }, (_, i) => nobody(i));
@@ -84,6 +87,7 @@ export function newRoom(code: string, map: number) {
       map = m.m; changed = Date.now(); ({ starts } = MAPS[map]); free();
     }
     else if (m.t === 'in' && Number.isInteger(m.s) && Array.isArray(m.b) && m.b.length <= 30) {
+      if (Number.isInteger(m.v) && m.v <= world.tick) me.at = m.v;
       for (let i = 0; i < m.b.length; i++) {
         const s = m.s + i, b = m.b[i];
         if (s <= me.got || !Number.isInteger(b) || me.queue.length > 90) continue;
@@ -120,7 +124,18 @@ export function newRoom(code: string, map: number) {
     });
     const place = `${world.map}/${world.match?.round}`; if (place !== scene) { scene = place; past = []; }
     past.push({ tick: world.tick, at: world.fighters.map(f => f.active ? spotOf(f) : undefined) }); if (past.length > LOOK_BACK) past.shift();
-    if (world.tick % SNAPSHOT_EVERY === 0) { const w = packWorld(world); for (const p of now) if (p.ws.bufferedAmount < FULL) send(p.ws, { t: 's', a: p.used, ...w }); }
   }
-  return { code, world, players, join, remove, lose, tidy, message, tick, get emptyFor() { return players.size ? 0 : Date.now() - emptySince; } };
+  /** Show everyone the game as it is now. Written once for all of them, and mostly only what changed. */
+  let list: unknown[] | undefined, count = 0, shown = -1;
+  function show() {
+    const now = here(); if (!now.length || world.tick - shown < every && world.tick >= shown) return;
+    const w = packWorld(world), next = asList(w), diff = list && JSON.stringify(changes(list, next) ?? [0]); let whole = '';
+    list = next; count++; shown = world.tick;
+    for (const p of now) {
+      const { ws } = p, stalled = ws.bufferedAmount > FULL || p.at && world.tick - p.at > BEHIND && world.tick % NOW_AND_THEN >= every;
+      if (stalled || ws.readyState !== ws.OPEN) continue;
+      ws.send(diff && p.base === count - 1 ? `{"t":"d","a":${p.used},"d":${diff}}` : `{"t":"s","a":${p.used},${whole ||= JSON.stringify(w).slice(1)}`); p.base = count;
+    }
+  }
+  return { code, world, players, join, remove, lose, tidy, message, tick, show, get emptyFor() { return players.size ? 0 : Date.now() - emptySince; } };
 }

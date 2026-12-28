@@ -633,14 +633,14 @@ function goOnline(code = '') {
       if (m.t === 'said') { answer.textContent = m.text; return; }
       game.receive(m, performance.now());
       if (m.t === 'hi') { const first = !mine.room; mine.room = room = m.room; if (first) invite = true; address(room); }
-      else if (m.t === 's' && game.world && mine.game !== game) { mine.game = game; mine.say = say; mine.lost = false; tries = 0; menuKey = ''; }
+      else if ((m.t === 's' || m.t === 'd') && game.world && mine.game !== game) { mine.game = game; mine.say = say; mine.lost = false; tries = 0; menuKey = ''; }
     };
     beat = window.setInterval(() => {
       if (performance.now() - heard > 4000) { drop(); return; } // the server talks all the time, so silence means trouble
       if (line.readyState !== line.OPEN || game.me < 0) return;
       say({ t: 'ping', n: performance.now() });
       const n = game.seats.filter(s => s.kind === PERSON).length, bumps = game.fixes - fixes; fixes = game.fixes;
-      note(`Room ${room}. You are player ${game.me + 1}. ${n} ${n === 1 ? 'player' : 'players'} here. Delay ${Math.round(game.ping)} ms${bumps ? `, ${bumps} small corrections` : ''}`);
+      note(`Room ${room}. You are player ${game.me + 1}. ${n} ${n === 1 ? 'player' : 'players'} here. Delay ${Math.round(game.ping)} ms${game.busy > 80 ? ` (the server was too busy for ${game.busy} ms)` : ''}${bumps ? `, ${bumps} small corrections` : ''}`);
     }, 1000);
     line.onclose = drop;
   };

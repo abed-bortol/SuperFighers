@@ -6,9 +6,10 @@ import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
 /** How many fighters there are to pick from. */
 export const CREWS = 11;
-export const VERSION = 39;
+export const VERSION = 40;
 export const MAX_PLAYERS = 8;
-export const SNAPSHOT_EVERY = 1; // ticks, so 60 per second
+/** Ticks between two pictures of the game: 60 a second at home, 30 on the internet, where the server is small. */
+export const EVERY = { home: 1, hosted: 2 };
 
 /** Who sits in a place: nobody, a person, or a computer fighter (easy, normal, hard). */
 export const EMPTY = 0, PERSON = 1, BOT = 2;
@@ -42,8 +43,30 @@ export type ToClient =
   | { t: 'no'; why: 'full' | 'version' | 'room' | 'busy' | 'moved' | 'slow' }
   | { t: 'who'; p: Seat[]; goal: number; rise: boolean; host: number } // one seat for each place, and which one made the room
   | { t: 's'; k: number; m: number; a: number; b: PackedMatch | 0; g: number; f: number[][]; r: number[][][] } // tick, map, last input used, broken glass bits, fighters, the rest of the room
+  | { t: 'd'; a: number; d: Change } // the same as 's', but only what changed since the one before
   | { t: 'said'; text: string } // the answer to a command
-  | { t: 'pong'; n: number };
+  | { t: 'pong'; n: number; w?: number }; // w: the longest the server itself was held up lately, in ms
+
+/** What changed between two nested lists of numbers: a number, [1, a whole new list], or [0, place, change, place, change, ...]. */
+export type Change = number | [1, unknown] | unknown[];
+export function changes(a: unknown, b: unknown): Change | undefined {
+  if (a === b) return;
+  if (!Array.isArray(b)) return b as number;
+  if (!Array.isArray(a) || a.length !== b.length) return [1, b];
+  let out: unknown[] | undefined;
+  for (let i = 0; i < b.length; i++) { const d = changes(a[i], b[i]); if (d !== undefined) (out ??= [0]).push(i, d); }
+  return out;
+}
+export function change(a: unknown, d: Change | undefined): unknown {
+  if (d === undefined || !Array.isArray(d)) return d === undefined ? a : d;
+  if (d[0] === 1) return d[1];
+  const out = [...a as unknown[]]; for (let i = 1; i < d.length; i += 2) out[d[i] as number] = change(out[d[i] as number], d[i + 1] as Change);
+  return out;
+}
+export type Packed = ReturnType<typeof packWorld>;
+/** A packed world as one nested list, and back. */
+export const asList = (p: Packed) => [p.k, p.m, p.b, p.g, p.f, p.r];
+export const asPacked = ([k, m, b, g, f, r]: unknown[]) => ({ k, m, b, g, f, r }) as Packed;
 
 const MODES: Mode[] = ['move', 'roll', 'dive', 'slide', 'climb', 'stagger', 'tumble', 'tuck', 'carried', 'down', 'ko', 'attack', 'block', 'grab', 'hold', 'held', 'hurt', 'aim', 'toss', 'ride'];
 const NUMS = ['x', 'y', 'vx', 'vy', 'face', 'modeT', 'energy', 'health', 'fallFrom', 'coyote', 'jumpBuf', 'dropT', 'climbLock', 'prevInput', 'sprint', 'tapDir', 'tapT', 'downT', 'splashes', 'carrying', 'soft',
@@ -64,7 +87,7 @@ const unpackMatch = (b?: PackedMatch | 0): Match | undefined => { if (!b) return
 /** How long something will still lie there; 0 when it stays. */
 export const timeLeft = (q: { t: number; left: number }) => q.t || q.left;
 export const packWorld = (w: World) => ({
-  k: w.tick, m: w.map, b: w.match ? [w.match.phase, w.match.t, w.match.round, w.match.goal, w.match.winner, round(w.match.tide), w.match.teams, w.match.wins, w.match.bolt ? [Math.round(w.match.bolt.x), w.match.bolt.y, w.match.bolt.t] : 0, w.match.rise ? 1 : 0] as PackedMatch : 0 as const, g: w.broken.reduce((bits, b, i) => bits | +b << i, 0), f: w.fighters.flatMap((f, i) => f.active ? [pack(f, i)] : []),
+  k: w.tick, m: w.map, b: w.match ? [w.match.phase, w.match.t, w.match.round, w.match.goal, w.match.winner, round(w.match.tide), [...w.match.teams], [...w.match.wins], w.match.bolt ? [Math.round(w.match.bolt.x), w.match.bolt.y, w.match.bolt.t] : 0, w.match.rise ? 1 : 0] as PackedMatch : 0 as const, g: w.broken.reduce((bits, b, i) => bits | +b << i, 0), f: w.fighters.flatMap((f, i) => f.active ? [pack(f, i)] : []),
   r: [
     w.shots.map(s => [s.id, s.owner, s.kind, round(s.x), round(s.y), round(s.vx), round(s.vy), s.t, s.stuck, round(s.ox), round(s.oy)]),
     w.fires.map(f => [Math.round(f.x), Math.round(f.y), f.t]),

@@ -5,8 +5,9 @@ import { readFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import { WebSocketServer } from 'ws';
 import { CRANE_DECK } from '../shared/map.ts';
-import { CODE_LETTERS, CODE_SIZE, VERSION, roomCode } from '../shared/protocol.ts';
+import { CODE_LETTERS, CODE_SIZE, EVERY, VERSION, roomCode } from '../shared/protocol.ts';
 import { lanAddresses } from './lan.ts';
+import { warmUp } from './warm.ts';
 import { newRoom, send, type Player, type Room } from './room.ts';
 
 const TICK_MS = 1000 / 60;
@@ -44,8 +45,7 @@ export function startGame(port: number, page: string, map = CRANE_DECK, change: 
     catch { res.writeHead(500).end('The game page is missing. Run: npm start'); }
   });
   const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 4096, 
-    // Pictures of the game are nearly the same every time, so each is sent as the difference with the ones before
-    perMessageDeflate: { threshold: 200, clientNoContextTakeover: true, serverMaxWindowBits: 14, zlibDeflateOptions: { level: 1, memLevel: 7 } },
+    perMessageDeflate: false, // squeezing 60 messages a second costs a small server more than the whole game does
     // Only pages from this same address may join
     verifyClient: ({ origin, req }: { origin?: string; req: { headers: { host?: string } } }) => { if (!origin) return true; try { return new URL(origin).host === req.headers.host; } catch { return false; } } });
 
@@ -54,7 +54,7 @@ export function startGame(port: number, page: string, map = CRANE_DECK, change: 
       const old = [...rooms.values()].sort((a, b) => b.emptyFor - a.emptyFor)[0]; if (old.players.size) return; rooms.delete(old.code);
     }
     let code; do code = Array.from({ length: CODE_SIZE }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join(''); while (rooms.has(code));
-    const room = newRoom(code, map); rooms.set(code, room); return room;
+    const room = newRoom(code, map, limits.proxy ? EVERY.hosted : EVERY.home); rooms.set(code, room); return room;
   }
 
   wss.on('connection', (ws, req) => {
@@ -73,7 +73,7 @@ export function startGame(port: number, page: string, map = CRANE_DECK, change: 
       if (++talk > limits.talk) { ws.terminate(); return; }
       let m: any; try { m = JSON.parse(String(raw)); } catch { return; }
       if (!m || typeof m !== 'object') return;
-      if (m.t === 'ping' && Number.isFinite(m.n)) send(ws, { t: 'pong', n: m.n });
+      if (m.t === 'ping' && Number.isFinite(m.n)) send(ws, { t: 'pong', n: m.n, w: Math.round(Math.max(held[0], held[1])) });
       else if (me && room) { if (me.ws === ws) room.message(me, m); }
       else if (m.t === 'join') {
         const no = (why: 'version' | 'busy' | 'room' | 'full' | 'slow') => { send(ws, { t: 'no', why }); ws.close(); };
@@ -86,11 +86,17 @@ export function startGame(port: number, page: string, map = CRANE_DECK, change: 
     });
   });
 
-  let last = performance.now(), owed = 0;
-  const loop = setInterval(() => {
-    const now = performance.now(); owed = Math.min(owed + now - last, 250); last = now;
-    while (owed >= TICK_MS) { owed -= TICK_MS; for (const r of rooms.values()) r.tick(); }
-  }, 5);
+  let last = performance.now(), owed = 0, due = last, loop: NodeJS.Timeout;
+  const held = [0, 0]; // how long this computer kept us waiting, in this second and the one before
+  const turn = () => {
+    const now = performance.now(); owed = Math.min(owed + now - last, 250); last = now; held[0] = Math.max(held[0], now - due);
+    const n = Math.floor(owed / TICK_MS); owed -= n * TICK_MS;
+    for (const r of rooms.values()) { for (let i = 0; i < n; i++) r.tick(); if (n) r.show(); } // after a delay: catch up, then one picture
+    const rest = rooms.size ? Math.max(1, Math.ceil(TICK_MS * (limits.proxy ? EVERY.hosted : EVERY.home) - owed)) : 50; due = performance.now() + rest; loop = setTimeout(turn, rest);
+  };
+  loop = setTimeout(turn, 5);
+  const second = setInterval(() => { held[1] = held[0]; held[0] = 0; }, 1000);
+  const warm = limits.proxy ? warmUp(() => [...rooms.values()].some(r => r.world.match)) : undefined;
   const minute = setInterval(() => { for (const [ip, r] of did) { r.wrong = r.opened = 0; if (!r.lines) did.delete(ip); } }, 60_000);
   const tidy = setInterval(() => { for (const r of rooms.values()) { r.tidy(limits.hold); if (r.emptyFor > limits.keep) rooms.delete(r.code); } }, 250);
 
@@ -98,7 +104,7 @@ export function startGame(port: number, page: string, map = CRANE_DECK, change: 
     http.once('error', fail); wss.on('error', () => { /* reported by http */ });
     http.listen(port, '0.0.0.0', () => ok({
       port: (http.address() as { port: number }).port, rooms,
-      close: () => new Promise(done => { clearInterval(loop); clearInterval(tidy); clearInterval(minute); for (const c of wss.clients) c.terminate(); wss.close(() => http.close(() => done())); }),
+      close: () => new Promise(done => { clearTimeout(loop); clearInterval(warm); clearInterval(second); clearInterval(tidy); clearInterval(minute); for (const c of wss.clients) c.terminate(); wss.close(() => http.close(() => done())); }),
     }));
   });
 }

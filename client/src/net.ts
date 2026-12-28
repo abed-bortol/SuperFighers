@@ -2,7 +2,7 @@
 // server; everyone else is drawn slightly in the past so their movement stays smooth.
 import { HELD, loadAt, ridden, spotOf, type Boom, type Fire, type Item, type Prop, type Shot } from '../../shared/arms.ts';
 import { DEFAULT_TUNING, step, type Fighter, type World } from '../../shared/sim.ts';
-import { unpackWorld, type Seat, type ToClient, type ToServer } from '../../shared/protocol.ts';
+import { asList, asPacked, change, unpackWorld, type Seat, type ToClient, type ToServer } from '../../shared/protocol.ts';
 
 export interface Shown { slot: number; f: Fighter; x: number; y: number; crew: number; me: boolean }
 /** Everything in the room besides the fighters, as it should be drawn. */
@@ -26,11 +26,16 @@ export class NetGame {
   host = -1;
   world?: World;
   ping = 0;
+  /** The longest the server itself was held up lately, in ms. */
+  busy = 0;
+  private list?: unknown[];
   /** Visible corrections of our own fighter, for the connection panel. */
   fixes = 0;
   private pending: { s: number; b: number; v: number }[] = [];
   private seq = 0;
   private unsent: number[] = [];
+  /** Ticks between two pictures from the server. Our buttons go out in the same rhythm. */
+  private apart = 1;
   private snaps: Snap[] = [];
   private prev: { x: number; y: number }[] = [];
   private traces = new Map<number, Trace>();
@@ -46,10 +51,13 @@ export class NetGame {
   receive(m: ToClient, now: number) {
     if (m.t === 'hi') this.me = m.i;
     else if (m.t === 'who') { this.seats = m.p; this.goal = m.goal; this.rise = m.rise; this.host = m.host; }
-    else if (m.t === 'pong') { const p = now - m.n; this.ping = this.ping ? mix(this.ping, p, 0.3) : p; }
-    else if (m.t === 's' && this.me >= 0) {
-      const world = unpackWorld(m);
+    else if (m.t === 'pong') { this.busy = m.w ?? 0; const p = now - m.n; this.ping = this.ping ? mix(this.ping, p, 0.3) : p; }
+    else if (m.t === 's' || m.t === 'd') {
+      if (m.t === 'd' && !this.list) return;
+      this.list = m.t === 's' ? asList(m) : change(this.list, m.d) as unknown[]; if (this.me < 0) return;
+      const world = unpackWorld(asPacked(this.list));
       if (this.world && (this.world.map !== world.map || (this.world.match?.round ?? 0) !== (world.match?.round ?? 0))) { this.snaps = []; this.traces.clear(); this.mine = -1; this.world = undefined; } // another map, or a new round
+      const gap = world.tick - (this.snaps.at(-1)?.world.tick ?? -99); if (gap > 0 && gap < 3) this.apart = gap;
       this.snaps.push({ world, at: now }); if (this.snaps.length > 120) this.snaps.shift();
       this.correct(world, m.a);
     }
@@ -89,14 +97,14 @@ export class NetGame {
     if (!this.world || this.me < 0 || this.pending.length > 120) return; // stalled: wait for the server
     const v = Math.round(this.playhead); this.pending.push({ s: ++this.seq, b, v }); this.unsent.push(b);
     this.predict(b, v);
-    if (this.unsent.length) { this.send({ t: 'in', s: this.seq - this.unsent.length + 1, b: this.unsent, v }); this.unsent = []; }
+    if (this.unsent.length >= this.apart) { this.send({ t: 'in', s: this.seq - this.unsent.length + 1, b: this.unsent, v }); this.unsent = []; }
   }
 
   /** Which moment of the past to draw the others at, in server ticks. */
   private pastTick(now: number, dt: number) {
     const lead = this.snaps.map(s => s.world.tick * TICK_MS - s.at).sort((a, b) => b - a);
     const uneven = lead[0] - lead[Math.floor(lead.length * 0.95)];
-    this.lag = mix(this.lag, Math.min(250, 28 + uneven), 1 - Math.exp(-dt * 1.5));
+    this.lag = mix(this.lag, Math.min(250, 28 + (this.apart - 1) * TICK_MS + uneven), 1 - Math.exp(-dt * 1.5));
     const goal = (now + lead[0] - this.lag) / TICK_MS, gap = goal - this.playhead, by = dt * 60;
     // Never jump: after a gap in delivery, play a little faster until we have caught up
     this.playhead = Math.abs(gap) > 45 ? goal : this.playhead + Math.max(by * 0.6, Math.min(by * 1.5, gap));
