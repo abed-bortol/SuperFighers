@@ -12,7 +12,7 @@ import { turn, type V3 } from './optics.ts';
 import * as art from './scene.ts';
 import { WHEELS, wheel } from './themes.ts';
 import { frameAll, settle } from './camera.ts';
-import { NetGame, along, glide, type Shown, type Things } from './net.ts';
+import { NetGame, along, glide, type Shown, type Things, wasHit } from './net.ts';
 import { timeLeft, BOT, EMPTY, GOALS, MAX_PLAYERS, PERSON, VERSION, notReady, roomCode, type Seat, type ToClient, type ToServer } from '../../shared/protocol.ts';
 import { sideOf, FIGHT, MATCH_OVER, READY, ROUND_OVER, TIDE_AT, TIDE_WARN, newMatch, seaOf, standing } from '../../shared/match.ts';
 import { botInput, newBrain, type Brain } from '../../shared/bots.ts';
@@ -360,7 +360,7 @@ function effects(shown: Shown[], dt: number) {
     const m = memory.get(slot) ?? { mode: f.mode, health: f.health, grounded: f.grounded, vy: 0, splashes: f.splashes, guarded: f.guarded, shotN: f.shotN, fired: 0, gun: f.gun, x, hurt: 0, strike: f.strike, burn: f.burn, ammo: f.ammo, can: f.can, cans: f.cans, tool: f.tool };
     noises(f, m, x, y, slot);
     if (f.splashes > m.splashes) spray(34, m.x, seaOf(world), ['#8fd6cf', '#e9fbf5', '#2a8188'], 260, 520, 16);
-    if (f.health < m.health) { const big = m.health - f.health >= 8; m.hurt = big ? .4 : .22; spray(big ? 16 : m.health - f.health < 3 ? 3 : 9, x + f.face * 5, y - 15, ['#fff', '#ffd48a', '#ff6b57'], big ? 230 : 150, 400); if (big) shake = .16; }
+    if (wasHit(m.health, f.health)) { const big = m.health - f.health >= 8; m.hurt = big ? .4 : .22; spray(big ? 16 : m.health - f.health < 3 ? 3 : 9, x + f.face * 5, y - 15, ['#fff', '#ffd48a', '#ff6b57'], big ? 230 : 150, 400); if (big) shake = .16; }
     if (f.guarded > m.guarded) spray(8, x + f.face * 9, y - 17, ['#8ce0d2', '#fff'], 170, 200, 3);
     if (f.shotN > m.shotN && f.mode !== 'attack') { muzzle(f, x, y, f.gun || m.gun); m.fired = GUN_OUT / 60; if (f.gun) m.gun = f.gun; }
     // Out of bullets, or punched out of the hand: the gun falls and is gone. After a knock-out it may lie on the floor instead

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import { NetGame, SlowLine } from '../client/src/net.ts';
+import { NetGame, SlowLine, wasHit } from '../client/src/net.ts';
 import { startGame } from '../server/game.ts';
 import { drumNumber } from '../shared/cheats.ts';
 import { RPG } from '../shared/weapons.ts';
@@ -168,6 +168,19 @@ describe('online', () => {
     await play(1200, (n, now) => { a.net.tick(n < 50 ? Btn.left : 0); b.net.tick(0); const s = a.net.frame(now, 1).find(q => q.me)!; b.net.frame(now, 1); const up = Math.abs(s.f.y - o.y) < 5; if (was && !up) back++; was ||= up; });
     expect(was).toBe(true); expect(back).toBe(0); for (const w of [g.world, a.net.world!, b.net.world!]) expect(Math.hypot(w.fighters[0].x - o.x, w.fighters[0].y - o.y)).toBeLessThan(10);
   }, 9000);
+  it('slow healing never looks like damage, also while sprinting on a bad line, and a real hit shows once', async () => {
+    const g = await serve(), a = await join(g.port, 120, .04), b = await join(g.port, 60); await wait(400); const [f, o] = g.world.fighters; f.health = o.health = 40; f.calm = o.calm = 0; await wait(500); f.calm = o.calm = 359; f.energy = 100;
+    const last = new Map<string, number>(); let wrong = 0, most = 0, hits = 0, real = false;
+    await play(6500, (n, now) => {
+      const go = n % 80 < 40 ? Btn.right : Btn.left; a.net.tick(n % 40 < 4 || n % 40 > 7 ? go : 0); b.net.tick(0);
+      if (n === 300) { real = true; f.health -= 1; f.calm = 0; }
+      for (const [id, p] of [['a', a], ['b', b]] as const) for (const s of p.net.frame(now, 1)) {
+        const key = id + s.slot, was = last.get(key) ?? s.f.health; last.set(key, s.f.health);
+        if (wasHit(was, s.f.health)) { if (real && s.slot === 0) hits++; else wrong++; } else most = Math.max(most, was - s.f.health);
+      }
+    });
+    expect(f.health).toBeGreaterThan(42); expect(wrong).toBe(0); expect(hits).toBe(2); expect(most).toBeLessThan(.3);
+  }, 12000);
   it('with a random map every match and round is on another map, until the room maker picks one', async () => {
     const g = await serve(), a = await join(g.port), b = await join(g.port), say = (p: typeof a, m: object) => p.ws.send(JSON.stringify(m)); await wait(80);
     say(b, { t: 'map', m: RANDOM_MAP }); await wait(60); expect(a.net.random).toBe(false); say(a, { t: 'map', m: RANDOM_MAP }); await wait(60); expect([a.net.random, b.net.random]).toEqual([true, true]);

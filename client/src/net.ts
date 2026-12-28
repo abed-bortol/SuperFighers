@@ -7,6 +7,8 @@ import { asList, asPacked, change, unpackWorld, type Seat, type ToClient, type T
 export interface Shown { slot: number; f: Fighter; x: number; y: number; crew: number; me: boolean }
 /** Everything in the room besides the fighters, as it should be drawn. */
 export interface Things { shots: Shot[]; fires: Fire[]; items: Item[]; props: Prop[]; booms: Boom[] }
+/** Did a fighter lose health between two frames? Real damage is at least 1. Smaller steps back are only our guess of the slow healing being corrected. */
+export const wasHit = (before: number, now: number) => before - now > .5;
 /** A shot moved a little along its path, for frames between two ticks. */
 export const along = (s: Shot, ticks: number): Shot => s.stuck >= 0 && !ridden(s) ? s : { ...s, x: s.x + s.vx * ticks / 60, y: s.y + s.vy * ticks / 60 };
 /** The same for a crate or drum that flies or falls. */
@@ -147,6 +149,8 @@ export class NetGame {
           const seen = loadAt(w, p.onCargo - 1, w.tick - 1 + alpha), then = loadAt(b, p.onCargo - 1, mix(a.tick, b.tick, t)); if (seen && then) { x += seen.x - then.x; y += seen.y - then.y; }
         }
       }
+      // One view of everyone's health, also when a grab switches them between predicted and past: or the same hit would show twice
+      const health = slot === this.me ? w.fighters[slot].health : (a.fighters[slot].active ? a.fighters[slot] : n).health; if (f.health !== health) f = { ...f, health };
       let tr = this.traces.get(slot);
       if (!tr) this.traces.set(slot, tr = { x, y, ox: 0, oy: 0, live });
       if (tr.live !== live) { // switching between predicted and past: glide over
