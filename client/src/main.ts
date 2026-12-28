@@ -6,7 +6,7 @@ import { BLINKS, GUN_OUT, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S
 import { HELD, itemNear, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
 import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type World } from '../../shared/sim.ts';
-import { LOOSE, SHOULDER, AIM_HAND, ANIM, BLEEDS, CREW, DIVE_TILTS, FOOT, PERCH, SIZE, drawFrame } from './fighters.ts';
+import { LOOSE, SHOULDER, AIM_HAND, ANIM, BLEEDS, CREW, DIVE_TILTS, FOOT, PERCH, SIZE, drawFrame, facePicture, isTall } from './fighters.ts';
 import { Cloak, Gulls, Post, Swarm, rgb, type Light, type Look } from './effects.ts';
 import { turn, type V3 } from './optics.ts';
 import * as art from './scene.ts';
@@ -356,7 +356,7 @@ function noises(f: Fighter, m: Memory, x: number, y: number, slot: number) {
 /** Dust, splashes and hit flashes, found by comparing each fighter with the frame before. */
 function effects(shown: Shown[], dt: number) {
   for (const slot of memory.keys()) if (!shown.some(s => s.slot === slot)) memory.delete(slot);
-  for (const { slot, f, x, y } of shown) {
+  for (const { slot, f, x, y, crew: who } of shown) {
     const m = memory.get(slot) ?? { mode: f.mode, health: f.health, grounded: f.grounded, vy: 0, splashes: f.splashes, guarded: f.guarded, shotN: f.shotN, fired: 0, gun: f.gun, x, hurt: 0, strike: f.strike, burn: f.burn, ammo: f.ammo, can: f.can, cans: f.cans, tool: f.tool };
     noises(f, m, x, y, slot);
     if (f.splashes > m.splashes) spray(34, m.x, seaOf(world), ['#8fd6cf', '#e9fbf5', '#2a8188'], 260, 520, 16);
@@ -367,6 +367,7 @@ function effects(shown: Shown[], dt: number) {
     const lies = f.mode === 'ko' && world.items.some(q => q.kind === m.gun && Math.abs(q.x - x) < 40 && Math.abs(q.y - y) < 60); if (lies) m.gun = 0;
     if (m.gun && !f.gun && (m.fired <= dt || ['hurt', 'down', 'ko'].includes(f.mode))) { hear('empty', x, y, 1, slot); fallen.push({ kind: m.gun, x: x + f.face * 8, y: y - 14, vx: f.face * 25, vy: -70, t: 0 }); m.gun = 0; }
     if (f.burn && Math.random() < dt * 28 * f.burn) bits.push({ x: x + (Math.random() - .5) * 9, y: y - Math.random() * 20, vx: 0, vy: -40, life: .3 + Math.random() * .3, color: ['#ffe27a', '#ff9d3b', '#ff5a2f'][Math.floor(Math.random() * 3)], size: 2, g: -60 });
+    const { glow } = CREW[who]; if (glow && !still && f.mode !== 'ko' && Math.random() < dt * 6) bits.push({ x: x + (Math.random() - .5) * 22, y: y - Math.random() * 22, vx: 0, vy: -26, life: .4 + Math.random() * .5, color: Math.random() < .5 ? glow : '#fff0a0', size: 1, g: -10 }); // sparks rise
     if (!m.grounded && f.grounded && m.vy > 200) spray(8, x, y, ['#d8cdb4', '#8d9a94'], 90, 120, 12);
     // Healed: green crosses rise
     if (f.health > m.health + 3 && m.mode !== 'ko') for (let i = 0; i < 7; i++) { const c = { x: x + (i - 3) * 4, y: y - 6 - Math.random() * 20, vx: 0, vy: -34, life: .5 + Math.random() * .4, color: '#6fe39a', g: 0 }; bits.push({ ...c, size: 2 }, { ...c, x: c.x - 2, size: 2 }, { ...c, x: c.x + 2, size: 2 }, { ...c, y: c.y - 2, size: 2 }, { ...c, y: c.y + 2, size: 2 }); }
@@ -394,7 +395,7 @@ function effects(shown: Shown[], dt: number) {
 
 /** A picture of what the fighter holds, with how much is left. */
 // One small card for each player, above the map
-const [faces, hurtFaces] = [false, true].map(blood => CREW.map(c => { const cv = document.createElement('canvas'); cv.width = 20; cv.height = 20; cv.getContext('2d')!.drawImage(drawFrame(c, ANIM.idle[0], false, blood), Math.round(FOOT.x * SIZE) - 10, Math.round(FOOT.y * SIZE) - 28, 20, 20, 0, 0, 20, 20); return cv.toDataURL(); }));
+const [faces, hurtFaces] = [false, true].map(blood => CREW.map(c => facePicture(c, ANIM.idle[0], blood)));
 const icons = GEAR.map(a => a && a.cv.toDataURL());
 const cards = heroes.map((_, slot) => {
   const el = document.createElement('div'); el.className = 'card'; el.hidden = true;
@@ -508,7 +509,7 @@ function render(now: number, alpha: number, dt: number) {
     if (g.mode === 'toss') { const v = throwSpeed(g.modeT), fall = SHOTS[S_FUSE].gravity; for (let i = 1; i < 13; i++) { const q = i * .05; ui.rect(Math.round(s.x + (ux * v + g.vx * .5) * q) - 1, Math.round(my - 3 + uy * v * q + fall * q * q / 2) - 1, 2, 2).fill({ color: '#ffe27a', alpha: .95 - i * .06 }); } }
   }
   for (const s of shown) {
-    const up = ['move', 'climb', 'aim', 'toss', 'attack', 'block', 'grab', 'hurt'].includes(s.f.mode) ? 36 : s.f.mode === 'hold' ? 60 : 24, mx = Math.round(s.x) - 9, my = Math.round(s.y) - up;
+    const up = ['move', 'climb', 'aim', 'toss', 'attack', 'block', 'grab', 'hurt'].includes(s.f.mode) ? isTall(CREW[s.crew]) ? 41 : 36 : s.f.mode === 'hold' ? 60 : 24, mx = Math.round(s.x) - 9, my = Math.round(s.y) - up;
     if (s.f.mode === 'ko' && world.match) continue;
     if (!s.me) {
       ui.rect(mx - 1, my - 1, 20, 4).fill('#0a1519').rect(mx, my, 18 * s.f.health / 100, 2).fill(s.f.health > 35 ? '#5fd38a' : '#ff6b57');

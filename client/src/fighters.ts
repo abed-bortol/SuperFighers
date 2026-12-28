@@ -3,7 +3,17 @@
 import { joint } from './optics.ts';
 export interface Crew { name: string; role: string; colors: Record<string, string>; coat: 'long' | 'short' | 'cape'; head: string[]; back: string[];
   /** Where the top left of the two heads goes, for heads wider or taller than usual. */
-  headAt?: V; backAt?: V }
+  headAt?: V; backAt?: V;
+  /** Lit from the front and above, part by part. */ rich?: boolean;
+  /** With a tuft of mane at the end; out of sight when lying on it. */ tail?: boolean;
+  /** The color of the light around the fighter, and of the line a kick leaves. */ glow?: string }
+/** Heads that stand out above the usual height. */
+export const isTall = (c: Crew) => (c.headAt?.[1] ?? 0) < -12;
+/** A small picture of the face. */
+export function facePicture(c: Crew, p: Pose, bleeding = false) {
+  const [x, y, size] = isTall(c) ? [14, 4, 22] : [14, p === ANIM.guard[0] ? 10 : 12, 20], cv = document.createElement('canvas'); cv.width = cv.height = size;
+  cv.getContext('2d')!.drawImage(drawFrame(c, p, false, bleeding), -x, -y); return cv.toDataURL();
+}
 
 const SKINS = { light: ['#f0b98d', '#c98662'], tan: ['#c98a5b', '#9c6240'], dark: ['#8a5636', '#643a25'] };
 const pal = (skin: keyof typeof SKINS, c: Record<string, string>) => ({ s: SKINS[skin][0], d: SKINS[skin][1], e: '#10181c', ...c });
@@ -54,6 +64,10 @@ export const CREW: Crew[] = [
     colors: pal('tan', { h: '#33292e', H: '#1c1519', k: '#0c0809', K: '#3c3226', g: '#d8941c', e: '#fff27a', d: '#5a3a12', m: '#d6d0bd', M: '#8d8673', c: '#f2b51c', C: '#b87d12', t: '#1d1614', q: '#b3281f', Q: '#7a1814', a: '#3a2b28', A: '#261b1a', w: '#ff8a2a', W: '#c9481a', v: '#ffc04a', V: '#e0701f', p: '#33292b', P: '#231b1e', n: '#a8743a', N: '#744c22', x: '#3a2a24', X: '#251a17', z: '#15100f' }),
     head: ['...hh.....', '..hhhhhh..', '.hhhhhhhh.', '.hhhhhhhgg', '.hhhhggkkk', '.hhhgkekek', '.hhhgkkkkk', '.hhhgmmmmm', '.hhhgmKmKm', '.hhhhgmmm.', 'hhhhhhg...'],
     back: ['....hh....', '...hhhh...', '..hhhhhh..', '.hhhhhhhh.', '.hhhHHhhh.', '.hhhHHhhh.', '.hhhHHhhh.', '.hhhHHhhh.', '.HhhhhhhH.', '.hHhhhhHh.', 'hhhhhhhhhh'] },
+  { name: 'Tomy', role: 'King of the storm', coat: 'long', rich: true, tail: true, glow: '#ffc83a', headAt: [-10, -16], backAt: [-10, -16],
+    colors: { s: '#eeb04e', d: '#bd7a2c', l: '#ffe6b8', q: '#7a3a2a', k: '#6b3a1c', y: '#ffffff', e: '#2a160c', m: '#6b2a1e', h: '#8a4318', H: '#5c2a10', j: '#b8642a', g: '#ffd23a', G: '#d3322f', c: '#7d1f2b', C: '#561420', t: '#ffd23a', a: '#eeb04e', A: '#bd7a2c', W: '#bd7a2c', v: '#eeb04e', V: '#bd7a2c', p: '#f3e6c8', P: '#cdbb94', x: '#ffd23a', X: '#c9982a', z: '#a8741f', r: '#b92336', R: '#7e1424' },
+    head: ['.......gs...g...g.', '......sggs.gggssgg', '....hhsggggggggggg', '...hhjhgGggGggGggG', '..hjHhHhhjhHjhh...', '..hhjhjhHsssssss..', '.hjHhjhHsssssssss.', 'HHhhjHjhsskksskks.', 'HjjHHhjhssyessyes.', 'HHhhhhhjsssssslqqq', 'HHjjjhhjsssllllqql', 'HhhHHhHhsslllllmll', 'HHjhhjhhdsllmmmlm.', '.HhHjhjHHdllyllll.', '..HjhHhjHhllllll..', '..HHHjHhHhjdlll...', '...HHhHhHhHhHH....', '....HHHhHHHHH.....', '.......HHH........'],
+    back: ['....gss..g..sg....', '....ggsdgggdsgg...', '....ggggggggggg...', '...hggGggGggGgg...', '..hjHhHhhjhHhHhh..', '..hhjhjhHjjhHhjHh.', '.hjHhjhHHHHjhjHhh.', 'HHhhjHjhjHhhHhjHH.', 'HjjHHhjhHhhHjHhhhH', 'HHhhhhhjHHHhjjjHHH', 'HHjjjhhjHhhjjhhhhH', 'HhhHHhHhjhHHhhHHHH', 'HHjhhjhhhHjHhHjhH.', '.HhHjhjHHHhhHhhHH.', '..HjhHhjHhhHhHjhH.', '..HHHjHhHhjhjhHH..', '...HHhHhHhHhHHH...', '....HHHhHHHHHH....', '.......HHH........'] },
 ];
 
 /** Below this much health a fighter bleeds a little from the face. */
@@ -71,6 +85,7 @@ export const CUTS: Record<string, [number, number, 0 | 1][]> = {
   'Boris': [[4, 3, 0], [4, 4, 0], [4, 5, 1], [4, 6, 0], [7, 6, 1]],
   'Thor Wissam': [[4, 3, 0], [4, 4, 0], [4, 5, 1], [4, 6, 0], [7, 6, 1]],
   'Scorpion': [[3, 4, 0], [3, 5, 0], [4, 6, 1], [5, 7, 0], [5, 8, 0], [8, 9, 1]],
+  'Tomy': [[9, 6, 0], [9, 7, 0], [9, 8, 0], [10, 10, 1], [14, 12, 0]],
 };
 
 type V = [number, number];
@@ -170,8 +185,33 @@ function tilted(grid: (string | undefined)[], deg: number, about: number) {
 export const LOOSE = (p: Pose) => !p.back && !p.spin && !p.tilt;
 /** Where a cloak is tied, from the feet. */
 export const SHOULDER = (p: Pose): V => [p.chest[0], p.chest[1] + 1];
+const shades = new Map<string, string>();
+/** A color, lighter (by > 0) or darker. */
+function tone(hex: string, by: number) {
+  let t = shades.get(hex + by); if (t) return t;
+  t = '#' + [1, 3, 5].map(i => { const v = parseInt(hex.slice(i, i + 2), 16); return Math.round(by > 0 ? v + (255 - v) * by : v * (1 + by)).toString(16).padStart(2, '0'); }).join('');
+  shades.set(hex + by, t); return t;
+}
+/** Light around a finished frame, a curved line at the tip of a kick, and sparks at a fist. */
+function shine(g: CanvasRenderingContext2D, color: string, p: Pose) {
+  const on = g.getImageData(0, 0, SIZE, SIZE).data, full = (x: number, y: number) => x >= 0 && y >= 0 && x < SIZE && y < SIZE && on[(y * SIZE + x) * 4 + 3] > 0;
+  g.fillStyle = color;
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (!full(x, y)) {
+    const near = (d: number) => full(x - d, y) || full(x + d, y) || full(x, y - d) || full(x, y + d); g.globalAlpha = near(1) ? .45 : near(2) ? .18 : 0; if (g.globalAlpha) g.fillRect(x, y, 1, 1);
+  }
+  g.globalAlpha = .9;
+  if (p === ANIM.strike2[1]) for (let a = -1; a < 1.05; a += .04) g.fillRect(Math.round(26 + Math.cos(a) * 18), Math.round(23 + Math.sin(a) * 17), Math.abs(a) < .6 ? 2 : 1, 1);
+  if (p === ANIM.strike0[1] || p === ANIM.strike1[1]) for (const [x, y, w] of [[43, 13, 2], [44, 16, 1], [43, 23, 2], [41, 11, 1], [45, 21, 1]]) g.fillRect(x, y, w, 1);
+  g.globalAlpha = 1;
+}
 export function drawFrame(c: Crew, p: Pose, bare = false, bleeding = false): HTMLCanvasElement {
-  const grid: (string | undefined)[] = new Array(SIZE * SIZE);
+  const whole: (string | undefined)[] = new Array(SIZE * SIZE); let grid = whole;
+  /** Draw one part of the body, then light its front and top edge and darken the back and bottom one. */
+  const part = (draw: () => void) => {
+    if (!c.rich) { draw(); return; }
+    const layer: (string | undefined)[] = new Array(SIZE * SIZE); grid = layer; draw(); grid = whole;
+    layer.forEach((col, i) => { if (col) whole[i] = !layer[i - 1] || !layer[i + SIZE] ? tone(col, -.24) : !layer[i - SIZE] || !layer[i + 1] ? tone(col, .24) : col; });
+  };
   const put = (x: number, y: number, col?: string) => {
     if (!col) return;
     let X = Math.round(x), Y = Math.round(y);
@@ -208,17 +248,17 @@ export function drawFrame(c: Crew, p: Pose, bare = false, bleeding = false): HTM
     for (let x = 0; x < 3; x++) for (let y = 0; y < 3; y++) put(h[0] + x - 1, h[1] + y - 1, hand);
   };
   if (p.back) {
-    for (const i of [0, 1] as const) {
+    for (const i of [0, 1] as const) part(() => {
       const side = i ? -1 : 1, s: V = [side * 4, p.chest[1] + 2], h = p.hands[i], el: V = [side * 6, (s[1] + h[1]) / 2 + 1], f = p.feet[i];
       seg(s, el, k.a ?? k.c, 3); seg(el, h, (i ? k.W ?? k.A ?? k.C : k.w ?? k.a ?? k.c), 3);
       for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) put(h[0] + x, h[1] + y, k.v ?? k.s);
       seg([side * 2, p.hip[1]], p.knees![i], i ? k.P : k.p, 3); seg(p.knees![i], [f[0], f[1] - 2], (i ? k.N : k.n) ?? (i ? k.P : k.p), 3);
       for (let x = -1; x < 2; x++) for (let y = -1; y < 1; y++) put(f[0] + x, f[1] + y, y ? k.x ?? '#2b211d' : k.z ?? '#1a1412');
-    }
-  } else { cloak(); arm(1, k.A ?? k.C, k.V ?? k.d); leg(1, k.P, k.X ?? '#1a1412'); leg(0, k.p, k.x ?? '#2b211d'); }
+    });
+  } else { if (c.tail && !(p.spin === 3 && p.pivot === -13)) part(() => { const [x, y] = p.hip; seg([x - 4, y], [x - 9, y + 2], k.s, 2); seg([x - 9, y + 2], [x - 12, y - 3], k.s, 2); seg([x - 12, y - 4], [x - 13, y - 7], k.h, 3); put(x - 13, y - 9, k.j); }); cloak(); part(() => arm(1, k.A ?? k.C, k.V ?? k.d)); part(() => leg(1, k.P, k.X ?? '#1a1412')); part(() => leg(0, k.p, k.x ?? '#2b211d')); }
   // Coat, chest down past the hips
   const len = p.hip[1] - p.chest[1] + (c.coat === 'long' ? 4 : c.coat === 'cape' ? 2 : 1);
-  for (let y = 0; y <= len; y++) {
+  part(() => { for (let y = 0; y <= len; y++) {
     const t = y / Math.max(1, len), cx = Math.round(p.chest[0] + (p.hip[0] - p.chest[0]) * Math.min(1, t) - (p.bend ?? 0) * Math.sin(Math.PI * t));
     const half = c.coat === 'cape' ? 4 + Math.round(t * 2) : y === 0 ? 3 : 4;
     for (let x = -half; x <= half; x++) {
@@ -244,23 +284,25 @@ export function drawFrame(c: Crew, p: Pose, bare = false, bleeding = false): HTM
         else if (p.back ? !x : x === 3 - y || x === y - 1) col = k.t; // the vest is crossed over the chest
         else if (!p.back && y < 2 && x > 0 && x < 3) col = k.q;
       }
+      if (c.name === 'Tomy' && (y === len || y === len - 5 || !p.back && x === 1 && y < len - 5)) col = k.t; // gold edges
       if (c.name === 'Wissam' && !p.back && y === 1 && x > -1 && x < 3) col = k.t;
       if (c.coat === 'cape' && y === len) col = (x & 1) ? undefined! : k.t;
       put(cx + x, p.chest[1] + y, col);
     }
-  }
+  } });
   if (p.back) cloak();
+  const flat = c.rich && p.spin && p.spin !== 2 && p.pivot === -13 ? (p.spin === 1 ? 3 : -3) : 0; // lying down: a big head stays above the floor
   const [ax, ay] = (p.back ? c.backAt : c.headAt) ?? [-5, -8];
   (p.back ? c.back : c.head).forEach((row, r) => [...row].forEach((ch, x) => {
     if (ch === '.') return;
     const blink = p.blink && ch === 'e' ? k.d : k[ch];
-    put(p.head[0] + x + ax, p.head[1] + r + ay, blink);
+    put(p.head[0] + x + ax - flat, p.head[1] + r + ay, blink);
   }));
-  if (bleeding && !p.back) for (const [x, y, dark] of CUTS[c.name]) put(p.head[0] + x + ax, p.head[1] + y + ay, dark ? '#960c1e' : '#dc1430');
-  if (!p.back) arm(0, k.a ?? k.c, k.v ?? k.s);
+  if (bleeding && !p.back) for (const [x, y, dark] of CUTS[c.name]) put(p.head[0] + x + ax - flat, p.head[1] + y + ay, dark ? '#960c1e' : '#dc1430');
+  if (!p.back) part(() => arm(0, k.a ?? k.c, k.v ?? k.s));
   if (c.name === 'Scorpion' && !p.back) for (let x = 0; x < 4; x++) for (let y = 0; y < 2; y++) if (x < 3 || y) put(p.chest[0] + x, p.chest[1] + 1 + y, y ? k.M : k.m); // shoulder plate
   if (c.name === 'Thor Wissam' && !p.back) for (let x = 0; x < 4; x++) for (let y = 0; y < 2; y++) if (x < 3 || y) put(p.chest[0] + x, p.chest[1] + 1 + y, y ? k.C : k.t); // shoulder guard, so the bare arm stands out
-  const pix = p.tilt ? tilted(grid, p.tilt, p.about ?? 7) : grid;
+  const pix = p.tilt ? tilted(whole, p.tilt, p.about ?? 7) : whole;
   const cv = document.createElement('canvas'); cv.width = cv.height = SIZE;
   const g = cv.getContext('2d')!;
   for (let y = 1; y < SIZE - 1; y++) for (let x = 1; x < SIZE - 1; x++) {
@@ -268,6 +310,7 @@ export function drawFrame(c: Crew, p: Pose, bare = false, bleeding = false): HTM
     const col = pix[i] ?? (pix[i - 1] || pix[i + 1] || pix[i - SIZE] || pix[i + SIZE] ? INK : undefined);
     if (col) { g.fillStyle = col; g.fillRect(x, y, 1, 1); }
   }
+  if (c.glow) shine(g, c.glow, p);
   return cv;
 }
 export const FOOT = { x: OX / SIZE, y: (OY + 1) / SIZE };

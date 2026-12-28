@@ -3,7 +3,7 @@ import { MAPS, RANDOM_MAP } from '../../shared/map.ts';
 import { TEAMS, sideOf, type Match } from '../../shared/match.ts';
 import { BOT, EMPTY, GOALS, PERSON, notReady, type Seat } from '../../shared/protocol.ts';
 import { LEVELS } from '../../shared/bots.ts';
-import { ANIM, CREW, drawFrame } from './fighters.ts';
+import { ANIM, CREW, drawFrame, facePicture, isTall } from './fighters.ts';
 import { thumb } from './scene.ts';
 
 export const TEAM_COLORS = ['', '#ff6b57', '#5fb4ff', '#5fd38a', '#ffd24a'];
@@ -15,10 +15,10 @@ export const button = (text: string, go: () => void, cls = '') => { const b = ma
 const choice = (label: string, options: [number, string][], value: number, go: (n: number) => void) => {
   const s = make('select'); s.setAttribute('aria-label', label); for (const [v, t] of options) s.add(new Option(t, String(v), false, v === value)); s.value = String(value); s.onchange = () => { s.blur(); go(Number(s.value)); }; return s;
 };
-const faces = CREW.map(c => { const big = drawFrame(c, ANIM.guard[0]), cv = make('canvas'); cv.width = cv.height = 20; cv.getContext('2d')!.drawImage(big, big.width / 2 - 10, 10, 20, 20, 0, 0, 20, 20); return cv.toDataURL(); });
+const faces = CREW.map(c => facePicture(c, ANIM.guard[0]));
 export const face = (crew: number) => { const i = make('img', 'mug'); i.src = faces[crew]; i.alt = ''; return i; };
 const arrow = (by: number, label: string, go: () => void) => { const b = make('button', 'arrow', by < 0 ? '\u25C0' : '\u25B6'); b.onclick = go; b.setAttribute('aria-label', label); return b; };
-const bodies = CREW.map(c => { const cv = make('canvas'); cv.width = 30; cv.height = 32; cv.getContext('2d')!.drawImage(drawFrame(c, ANIM.guard[0]), -9, -11); return cv.toDataURL(); });
+const bodies = CREW.map(c => { const cv = make('canvas'), tall = isTall(c); cv.width = tall ? 38 : 30; cv.height = tall ? 40 : 32; cv.getContext('2d')!.drawImage(drawFrame(c, ANIM.guard[0]), tall ? -7 : -9, tall ? -4 : -11); return cv.toDataURL(); });
 const portrait = (crew: number) => { const i = make('img'); i.src = bodies[crew]; i.alt = ''; return i; };
 const thumbs: Record<number, string> = {}, mapName = (map: number) => map === RANDOM_MAP ? 'Random map' : MAPS[map].name;
 const picture = (map: number) => { const i = make('img'); i.src = thumbs[map] ??= thumb(map).toDataURL(); i.alt = ''; return i; };
