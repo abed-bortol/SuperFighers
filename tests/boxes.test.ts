@@ -53,6 +53,18 @@ describe('boxes and drums', () => {
     for (const k of [BOX, DRUM]) { const w = scene(k, 80), [, o] = w.fighters, p = w.props[k]; Object.assign(p, { x: o.x - 7, y: 170, by: 1, go: DROPPED }); run(w, 120); expect(o.health, String(k)).toBe(80); if (k === DRUM) expect([p.hp, p.fuse]).toEqual([DRUMS.hp, 0]); }
     const w = scene(BOX, 300), [f] = w.fighters; lift(w); hurt(w, f, 5, 1); run(w, 60); expect(f.health).toBe(95); // not when it slips out of your own hands
   });
+  it('crates and drums break glass when thrown, kicked or falling, on every map, and stand on it when put down gently', () => {
+    let panes = 0;
+    MAPS.forEach((m, id) => m.glass.forEach((g, q) => { for (const isDrum of [false, true]) {
+      const k = m.props.findIndex(p => !!p.drum === isDrum), d = m.props[k], make = (o: object) => { const w = newWorld(id); w.fighters = []; w.props.forEach((p, i) => { if (i !== k) p.hp = 0; }); Object.assign(w.props[k], { vx: 0, vy: 0 }, o); return w; }, what = `${m.name} ${q} ${isDrum}`, flat = g.w > g.h, mid = g.x + g.w / 2 - d.w / 2; if (k < 0) continue;
+      if (flat) {
+        panes++; const fall = make({ x: mid, y: g.y - d.h - 40, go: DROPPED }); run(fall, 40); expect(fall.broken[q], what + ' falls').toBe(true);
+        const toss = make({ x: mid - 12, y: g.y - d.h - 14, vx: 60, vy: 60, go: 2, by: 1 }); run(toss, 30); expect(toss.broken[q], what + ' thrown').toBe(true);
+        const calm = make({ x: mid, y: g.y - d.h, go: DROPPED }); run(calm, 60); expect([calm.broken[q], calm.props[k].y, calm.props[k].go], what + ' put down').toEqual([false, g.y - d.h, RESTS]);
+      } else { const kick = make({ x: g.x - d.w - 14, y: g.y + g.h - d.h, vx: 165, vy: 0, go: DROPPED, by: 1 }); run(kick, 20); expect(kick.broken[q], what + ' kicked').toBe(true); }
+    } }));
+    expect(panes).toBeGreaterThan(10);
+  });
   it('a kick pushes two drums that stand side by side, and stops at a wall', () => {
     const w = scene(DRUM, 300), d = w.props[DRUM], k = PROPS.findIndex((p, i) => p.drum && i !== DRUM), e = w.props[k]; Object.assign(e, { hp: DRUMS.hp, x: d.x + PROPS[DRUM].w, y: d.y }); const a = d.x, b = e.x; Object.assign(w.fighters[0], { combo: 2, comboT: 20 }); run(w, 2, F); run(w, 80);
     expect(d.x - a).toBeGreaterThan(8); expect(e.x - b).toBeGreaterThan(8); expect(e.x).toBeGreaterThanOrEqual(d.x + PROPS[DRUM].w - .01); expect([d.fuse, e.fuse, d.vx, e.vx]).toEqual([0, 0, 0, 0]);

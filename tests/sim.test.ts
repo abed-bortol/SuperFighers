@@ -24,9 +24,9 @@ describe('movement', () => {
     w = at(75, 290); run(w, 8, Btn.up); sprint(w, Btn.right, 3); expect(w.fighters[0].grounded).toBe(false); expect(run(w, 1, Btn.right | Btn.down).mode).toBe('dive');
     w = at(172, 290); sprint(w, Btn.right, 6); expect(run(w, 1, Btn.right | Btn.down).mode).toBe('dive');
   });
-  it('a jump while sprinting goes much higher, and is no dive', () => {
+  it('a jump while sprinting goes 1.2 times as high, and is no dive', () => {
     const peak = (fast: boolean) => { const w = at(75, 290), f = w.fighters[0]; if (fast) sprint(w, Btn.right, 2); let top = 290; for (let i = 0; i < 60; i++) { step(w, [Btn.up | (fast ? Btn.right : 0)]); f.x = 85; expect(f.mode).not.toBe('dive'); top = Math.min(top, f.y); } return 290 - top; };
-    expect(peak(true)).toBeGreaterThan(peak(false) * 1.4);
+    expect(peak(true) / peak(false)).toBeCloseTo(1.2, 1);
   });
   it('running + crouch rolls once for each press; crouching alone does not, and nobody walks low', () => {
     let w = at(130, 290), f = run(w, 10, Btn.right); f = run(w, 1, Btn.right | Btn.down); expect(f.mode).toBe('roll'); run(w, 40, Btn.right | Btn.down); expect([f.mode, f.crouch, f.vx]).toEqual(['move', true, 0]);
@@ -69,9 +69,9 @@ describe('movement', () => {
   it('a normal jump on flat ground never shows the falling pose', () => {
     const w = at(75, 290); for (let i = 0; i < 60; i++) { step(w, [i < 25 ? Btn.up : 0]); expect(isFalling(w, w.fighters[0])).toBe(false); }
   });
-  it('a dive ends in a small roll, shorter than a sprint roll', () => {
+  it('a dive ends in a small roll, shorter than a running roll', () => {
     const dist = (mode: 'tuck' | 'roll') => { const w = at(160, 290), f = w.fighters[0]; f.mode = mode; f.modeT = 0; let n = 0; while (f.mode === mode && n++ < 60) step(w, [0]); return f.x - 160; };
-    expect(dist('tuck')).toBeGreaterThan(8); expect(dist('tuck')).toBeLessThan(16); expect(dist('roll')).toBeGreaterThan(34); expect(dist('roll')).toBeLessThan(45);
+    expect(dist('tuck')).toBeGreaterThan(8); expect(dist('tuck')).toBeLessThan(16); expect(dist('roll')).toBeGreaterThan(20); expect(dist('roll')).toBeLessThan(30);
     const w = newWorld(), f = newFighter(100, 250); f.mode = 'dive'; f.vx = 100; w.fighters = [f]; for (let i = 0; i < 60 && f.mode === 'dive'; i++) step(w, [0]); expect(f.mode).toBe('tuck');
   });
   const pair = (x1: number, x2: number, y = 290) => { const w = newWorld(); w.fighters = [newFighter(x1, y), newFighter(x2, y)]; run(w, 2); return w; };

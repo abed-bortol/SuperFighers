@@ -14,10 +14,10 @@ export const DEFAULT_TUNING = {
   acceleration: 1300,
   airControl: 650,
   jumpPower: 323, // the highest step between floors is 55: lower than this it needs a sprint
-  sprintJump: 395,
+  sprintJump: 353, // 1.2 times as high
   gravity: 900,
-  rollSpeed: 180,
-  rollTime: 0.22,
+  rollSpeed: 165,
+  rollTime: 0.15,
   diveSpeed: 225,
   diveLift: 235,
   climbSpeed: 85,

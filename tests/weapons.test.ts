@@ -168,7 +168,7 @@ describe('guns', () => {
   });
   it('rolling dodges bullets and crouching ducks them', () => {
     let w = pair(60, SNIPER); run(w, 3, 0, D); run(w, 3, H, D); run(w, 20, 0, D); expect(w.fighters[1].health).toBe(100);
-    w = pair(60, SNIPER); const o = w.fighters[1]; o.mode = 'roll'; o.modeT = 0; o.face = 1; run(w, 2, H); run(w, 12); expect(o.health).toBe(100);
+    w = pair(60, SNIPER); const o = w.fighters[1]; run(w, 2, H); o.face = 1; for (let i = 0; i < 14; i++) { Object.assign(o, { mode: 'roll', modeT: 0, x: 160 }); run(w, 1); } expect(o.health).toBe(100);
   });
 });
 
@@ -208,8 +208,8 @@ describe('pickups', () => {
   });
   it('rolling over a gun with attack pressed or held takes it once, and keeps rolling', () => {
     for (const late of [false, true]) {
-      const w = room(), f = w.fighters[0]; Object.assign(f, { gun: SHOTGUN, ammo: 2, x: SPOTS[0].x - 30 }); run(w, 8, R); run(w, 1, R | D); expect(f.mode).toBe('roll');
-      for (let i = 0; i < 12; i++) step(w, [R | D | (late && Math.abs(f.x - SPOTS[0].x) > 10 && !f.struck ? 0 : F), 0]);
+      const w = room(), f = w.fighters[0]; Object.assign(f, { gun: SHOTGUN, ammo: 2, x: SPOTS[0].x - 26 }); run(w, 8, R); run(w, 1, R | D); expect(f.mode).toBe('roll');
+      for (let i = 0; i < 7; i++) step(w, [R | D | (late && Math.abs(f.x - SPOTS[0].x) > 10 && !f.struck ? 0 : F), 0]);
       expect([f.gun, f.mode]).toEqual([RIFLE, 'roll']); expect(w.items).toHaveLength(SPOTS.length);
     }
     const w = room(), f = w.fighters[0]; f.x = SPOTS[0].x - 30; run(w, 3, R); run(w, 3); run(w, 2, R); run(w, 14, R | D); expect(f.gun).toBe(PISTOL);

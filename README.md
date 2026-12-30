@@ -52,12 +52,12 @@ the same keyboard, and has the volume and the switch for the sound. There is no 
 | Keys | Move |
 |---|---|
 | A / D or arrows | Run; tap twice and hold to sprint |
-| W | Jump, climb; while sprinting, a much higher jump |
+| W | Jump, climb; while sprinting, a higher jump |
 | S | Crouch and stand still; while running, roll; while sprinting, dive, also in the air. Guns cannot hit you in a dive. Tap twice to drop through a thin floor |
 | F | Punch, punch, kick; flying kick in the air. S + F on glass breaks it under you |
 | G | Block; G + F lifts someone: walk with them, F throws, G puts them down. Carried yourself? Press the keys shown, in order |
 | G + F at a wooden box or fuel drum | Lift it: walk with it, F throws, W + F throws up, G puts it down. Drums explode where they land |
-| F at a wooden box or fuel drum | Pushes it, a kick the furthest. It hurts whoever it runs into or falls on. Boxes break after some kicks, drums do not. You can stand on both |
+| F at a wooden box or fuel drum | Pushes it, a kick the furthest. It hurts whoever it runs into or falls on. Thrown, kicked or falling it breaks glass. Boxes break after some kicks, drums do not. You can stand on both |
 | H | Shoot: hold and move the aim with W and S, let go to fire. A quick tap fires ahead |
 | J | Throw: aim the same way, hold longer to throw further |
 | Walk over an item | Take it, if you have nothing of that kind |

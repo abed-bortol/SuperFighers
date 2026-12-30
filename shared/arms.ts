@@ -342,6 +342,8 @@ function stepProps(w: World, only?: Set<number>) {
     // Anything with nothing under it falls
     p.vy = Math.min(500, p.vy + 900 * DT);
     const n = Math.max(1, Math.ceil(Math.hypot(p.vx, p.vy) * DT / 5)), fell = p.vy, bottom = p.y + d.h;
+    /** A hard hit breaks glass; put down gently, a box stands on it. */
+    const smash = (b: Box) => m.glass.forEach((g, q) => { if (!w.broken[q] && touch(b, g)) w.broken[q] = true; }), hard = () => thrown || p.vy > W.SHOVE.glass;
     for (let k = 0; k < n; k++) {
       if (thrown) {
         const was = p.x + d.w / 2; p.x += p.vx * DT / n;
@@ -349,7 +351,7 @@ function stepProps(w: World, only?: Set<number>) {
         const edge = m.solids.find(s => touch(crate(w, i), s) && s.y + s.h < p.y + d.h); if (edge) { p.y = edge.y + edge.h; p.vy = Math.max(0, p.vy); }
         const way = passage(w, was, p.x + d.w / 2, p.y + d.h, d.w / 2); if (way) { p.x += way.dx; p.y += way.dy; p.vx *= way.turn; }
         const b = crate(w, i), crates = m.props.flatMap((_, j) => j !== i && solidCrate(j) ? [crate(w, j)] : []);
-        mapOf(w).glass.forEach((g, q) => { if (touch(b, g)) w.broken[q] = true; });
+        smash(b);
         const j = w.fighters.findIndex((o, j) => j !== p.by - 1 && canHit(o) && touch(b, body(o)));
         if (j >= 0) { if (full && !d.drum) hurt(w, w.fighters[j], W.BOX.damage, Math.sign(p.vx) || 1, { x: W.BOX.push, y: W.BOX.lift }); crash(); return; }
         const drum = mapOf(w).props.findIndex((q, j) => j !== i && q.drum && w.props[j].hp > 0 && !w.props[j].go && touch(b, crate(w, j)));
@@ -358,6 +360,7 @@ function stepProps(w: World, only?: Set<number>) {
       if (!thrown && p.vx) { // pushed: it slides until something is in the way
         const was = p.x; p.x += p.vx * DT / n; const way = passage(w, was + d.w / 2, p.x + d.w / 2, p.y + d.h, d.w / 2); if (way) { p.x += way.dx; p.y += way.dy; p.vx *= way.turn; }
         const b = { ...crate(w, i), h: d.h - .1 }, next = m.props.findIndex((_, j) => j !== i && w.props[j].hp > 0 && w.props[j].go <= DROPPED && touch(b, crate(w, j)) && !touch({ ...b, x: was }, crate(w, j)));
+        if (Math.abs(p.vx) > W.SHOVE.hurts) smash(b);
         const o = Math.abs(p.vx) > W.SHOVE.hurts && w.fighters.find((o, j) => j !== p.by - 1 && canHit(o) && touch(b, body(o)));
         if (o) { // kicked against somebody: like a throw, but a drum stays whole
           if (full) hurt(w, o, W.BOX.damage, Math.sign(p.vx), { x: W.BOX.push, y: W.BOX.lift }); p.x = was; p.vx *= -.2; if (full && !d.drum) { damageProp(w, i, W.CRATE_HP / 2); if (p.hp <= 0) { p.go = RESTS; return; } }
@@ -367,7 +370,8 @@ function stepProps(w: World, only?: Set<number>) {
       const low = p.y + d.h, ny = p.y + p.vy * DT / n, over = (b: Box) => p.x + d.w > b.x && p.x < b.x + b.w;
       const roof = p.vy < 0 && mapOf(w).solids.find(b => over(b) && p.y >= b.y + b.h && ny < b.y + b.h); if (roof) { p.y = roof.y + roof.h; p.vy = 0; continue; }
       let floor = Infinity; const land = (b: Box) => { if (b.y < floor && low <= b.y + 0.01 && ny + d.h >= b.y && over(b)) floor = b.y; };
-      if (p.vy >= 0) { m.solids.forEach(land); m.platforms.forEach(land); m.props.forEach((_, j) => { if (j !== i && (solidCrate(j) || m.props[j].drum && w.props[j].hp > 0 && !w.props[j].go)) land(crate(w, j)); }); }
+      if (p.vy >= 0 && hard()) smash({ ...crate(w, i), h: ny - p.y + d.h + .5 });
+      if (p.vy >= 0) { m.glass.forEach((g, q) => { if (!w.broken[q]) land(g); }); m.solids.forEach(land); m.platforms.forEach(land); m.props.forEach((_, j) => { if (j !== i && (solidCrate(j) || m.props[j].drum && w.props[j].hp > 0 && !w.props[j].go)) land(crate(w, j)); }); }
       p.y = floor < Infinity ? floor - d.h : ny; if (floor === Infinity) continue;
       if (thrown && d.drum) { crash(); return; }
       if (thrown) { p.vx *= W.SHOVE.lands; p.go = DROPPED; }
