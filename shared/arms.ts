@@ -47,9 +47,7 @@ const crate = (w: World, i: number): Box => ({ ...mapOf(w).props[i], x: w.props[
 const keepAim = (g: W.Gun) => W.AIM_KEEP + (g.cool < W.AIM_KEEP ? 0 : g.cool);
 /** The gun is in the hand: while aiming, and for a moment after a shot. */
 export const gunOut = (f: Fighter) => { const g = W.GUNS[f.gun]; return !!g && (f.mode === 'aim' || ((f.mode === 'move' || f.mode === 'climb') && f.aimT > keepAim(g) - W.GUN_OUT)); };
-export const walls = (w: World): Box[] => [...mapOf(w).solids, ...mapOf(w).glass.filter((_, i) => !w.broken[i]), ...mapOf(w).props.flatMap((p, i) => !p.drum && w.props[i].hp > 0 && !w.props[i].go ? [crate(w, i)] : [])];
-/** The tops of fuel drums: stand on them, walk past them. */
-export const drumTops = (w: World): Box[] => mapOf(w).props.flatMap((p, i) => p.drum && (w.props[i].hp > 0 || w.props[i].fuse) && w.props[i].go <= DROPPED ? [crate(w, i)] : []);
+export const walls = (w: World): Box[] => [...mapOf(w).solids, ...mapOf(w).glass.filter((_, i) => !w.broken[i]), ...mapOf(w).props.flatMap((_, i) => (w.props[i].hp > 0 || w.props[i].fuse) && !w.props[i].go ? [crate(w, i)] : [])];
 /** Where a crane load is, also a little before the current tick. Nothing once it is gone. */
 export function loadAt(w: World, i: number, tick = w.tick): Box | undefined {
   const d = mapOf(w).loads[i], s = w.loads[i]; if (!s || s.hp < 0) return;
@@ -308,7 +306,7 @@ export function throwProp(w: World, i: number, f: Fighter, up: boolean) {
   const p = w.props[i]; p.go = FLIES; p.vx = f.face * (up ? W.BOX.upX : W.BOX.x); p.vy = up ? W.BOX.upY : W.BOX.y; fit(w, i);
 }
 /** A kick or punch pushes it along the floor. Only crates break from it. */
-export function shove(w: World, i: number, slot: number, dir: number, speed: number) { const p = w.props[i]; if (p.hp <= 0 || p.go > DROPPED) return; p.by = slot + 1; p.go = DROPPED; p.vx = dir * speed; if (speed > 100) p.vy = Math.min(p.vy, -W.SHOVE.hop); }
+export function shove(w: World, i: number, slot: number, dir: number, speed: number) { const p = w.props[i]; if (p.hp <= 0 || p.go > DROPPED) return; p.by = slot + 1; p.go = DROPPED; const heavy = mapOf(w).props[i].drum ? .8 : 1; p.vx = dir * speed * heavy; if (speed > 100) p.vy = Math.min(p.vy, -W.SHOVE.hop * heavy); }
 /** Put it on the floor in front. Returns false when there is no room. */
 export function putDown(w: World, i: number, f: Fighter) {
   const p = w.props[i], d = mapOf(w).props[i], b = { x: f.x + f.face * (HALF + 1) - (f.face < 0 ? d.w : 0), y: f.y - d.h, w: d.w, h: d.h - 0.1 };
@@ -369,7 +367,9 @@ function stepProps(w: World, only?: Set<number>) {
       if (p.vy >= 0) { m.solids.forEach(land); m.platforms.forEach(land); m.props.forEach((_, j) => { if (j !== i && (solidCrate(j) || m.props[j].drum && w.props[j].hp > 0 && !w.props[j].go)) land(crate(w, j)); }); }
       p.y = floor < Infinity ? floor - d.h : ny; if (floor === Infinity) continue;
       if (thrown && d.drum) { crash(); return; }
-      p.vy = 0; if (thrown) { p.vx = 0; p.go = DROPPED; } else p.vx = Math.sign(p.vx) * Math.max(0, Math.abs(p.vx) - W.SHOVE.grip * DT);
+      if (thrown) { p.vx *= W.SHOVE.lands; p.go = DROPPED; }
+      if (p.vy > W.SHOVE.soft) { p.vy *= -W.SHOVE.bounce; p.vx *= .8; continue; } // it bounces
+      p.vy = 0; p.vx = Math.sign(p.vx) * Math.max(0, Math.abs(p.vx) - W.SHOVE.grip * DT);
       if (p.go && !p.vx && !w.fighters.some(o => o.active && touch(crate(w, i), { ...body(o), y: o.y - 25, h: 25 }))) p.go = RESTS;
       break;
     }

@@ -3,7 +3,7 @@ import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite }
 import { CRANE_DECK, MAPS, RANDOM_MAP, arenaFor, randomArena, type Box } from '../../shared/map.ts';
 import { ESCAPE, STRIKES } from '../../shared/melee.ts';
 import { BLINKS, GUN_OUT, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, TAKE_REACH, itemName } from '../../shared/weapons.ts';
-import { HELD, itemNear, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
+import { type Prop, FLIES, HELD, itemNear, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
 import { Flames } from './fire.ts';
 import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type World } from '../../shared/sim.ts';
@@ -151,7 +151,7 @@ function showMap(i: number) {
   roomArt.texture = scene.art; for (const [box, all] of [[propBox, scene.props], [hung, scene.wheel ? [...scene.loads, scene.wheel] : scene.loads], [lights, scene.lights]] as const) { box.removeChildren(); for (const s of all) box.addChild(s); }
   backSea.position.set(-880, m.sea - 22); frontSea.position.set(-880, m.sea);
   deep.clear().rect(-880, 88, 2600, 1400).fill(scene.low);
-  broken = [...world.broken]; hadCrate = []; hadLoad = []; cam.x = NaN;
+  broken = [...world.broken]; hadCrate = []; hadLoad = []; tips = []; cam.x = NaN;
   gulls = ['storm', 'reef', 'frost', 'canyon'].includes(m.theme) ? new Gulls(4, m) : undefined;
   light = { ambient: look?.sun ? .98 : .84, air: look?.sun ? [1, .8, .6] : [.9, .95, 1], fog: look?.sun ? .03 : m.theme === 'pump' ? .1 : .075, wet: weather.weather === 'rain' || m.theme === 'pump' };
   $('place').textContent = m.name;
@@ -220,7 +220,7 @@ function tick() {
     prev = world.fighters.map(o => ({ x: o.x, y: o.y })); const keys = [readInput(0), readInput(1)];
     if (world.match) step(world, world.fighters.map((_, i) => brains.has(i) ? botInput(world, i, brains.get(i)!) : keys[i] ?? 0)), played = arena = world.map; else step(world, keys);
   }
-  const round = world.match?.round ?? 0; if (round !== seenRound) { seenRound = round; prev = world.fighters.map(o => ({ x: o.x, y: o.y })); memory.clear(); broken = [...world.broken]; hadCrate = []; hadLoad = []; bits = []; fire.reset(); cam.x = NaN; }
+  const round = world.match?.round ?? 0; if (round !== seenRound) { seenRound = round; prev = world.fighters.map(o => ({ x: o.x, y: o.y })); memory.clear(); broken = [...world.broken]; hadCrate = []; hadLoad = []; bits = []; tips = []; fire.reset(); cam.x = NaN; }
   for (const b of bits) { b.life -= DT; b.vy += b.g * DT; b.x += b.vx * DT; b.y += b.vy * DT; }
   bits = bits.filter(b => b.life > 0).slice(-300);
 }
@@ -247,6 +247,18 @@ function muzzle(f: Fighter, x: number, y: number, gun: number) {
   if (gun !== RPG) bits.push({ x: x + f.face * 6, y: my, vx: -f.face * (30 + Math.random() * 40), vy: -90, life: .5, color: '#ffc62e', size: 1, long: 3, spin: tumble(), g: 500 }); // empty case
 }
 
+/** How crates and drums turn while they fly, and rock until they stand still again. Only for the eye. */
+let tips: { a: number; v: number; fell: number }[] = [];
+function tip(i: number, p: Prop, isDrum: boolean, dt: number) {
+  const t = tips[i] ??= { a: 0, v: 0, fell: 0 }, face = isDrum ? Math.PI * 2 : Math.PI / 2; if (still || p.go === HELD || (p.hp <= 0 && !p.fuse)) { t.a = t.v = t.fell = 0; return 0; }
+  if (Math.abs(p.vy) > 22 || p.go === FLIES) { const want = p.go === FLIES ? Math.sign(p.vx) * (isDrum ? 9 : 7) : Math.max(-6, Math.min(6, p.vx / 28)) * (isDrum ? .55 : 1); t.v += (want - t.v) * Math.min(1, dt * 14); t.fell = Math.max(t.fell, p.vy); }
+  else {
+    if (t.fell > 120) spray(5, p.x + 8, p.y + (isDrum ? 24 : 18), ['#d8cdb4', '#8d9a94'], 80, 120, 14); t.fell = 0;
+    for (let n = 0; n < 4; n++) { const rest = Math.round(t.a / face) * face + p.vx * .0012; t.v += ((rest - t.a) * 330 - t.v * 13) * dt / 4; t.a += t.v * dt / 4; } // rocks back onto its side
+    if (!p.vx && Math.abs(t.v) < .05 && Math.abs(t.a - Math.round(t.a / face) * face) < .01) t.a = t.v = 0; return t.a;
+  }
+  t.a += t.v * dt; return t.a;
+}
 /** Bombs, flames, pickups, crates and drums. */
 const seenBooms = new Set<number>(), rings: { x: number; y: number; r: number; t: number }[] = [];
 let boltAt = NaN;
@@ -259,7 +271,8 @@ function drawThings(t: Things, dt: number, now: number, shown: Shown[], near: Sh
   for (const id of seenBooms) if (!t.booms.some(b => b.id === id)) seenBooms.delete(id);
   scene.props.forEach((s, i) => {
     const p = t.props[i], d = MAPS[here].props[i]; if (!p) return; const lit = p.fuse > 0; s.visible = p.hp > 0 || lit; const o = p.go === HELD ? shown.find(q => q.slot === p.by - 1) : undefined; // held: exactly above whoever we see holding it
-    s.position.set((o ? o.x - d.w / 2 : p.x) + (lit ? Math.round(Math.sin(now / 18)) : 0), o ? p.y + o.y - o.f.y : p.y); s.tint = lit && Math.floor(now / 60) % 2 ? '#ffd48a' : '#ffffff';
+    const lean = tip(i, p, !!d.drum, dt), high = (Math.abs(Math.sin(lean)) * d.w + Math.abs(Math.cos(lean)) * d.h) / 2; s.anchor.set(.5); s.rotation = lean; // it stands on its lowest corner
+    s.position.set((o ? o.x : p.x + d.w / 2) + (lit ? Math.round(Math.sin(now / 18)) : 0), (o ? p.y + o.y - o.f.y : p.y) + d.h - high); s.tint = lit && Math.floor(now / 60) % 2 ? '#ffd48a' : '#ffffff';
     if (hadCrate[i] && !s.visible && !d.drum) hear('wood', p.x + 9, p.y + 9, 1, i);
     if (hadCrate[i] && !s.visible && !d.drum) spray(22, p.x + 9, p.y + 9, ['#c08b4c', '#96683a', '#e8c088'], 210, 600, 16, true);
     hadCrate[i] = s.visible;

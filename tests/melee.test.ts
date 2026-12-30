@@ -14,7 +14,7 @@ describe('melee', () => {
   });
   it('one press hits once, and holding the button does not repeat', () => { const w = pair(), o = w.fighters[1]; run(w, 90, F); expect(o.health).toBe(95); });
   it('F breaks glass in front, from both sides, but not out of reach or behind', () => {
-    const at = (x: number, face: 1 | -1, key: number = F) => { const w = pair(16, 700), f = w.fighters[0]; Object.assign(f, { x, face }); tap(w, key); return w.broken; };
+    const at = (x: number, face: 1 | -1, key: number = F) => { const w = pair(16, 700), f = w.fighters[0]; w.props.forEach(p => { p.hp = 0; }); Object.assign(f, { x, y: 290, fallFrom: 290, face }); tap(w, key); return w.broken; };
     expect(at(490, 1)).toEqual([false, false, true]); expect(at(516, -1)[2]).toBe(true); expect(at(490, 1, D | F)[2]).toBe(true);
     expect(at(465, 1)[2]).toBe(false); expect(at(485, -1)[2]).toBe(false);
   });

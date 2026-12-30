@@ -104,7 +104,7 @@ describe('guns', () => {
   });
   it('the flamethrower reaches 8 fighters far on flat ground, not 11, and uses 5 a press', () => {
     const w = pair(40, FLAMER), [f, o] = w.fighters; tap(w, H, 60); expect(o.burn).toBeGreaterThan(0); expect(o.health).toBeLessThanOrEqual(90); expect(f.ammo).toBe(40); expect(w.fires.length).toBeGreaterThan(0);
-    const v = pair(100, FLAMER); tap(v, H, 60); expect(v.fighters[1].burn).toBeGreaterThan(0); const mid = pair(190, FLAMER); tap(mid, H, 60); expect(mid.fighters[1].burn).toBeGreaterThan(0); const far = pair(275, FLAMER); tap(far, H, 60); expect([far.fighters[1].health, far.fighters[1].burn]).toEqual([100, 0]);
+    const v = pair(100, FLAMER); tap(v, H, 60); expect(v.fighters[1].burn).toBeGreaterThan(0); const mid = pair(190, FLAMER); mid.props[drum].hp = 0; Object.assign(mid.fighters[1], { x: 290, y: 290, fallFrom: 290 }); tap(mid, H, 60); expect(mid.fighters[1].burn).toBeGreaterThan(0); const far = pair(275, FLAMER); tap(far, H, 60); expect([far.fighters[1].health, far.fighters[1].burn]).toEqual([100, 0]);
   });
   it('every gun holds what it should', () => { expect([PISTOL, SMG, RIFLE, MAGNUM, SNIPER, RPG, FLAMER].map(g => GUNS[g]!.ammo)).toEqual([15, 25, 20, 8, 5, 3, 45]); });
   it('a full flamethrower gives nine whole bursts, the last as long as the first', () => {
@@ -140,9 +140,9 @@ describe('guns', () => {
   });
   it('a burning fighter sets the crate they touch or carry on fire, and a drum explodes a second later', () => {
     const w = pair(400), f = w.fighters[0], p = w.props[0]; Object.assign(f, { x: p.x - 7, y: p.y + 18, fallFrom: p.y + 18, burn: 2 }); run(w, 2); expect(w.fires.some(q => q.on === 1)).toBe(true); run(w, 130); expect(p.hp).toBe(0);
-    const v = pair(400), g = v.fighters[0], d = v.props[drum]; Object.assign(g, { x: d.x - 6, y: d.y + 20, fallFrom: d.y + 20, burn: 2 }); run(v, 2); expect(d.hp).toBe(0); expect(d.fuse).toBeGreaterThan(50); expect(v.booms).toHaveLength(0);
+    const v = pair(400), g = v.fighters[0], d = v.props[drum]; Object.assign(g, { x: d.x + 20, y: d.y + 24, fallFrom: d.y + 24, burn: 2 }); run(v, 2); expect(d.hp).toBe(0); expect(d.fuse).toBeGreaterThan(50); expect(v.booms).toHaveLength(0);
     run(v, 45); expect(d.fuse).toBeGreaterThan(0); run(v, 16); expect(d.fuse).toBe(0); expect(g.health).toBeLessThan(70);
-    const far = pair(400), h = far.fighters[0], e = far.props[drum]; Object.assign(h, { x: e.x - 40, y: e.y + 20, fallFrom: e.y + 20, burn: 2 }); run(far, 60); expect(e.fuse).toBe(0); expect(e.hp).toBeGreaterThan(0);
+    const far = pair(400), h = far.fighters[0], e = far.props[drum]; Object.assign(h, { x: e.x + 60, y: e.y + 24, fallFrom: e.y + 24, burn: 2 }); run(far, 60); expect(e.fuse).toBe(0); expect(e.hp).toBeGreaterThan(0);
     const c = pair(400), k = c.fighters[0]; Object.assign(k, { mode: 'hold', x: 60, burn: 2 }); Object.assign(c.props[2], { by: 1, go: HELD }); run(c, 2); expect(c.fires.some(q => q.on === 3)).toBe(true);
   });
   it('a fire on a crate falls to the floor when the crate is gone', () => {

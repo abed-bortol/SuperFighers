@@ -37,17 +37,21 @@ describe('boxes and drums', () => {
     const a = far(F), b = far(U | F); expect([a.p.hp, a.p.go, a.p.y]).toEqual([20, RESTS, 272]); expect(a.far).toBeGreaterThan(90); expect(b.top).toBeLessThan(a.top - 50); expect(b.far).toBeLessThan(a.far);
   });
   it('a kick pushes a box, and some kicks break it; a drum is only pushed and never breaks', () => {
-    const w = scene(BOX, 300), p = w.props[BOX], x = p.x; run(w, 1); const f = w.fighters[0]; Object.assign(f, { combo: 2, comboT: 20 }); run(w, 2, F); run(w, 60); const gone = p.x - x; expect(gone).toBeGreaterThan(20); expect(gone).toBeLessThan(80); expect([p.hp > 0, p.go, p.vx]).toEqual([true, RESTS, 0]);
+    const w = scene(BOX, 300), p = w.props[BOX], x = p.x; run(w, 1); const f = w.fighters[0]; Object.assign(f, { combo: 2, comboT: 20 }); run(w, 2, F); run(w, 60); const gone = p.x - x; expect(gone).toBeGreaterThan(20); expect(gone).toBeLessThan(110); expect([p.hp > 0, p.go, p.vx]).toEqual([true, RESTS, 0]);
     let kicks = 1; while (p.hp > 0 && kicks < 20) { f.x = p.x - 9; Object.assign(f, { combo: 2, comboT: 20 }); run(w, 2, F); run(w, 50); kicks++; } expect(kicks).toBeGreaterThan(1); expect(kicks).toBeLessThan(6);
     const v = scene(DRUM, 300), d = v.props[DRUM], g = v.fighters[0], from = d.x; for (let i = 0; i < 4; i++) { g.x = d.x - 7; Object.assign(g, { combo: 2, comboT: 20 }); run(v, 2, F); run(v, 60); } expect(d.x - from).toBeGreaterThan(60); expect([d.hp, d.fuse]).toEqual([DRUMS.hp, 0]);
+  });
+  it('a kicked box hops, bounces and comes to rest on the floor', () => {
+    const w = scene(BOX, 300), p = w.props[BOX], y = p.y; run(w, 1); Object.assign(w.fighters[0], { combo: 2, comboT: 20 }); run(w, 2, F); let top = y, ups = 0, was = 0; for (let i = 0; i < 90; i++) { step(w, [0, 0]); top = Math.min(top, p.y); if (p.vy < -20 && was >= -20) ups++; was = p.vy; }
+    expect(y - top).toBeGreaterThan(8); expect(ups).toBe(2); expect([p.y, p.vx, p.vy, p.go]).toEqual([y, 0, 0, RESTS]);
   });
   it('a kick pushes two drums that stand side by side, and stops at a wall', () => {
     const w = scene(DRUM, 300), d = w.props[DRUM], k = PROPS.findIndex((p, i) => p.drum && i !== DRUM), e = w.props[k]; Object.assign(e, { hp: DRUMS.hp, x: d.x + PROPS[DRUM].w, y: d.y }); const a = d.x, b = e.x; Object.assign(w.fighters[0], { combo: 2, comboT: 20 }); run(w, 2, F); run(w, 80);
     expect(d.x - a).toBeGreaterThan(8); expect(e.x - b).toBeGreaterThan(8); expect(e.x).toBeGreaterThanOrEqual(d.x + PROPS[DRUM].w - .01); expect([d.fuse, e.fuse, d.vx, e.vx]).toEqual([0, 0, 0, 0]);
   });
-  it('a fighter stands on a drum, can walk past it, and drops down when it is pushed away', () => {
+  it('a fighter stands on a drum, cannot walk through it, and drops down when it is gone', () => {
     const w = scene(DRUM, 300), d = w.props[DRUM], f = w.fighters[0]; run(w, 1); Object.assign(f, { x: d.x + 5, y: d.y - 30, fallFrom: d.y - 30, grounded: false }); run(w, 40); expect([f.y, f.grounded]).toEqual([d.y, true]);
-    d.x += 60; run(w, 30); expect(f.y).toBeCloseTo(d.y + PROPS[DRUM].h, 0); const v = scene(DRUM, 300), x = v.fighters[0].x; run(v, 40, R); expect(v.fighters[0].x - x).toBeGreaterThan(60);
+    d.x += 60; run(w, 30); expect(f.y).toBeCloseTo(d.y + PROPS[DRUM].h, 0); const v = scene(DRUM, 300), g = v.fighters[0]; run(v, 90, R); expect(g.x).toBeCloseTo(v.props[DRUM].x - 5, 1); run(v, 6, R | U); run(v, 60, R); expect(g.x).toBeGreaterThan(v.props[DRUM].x + 14); // but over it
   });
   it('a box breaks on a wall', () => {
     const id = MAPS.findIndex(m => m.name === 'Pump Hall'), w = newWorld(id); w.props.forEach((p, i) => { p.hp = i ? 0 : 20; }); w.fighters = [{ ...newFighter(80, 295), face: -1 }]; Object.assign(w.props[0], { x: 54, y: 277 }); run(w, 3); lift(w); expect(w.fighters[0].mode).toBe('hold'); run(w, 2, F); run(w, 40); expect(w.props[0].hp).toBe(0);
@@ -58,7 +62,7 @@ describe('boxes and drums', () => {
   });
   it('flies on under the low edge above a doorway', () => {
     const id = MAPS.findIndex(m => m.name === 'Wind Yard');
-    for (const x of [130, 145, 155, 160, 165, 170]) for (const h of [18, 20]) {
+    for (const x of [130, 145, 155, 160, 165, 170]) for (const h of [18, 24]) {
       const w = newWorld(id), k = MAPS[id].props.findIndex(p => p.h === h); w.props.forEach((p, i) => { if (i !== k) p.hp = 0; }); w.fighters = [newFighter(x, 560)]; Object.assign(w.props[k], { x: x + 6, y: 560 - h }); run(w, 3); lift(w); expect(w.fighters[0].mode).toBe('hold'); run(w, 2, F); run(w, 90);
       expect(w.props[k].x, `${x} ${h}`).toBeGreaterThan(189); // right through
       expect(w.fighters[0].health).toBeGreaterThan(80);

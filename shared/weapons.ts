@@ -68,8 +68,8 @@ export const TOUCH = 12;
 export const FIRE_LIFE = 300, BURN_ROLLS = 2, BURN_EVERY = 12, MAX_FIRES = 100;
 export const DRUM = { hp: 7, lit: 24, /** Set on fire by someone burning. */ burns: 60, chain: 8, r: 64, damage: 48 };
 export const CRATE_HP = 20;
-/** How fast a punch and a kick push a crate or drum, how it slows down on the floor, and the little hop of a kick. */
-export const SHOVE = { punch: 75, kick: 185, grip: 420, hop: 70 };
+/** How fast a punch and a kick push a crate or drum, how the floor slows it down, and how high a kick makes it hop. Landing faster than `soft` it bounces; `lands`: what is left of its speed after a throw. */
+export const SHOVE = { punch: 80, kick: 165, grip: 380, hop: 150, soft: 110, bounce: .32, lands: .45 };
 /** Throwing a crate or a drum: speed ahead and with W held, and what a crate does to whoever it hits. */
 export const BOX = { x: 270, y: -160, upX: 110, upY: -430, damage: 20, push: 60, lift: -70 };
 export const SELF_DAMAGE = 0.6; // your own explosions hurt you less

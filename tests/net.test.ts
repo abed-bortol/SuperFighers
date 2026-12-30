@@ -205,7 +205,7 @@ describe('online', () => {
   }, 9000);
   it('lifting and throwing a drum works online with delay, and the box never blinks', async () => {
     const id = MAPS.findIndex(m => m.name === 'Wind Yard'), g = await serve(id), a = await join(g.port, 80), b = await join(g.port, 80); await wait(300);
-    const k = MAPS[id].props.findIndex(p => p.drum); Object.assign(g.world.props[k], { x: 80, y: 540 }); g.world.props.forEach((p, i) => { if (i !== k) p.hp = 0; });
+    const k = MAPS[id].props.findIndex(p => p.drum); Object.assign(g.world.props[k], { x: 80, y: 536 }); g.world.props.forEach((p, i) => { if (i !== k) p.hp = 0; });
     Object.assign(g.world.fighters[0], { x: 70, y: 560, face: 1 }); Object.assign(g.world.fighters[1], { x: 235, y: 560 }); await wait(300);
     let jump = 0, last: { x: number; y: number } | undefined, held = 0, seenB = 0, boomA = 0, boomB = 0, ghost = 0;
     await play(2200, (n, now) => {

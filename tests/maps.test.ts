@@ -45,7 +45,7 @@ describe.each(MAPS.map((m, i) => [m.name, m, i] as const).slice(1))('%s', (_, m,
     for (const p of [...m.starts, m.partner]) expect(blocked(walls(w), p.x, p.y), JSON.stringify(p)).toBe(false);
     for (const p of m.spots) expect(walls(w).some(b => p.x > b.x && p.x < b.x + b.w && p.y > b.y + 2 && p.y - 6 < b.y + b.h), JSON.stringify(p)).toBe(false);
     for (const p of m.props) { expect(m.solids.some(b => p.x + 1 < b.x + b.w && p.x + p.w - 1 > b.x && p.y + 1 < b.y + b.h && p.y + p.h - 1 > b.y), 'in a wall ' + JSON.stringify(p)).toBe(false); expect(on({ x: p.x + p.w / 2, y: p.y + p.h }) || m.props.some(q => q !== p && !q.drum && Math.abs(q.y - p.y - p.h) < 1 && q.x < p.x + p.w && q.x + q.w > p.x), 'floating ' + JSON.stringify(p)).toBe(true); }
-    for (const l of m.ladders) for (const p of m.props) if (!p.drum) expect(p.x < l.x + 9 && p.x + p.w > l.x + 3 && p.y < l.y + l.h && p.y + p.h > l.y - 10, 'crate on a ladder ' + JSON.stringify([l, p])).toBe(false);
+    for (const l of m.ladders) for (const p of m.props) expect(p.x < l.x + 9 && p.x + p.w > l.x + 3 && p.y < l.y + l.h && p.y + p.h > l.y - 10, 'crate on a ladder ' + JSON.stringify([l, p])).toBe(false);
   });
   it('every ladder works in both directions', () => {
     for (const l of m.ladders) {

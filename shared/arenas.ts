@@ -6,7 +6,7 @@ const floor = (x: number, y: number, w: number, look?: Solid['look']): Solid => 
 const ladder = (x: number, y: number, h = 105): Box => ({ x, y, w: 12, h });
 const roofGlass = (y: number, ...xs: number[]): Box[] => xs.map(x => ({ x, y: y + 1, w: 40, h: 6 }));
 const crate = (x: number, floorY: number, loot?: number) => ({ x, y: floorY - 18, w: 18, h: 18, loot });
-const drum = (x: number, floorY: number) => ({ x, y: floorY - 20, w: 11, h: 20, drum: true });
+const drum = (x: number, floorY: number) => ({ x: x - 1, y: floorY - 24, w: 14, h: 24, drum: true });
 const at = (x: number, y: number) => ({ x, y });
 /** A wall 16 wide with passages at floor heights `ys`. `side`: -1 when the room is to its right, 1 when it is to its left. `edge`: at the edge of the map, which closes it. */
 function wall(x: number, top: number, bottom: number, side: -1 | 1, ys: number[], look?: Solid['look'], edge = false): Solid[] {
@@ -35,7 +35,7 @@ export const windYard: GameMap = {
   glass: [...roofGlass(245, 140, 180), { x: 512, y: 310, w: 4, h: 40 }, { x: 512, y: 520, w: 4, h: 40 }, { x: 1123, y: 520, w: 4, h: 40 }],
   hatches: hatches([[0, 560, -1], [0, 350, -1]], [[1384, 560, 1], [1384, 350, 1]]),
   props: [crate(290, 245), crate(308, 245, 9), crate(299, 227), crate(30, 455, 11), crate(350, 455), crate(480, 350, 10), crate(560, 560), crate(578, 560, 9), crate(569, 542), crate(780, 455), crate(904, 350, 9), crate(930, 560), crate(948, 560), crate(1170, 455, 10), crate(1230, 560),
-    drum(24, 245), drum(420, 455), drum(690, 560), drum(800, 560), drum(935, 455), drum(1245, 455), drum(1300, 350)],
+    drum(24, 245), drum(420, 455), drum(672, 560), drum(800, 560), drum(935, 455), drum(1245, 455), drum(1300, 350)],
   spots: [at(130, 560), at(440, 510), at(90, 300), at(360, 245), at(800, 455), at(860, 245), at(1160, 560), at(1200, 455), at(1340, 350), at(740, 560)],
 };
 
@@ -128,7 +128,7 @@ export const redCanyon: GameMap = {
   glass: [{ x: 903, y: 460, w: 4, h: 40 }, { x: 1113, y: 460, w: 4, h: 40 }, { x: 943, y: 355, w: 4, h: 40 }],
   loads: [{ x: 400, y: 260, w: 44, h: 20, top: 170, swing: 34, speed: 1.1, loot: 9, color: 'yellow' }, { x: 740, y: 330, w: 60, h: 24, top: 170, swing: 46, speed: 0.9, phase: 1.5, loot: 7, color: 'red' }],
   hatches: hatches([[0, 500, -1], [1184, 500, 1]]),
-  props: [crate(20, 290), crate(38, 290, 9), crate(29, 272), crate(190, 500), crate(270, 500, 11), crate(610, 500), crate(628, 500, 10), crate(1060, 500), crate(1078, 500, 9), crate(1060, 290), crate(820, 500), drum(210, 500), drum(310, 500), drum(600, 395), drum(1050, 395), drum(1140, 500), drum(480, 500)],
+  props: [crate(20, 290), crate(38, 290, 9), crate(29, 272), crate(190, 500), crate(270, 500, 11), crate(610, 500), crate(628, 500, 10), crate(1060, 500), crate(1078, 500, 9), crate(1060, 290), crate(820, 500), drum(210, 500), drum(310, 500), drum(570, 395), drum(1050, 395), drum(1140, 500), drum(480, 500)],
   spots: [at(130, 500), at(200, 290), at(400, 500), at(560, 290), at(540, 395), at(720, 500), at(880, 395), at(960, 500), at(980, 290), at(1155, 445)],
 };
 

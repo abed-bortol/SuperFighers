@@ -7,7 +7,7 @@ export type Solid = Box & { look?: 'deck' | 'pipe' | 'container' | 'ground' | 'b
 export interface Hatch { x: number; y: number; side: -1 | 1; to: number }
 /** Something hanging from the crane. x and y are its place in the middle of a swing, `top` is where its cable starts. */
 export type Load = Box & { top: number; swing: number; speed: number; phase?: number; loot?: number; color?: string };
-/** Things that break. Crates are solid; fighters walk past drums, which explode. Loot is an item kind. */
+/** Things that break. All are solid. Drums explode. Loot is an item kind. */
 export type Breakable = Box & { drum?: boolean; loot?: number };
 export interface Start { x: number; y: number; face?: 1 | -1 }
 export interface GameMap {
@@ -73,7 +73,7 @@ export const cargo = (tick: number) => hang(LOADS[0], tick);
 export const PROPS: Breakable[] = [
   { x: 44, y: 162, w: 18, h: 18, loot: 9 }, { x: 62, y: 162, w: 18, h: 18 }, { x: 53, y: 144, w: 18, h: 18, loot: 11 }, // on the tower roof
   { x: 538, y: 102, w: 18, h: 18, loot: 10 }, // under the crane
-  { x: 694, y: 270, w: 11, h: 20, drum: true }, { x: 706, y: 270, w: 11, h: 20, drum: true }, { x: 290, y: 270, w: 11, h: 20, drum: true },
+  { x: 692, y: 266, w: 14, h: 24, drum: true }, { x: 706, y: 266, w: 14, h: 24, drum: true }, { x: 290, y: 266, w: 14, h: 24, drum: true },
 ];
 
 export const SPOTS: GameMap['spots'] = [
@@ -112,7 +112,7 @@ const craneDeck: GameMap = {
   props: [
     { x: 172, y: 307, w: 18, h: 18 }, { x: 190, y: 307, w: 18, h: 18, loot: 11 }, { x: 181, y: 289, w: 18, h: 18, loot: 9 }, // office roof
     { x: 640, y: 97, w: 18, h: 18, loot: 10 }, { x: 34, y: 202, w: 18, h: 18 }, { x: 792, y: 412, w: 18, h: 18, loot: 9 }, { x: 612, y: 252, w: 18, h: 18 },
-    { x: 274, y: 410, w: 11, h: 20, drum: true }, { x: 286, y: 410, w: 11, h: 20, drum: true }, { x: 545, y: 410, w: 11, h: 20, drum: true }, { x: 474, y: 305, w: 11, h: 20, drum: true }, { x: 720, y: 305, w: 11, h: 20, drum: true },
+    { x: 271, y: 406, w: 14, h: 24, drum: true }, { x: 285, y: 406, w: 14, h: 24, drum: true }, { x: 543, y: 406, w: 14, h: 24, drum: true }, { x: 472, y: 301, w: 14, h: 24, drum: true }, { x: 718, y: 301, w: 14, h: 24, drum: true },
   ],
   spots: [
     { x: 160, y: 430 }, { x: 385, y: 220 }, { x: 170, y: 115 }, { x: 575, y: 430 }, { x: 600, y: 270 }, { x: 742, y: 325 },

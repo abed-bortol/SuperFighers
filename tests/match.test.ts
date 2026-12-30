@@ -28,7 +28,7 @@ describe('a match', () => {
     const w = newMatch(1, [0, 0, 0], 0, false, 7, true), brains = [0, 1, 2].map(() => newBrain(2)), seen = new Set([w.map]); expect(w.map).toBe(1);
     for (let n = 1; n <= 24; n++) {
       const was = w.map; for (let i = 0; i < READY_TICKS + 150; i++) step(w, brains.map((b, k) => botInput(w, k, b)));
-      w.fighters[1].health = w.fighters[2].health = 0; w.fighters[0].health = Math.max(1, w.fighters[0].health); for (let i = 0; i < 700 && w.match!.round === n; i++) step(w, []);
+      for (const f of [w.fighters[1], w.fighters[2]]) Object.assign(f, { health: 0, mode: 'ko' }); w.fighters[0].health = Math.max(1, w.fighters[0].health); for (let i = 0; i < 700 && w.match!.round === n; i++) step(w, []);
       expect(w.match).toMatchObject({ phase: READY, round: n + 1 }); expect(w.map).not.toBe(was); expect(w.map).not.toBe(PRACTICE); expect(w.broken).toHaveLength(MAPS[w.map].glass.length); seen.add(w.map);
       for (const f of w.fighters) expect(MAPS[w.map].starts.some(p => Math.abs(p.x - f.x) < 1)).toBe(true);
     }
