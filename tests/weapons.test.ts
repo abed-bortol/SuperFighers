@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HELD, flamePath, itemNear, mapOf, explode } from '../shared/arms.ts';
+import { HELD, flyDrop, itemNear, spurt, mapOf, explode } from '../shared/arms.ts';
 import { MAPS, PROPS, SPOTS, cargo } from '../shared/map.ts';
 import { FIGHT, newMatch, seaOf } from '../shared/match.ts';
 import { packWorld, unpackWorld } from '../shared/protocol.ts';
@@ -102,9 +102,9 @@ describe('guns', () => {
       expect([target, from, up, o.mode, q.mode, far.health]).toEqual([target, from, up, 'ko', 'ko', 100]);
     }
   });
-  it('the flamethrower reaches 150 steps away on flat ground, not 260, and uses 5 a press', () => {
+  it('the flamethrower reaches 8 fighters far on flat ground, not 11, and uses 5 a press', () => {
     const w = pair(40, FLAMER), [f, o] = w.fighters; tap(w, H, 60); expect(o.burn).toBeGreaterThan(0); expect(o.health).toBeLessThanOrEqual(90); expect(f.ammo).toBe(40); expect(w.fires.length).toBeGreaterThan(0);
-    const v = pair(100, FLAMER); tap(v, H, 60); expect(v.fighters[1].burn).toBeGreaterThan(0); const mid = pair(150, FLAMER); tap(mid, H, 60); expect(mid.fighters[1].burn).toBeGreaterThan(0); const far = pair(260, FLAMER); tap(far, H, 60); expect([far.fighters[1].health, far.fighters[1].burn]).toEqual([100, 0]);
+    const v = pair(100, FLAMER); tap(v, H, 60); expect(v.fighters[1].burn).toBeGreaterThan(0); const mid = pair(190, FLAMER); tap(mid, H, 60); expect(mid.fighters[1].burn).toBeGreaterThan(0); const far = pair(275, FLAMER); tap(far, H, 60); expect([far.fighters[1].health, far.fighters[1].burn]).toEqual([100, 0]);
   });
   it('every gun holds what it should', () => { expect([PISTOL, SMG, RIFLE, MAGNUM, SNIPER, RPG, FLAMER].map(g => GUNS[g]!.ammo)).toEqual([15, 25, 20, 8, 5, 3, 45]); });
   it('a full flamethrower gives nine whole bursts, the last as long as the first', () => {
@@ -115,7 +115,8 @@ describe('guns', () => {
   it('what the flame touches burns for five seconds: floor, wall, thin floor, crate and crane load', () => {
     const flame = (x: number, y: number, aim: number, face: 1 | -1 = 1) => { const w = pair(500, FLAMER, x), f = w.fighters[0]; w.fighters[1].x = 20; w.fighters[1].safeT = 1e6; Object.assign(f, { x, y, face, fallFrom: y }); run(w, 2, H); f.aim = aim; run(w, 42); return w; };
     let w = flame(80, 290, 0); expect(w.fires.length).toBeGreaterThan(3); expect(w.fires.every(q => q.y === 290 && q.x > 95 && q.x < 280)).toBe(true); expect(w.fighters[0].burn).toBe(0);
-    const left = Math.max(...w.fires.map(q => q.t)); expect(left).toBeGreaterThan(285); run(w, left - 2); expect(w.fires.length).toBeGreaterThan(0); run(w, 3); expect(w.fires).toHaveLength(0);
+    run(w, 70); expect(w.fuel).toHaveLength(0); // everything has landed
+    const left = Math.max(...w.fires.map(q => q.t)); expect(left).toBeGreaterThan(215); run(w, left - 2); expect(w.fires.length).toBeGreaterThan(0); run(w, 3); expect(w.fires).toHaveLength(0);
     w = flame(640, 290, 0); expect(w.fires.some(q => q.x > 665 && q.x <= 672 && q.y < 285)).toBe(true); // the cabin wall
     w = flame(150, 235, 80); expect(w.fires.some(q => q.y === 180)).toBe(true); // the roof, from below
     w = flame(120, 180, 0, -1); expect(w.props[1].hp).toBeLessThan(20); // crates
@@ -123,11 +124,16 @@ describe('guns', () => {
     const q = w.fires.find(q => q.on === -1)!; expect(q).toBeTruthy(); const gap = q.x - cargo(w.tick).x; run(w, 60); expect(q.x - cargo(w.tick).x).toBeCloseTo(gap, 3);
   });
   it('fired into the air the flame bends down to the nearest ground below and burns there', () => {
-    const w = newWorld(), solid = [...mapOf(w).solids, ...mapOf(w).platforms]; let landed = 0;
-    for (const m of MAPS.keys()) { const v = newWorld(m); for (const [x, y] of mapOf(v).starts.map(s => [s.x, s.y])) for (const face of [1, -1]) for (const aim of [0, 30, 60]) {
-      const a = aim * Math.PI / 180, p = flamePath(v, x, y - 16, Math.cos(a) * face, -Math.sin(a)), [ex, ey] = p.at.at(-1)!; expect(p.on !== undefined || ex < 4 || ex > mapOf(v).w - 4 || ey > seaOf(v) - 4, `${m} ${x} ${aim}`).toBe(true); if (p.on === 0) landed++;
+    let landed = 0;
+    for (const m of MAPS.keys()) { const v = newWorld(m); for (const { x, y } of mapOf(v).starts) for (const face of [1, -1]) for (const aim of [0, 30, 60]) {
+      const a = aim * Math.PI / 180, p = spurt(x, y - 16, [Math.cos(a) * face, -Math.sin(a)], 660); let end; for (let n = 0; n < 700 && !end; n++) { const q = flyDrop(v, p); if (q?.over) end = q; }
+      expect(end, `${m} ${x} ${aim}`).toBeTruthy(); if (end!.y < 9999) landed++;
     } }
-    expect(landed).toBeGreaterThan(50); expect(solid.length).toBeGreaterThan(5);
+    expect(landed).toBeGreaterThan(50);
+    // over an edge it falls on, and leaves no fire standing in the air
+    const edge = pair(500, FLAMER, 470), e = edge.fighters[0]; Object.assign(e, { x: 470, y: 220, fallFrom: 220, face: -1 }); run(edge, 1); run(edge, 2, H); for (let i = 0; i < 200; i++) { run(edge, 1); for (const q of edge.fires) if (!q.on) expect([...mapOf(edge).solids, ...mapOf(edge).platforms].some(b => q.x >= b.x - 4 && q.x <= b.x + b.w + 4 && q.y >= b.y - 3 && q.y <= b.y + b.h + 3), `${q.x} ${q.y}`).toBe(true); }
+    // what already flies keeps its way when the gun turns
+    const turn = pair(500, FLAMER); run(turn, 2, H); run(turn, 6); const p = turn.fuel[0], way = Math.sign(p.vx); expect(turn.fuel.length).toBeGreaterThan(2); turn.fighters[0].face = -1; run(turn, 3); expect(Math.sign(p.vx)).toBe(way);
     const high = pair(500, FLAMER, 470), f = high.fighters[0]; Object.assign(f, { x: 470, y: 185, fallFrom: 185 }); run(high, 1); const top = f.y; run(high, 2, H); run(high, 70); expect(high.fires.some(q => q.y > top + 40)).toBe(true);
   });
   it('a burning fighter sets the crate they touch or carry on fire, and a drum explodes a second later', () => {

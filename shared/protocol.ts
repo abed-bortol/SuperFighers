@@ -6,7 +6,7 @@ import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
 /** How many fighters there are to pick from. */
 export const CREWS = 13;
-export const VERSION = 44;
+export const VERSION = 45;
 export const MAX_PLAYERS = 8;
 /** Ticks between two pictures of the game: 60 a second at home, 30 on the internet, where the server is small. */
 export const EVERY = { home: 1, hosted: 2 };
@@ -100,7 +100,7 @@ export const packWorld = (w: World) => ({
 /** Browsers get only the items they can see, and never decide who takes them. */
 const unpackRoom = ([shots, fires, items, props, booms, loads]: number[][][]): Omit<Room, 'broken' | 'map'> => ({
   shots: shots.map(([id, owner, kind, x, y, vx, vy, t, stuck, ox, oy]) => ({ id, owner, kind, x, y, vx, vy, t, stuck, ox, oy })),
-  fires: fires.map(([x, y, t]) => ({ x, y, t })),
+  fuel: [], fires: fires.map(([x, y, t]) => ({ x, y, t })),
   dice: 0, items: items.map(([kind, x, y, n, left]) => ({ kind, x, y, n, t: 0, left })),
   props: props.map(([x, y, vx, vy, hp, fuse, by, go]) => ({ x, y, vx, vy, hp, fuse, by, go })),
   loads: loads.map(([hp, x, y, was, vy]) => ({ hp, x, y, was, vy })),

@@ -25,7 +25,7 @@ export const RESTS = 0, DROPPED = 1, FLIES = 2, HELD = 3;
 export interface Boom { id: number; owner: number; x: number; y: number; r: number; t: number }
 /** A crane load. hp above 0: its cable holds; 0: it is falling, with x, y, vy and the height a tick before; -1: gone. */
 export interface Hung { hp: number; x: number; y: number; was: number; vy: number }
-export interface Room { map: number; loads: Hung[]; broken: boolean[]; shots: Shot[]; fires: Fire[]; items: Item[]; props: Prop[]; booms: Boom[];
+export interface Room { map: number; loads: Hung[]; broken: boolean[]; shots: Shot[]; /** Only the server knows it; browsers show drops of their own. */ fuel: Fuel[]; fires: Fire[]; items: Item[]; props: Prop[]; booms: Boom[];
   /** Moves on with every random choice, so the same start always gives the same weapons. */
   dice: number }
 
@@ -37,7 +37,7 @@ function empty(w: World, q: Item) { q.left = 0; q.t = pause(chance(w.dice++, 11)
 export const mapOf = (w: { map: number }) => MAPS[w.map];
 export const freshRoom = (map = 0, dice = 1): Room => ({
   dice: dice + 100,
-  map, loads: MAPS[map].loads.map(() => ({ hp: W.LOAD.cable, x: 0, y: 0, was: 0, vy: 0 })), broken: MAPS[map].glass.map(() => false), shots: [], fires: [], booms: [],
+  map, loads: MAPS[map].loads.map(() => ({ hp: W.LOAD.cable, x: 0, y: 0, was: 0, vy: 0 })), broken: MAPS[map].glass.map(() => false), shots: [], fuel: [], fires: [], booms: [],
   items: MAPS[map].spots.map((s, i) => ({ kind: W.PISTOL, x: s.x, y: s.y, n: 1, t: pause(chance(dice + i, 11)), left: 0 })),
   props: MAPS[map].props.map(p => ({ x: p.x, y: p.y, vx: 0, vy: 0, by: 0, go: RESTS, hp: p.drum ? W.DRUM.hp : W.CRATE_HP, fuse: 0 })),
 });
@@ -128,12 +128,8 @@ export function shoot(w: World, f: Fighter, i: number, full: boolean) {
     return;
   }
   if (!full) return;
-  // Flamethrower. The burning fuel needs a moment to get far: each shot of a burst reaches further than the one before
-  const steps = Math.round((g.burst! - f.burst + 1) * g.cool / 60 * W.FLAME.speed) + 8, path = flamePath(w, f.x, y, ux, uy, steps);
-  w.fighters.forEach((o, j) => { const at = spot(w, i, j); if (j !== i && canShoot(o) && path.at.some(([x, yy], n) => { const r = flameWidth(n) * .7; return Math.abs(x - at.x) < HALF + r && yy > at.y - at.tall - r && yy < at.y + r; })) { wound(w, o, W.FLAME.damage, ux * 10); o.burn = W.BURN_ROLLS; } });
-  mapOf(w).props.forEach((_, k) => { if (w.props[k].hp > 0 && path.at.some(([x, yy]) => inside(x, yy, crate(w, k), 4))) damageProp(w, k, 2); });
-  // Everything it touches catches fire: floors, walls, crates and the crane load
-  for (const off of [0, -1, 1]) { const [vx, vy] = off ? way(f.aim + off * W.FLAME.angle) : [ux, uy]; scorch(w, off ? flamePath(w, f.x, y, vx, vy, steps) : path); }
+  // Flamethrower: each shot throws a few drops of burning fuel, which fly and fall by themselves from now on
+  for (let k = 0; k < W.FUEL.drops; k++) { const luck = chance(f.shotN * 7 + k, i); w.fuel.push({ ...spurt(f.x, y, way(f.aim + (chance(f.shotN * 7 + k, i + 9) - .5) * 2 * W.FUEL.angle), W.FUEL.speed * (1 - luck * .22)), owner: i, first: !k, met: 0 }); }
 }
 
 /** Throw what is in the other hand, at the angle aimed. Holding the button longer throws further. */
@@ -157,7 +153,7 @@ export function stepArms(w: World, only?: Set<number>) {
   if (!full) return;
   pellets.forEach((n, i) => { const o = w.fighters[i]; if (n && Math.abs(n) >= W.PELLETS.knock && o.mode !== 'ko') hurt(w, o, 0, Math.sign(n), { x: 200, y: -150 }); });
   for (const b of w.booms) b.t--; w.booms = w.booms.filter(b => b.t > 0);
-  stepFires(w);
+  stepFuel(w); stepFires(w);
   for (const f of w.fighters) if (f.active && f.mode === 'ko' && f.gun > 1) { drop(w, f.gun, f.ammo, f.x, f.y - 2); f.gun = 0; f.ammo = 0; }
   for (const f of w.fighters) if (f.active && f.mode === 'move' && f.grounded) pickUp(w, f, true, true);
   w.items = w.items.filter((q, i) => {
@@ -373,33 +369,44 @@ function stepProps(w: World, only?: Set<number>) {
   });
 }
 
-/** The way of burning fuel, one point a step, and what stopped it. It flies almost straight at first, then falls to the nearest ground. */
-export interface FlamePath { at: [number, number][]; /** 0: a floor or wall, below 0: a crane load, above 0: a crate. Nothing when it is still in the air or fell in the sea. */ on?: number; box?: Box }
-export function flamePath(w: World, x: number, y: number, ux: number, uy: number, steps = 700): FlamePath {
-  const { solids, platforms, props, w: width } = mapOf(w), at: [number, number][] = [[x, y]], sea = seaOf(w), F = W.FLAME; let vx = ux, vy = uy;
-  for (let n = 1; n <= steps; n++) {
-    const late = n > F.straight, py = y; vy = Math.min(1.4, vy + (late ? F.fall : F.drop)); if (late) vx *= .95;
-    x += vx * 2; y += vy * 2; if (x < 0 || x > width || y > sea) return { at };
-    const box = solids.find(b => inside(x, y, b)) ?? (vy > 0 ? platforms.find(b => inside(x, y, b, .5) && py <= b.y + .5) : undefined); if (box) return { at, on: 0, box };
-    const load = loadHere(w, x, y); if (load >= 0) return { at, on: -1 - load, box: loadAt(w, load)! };
-    const c = props.findIndex((p, q) => !p.drum && w.props[q].hp > 0 && inside(x, y, crate(w, q))); if (c >= 0) return { at, on: c + 1, box: crate(w, c) };
-    at.push([x, y]);
+/** Burning fuel in the air: quick at first, slowed down by the air, then it falls and slides a little over the ground. */
+export interface Drop { x: number; y: number; vx: number; vy: number; /** Ticks since it left the gun, and since it touched the ground. */ t: number; low: number }
+/** `met`: which fighters and drums it touched already. Only the `first` of a shot takes health. */
+export interface Fuel extends Drop { owner: number; first: boolean; met: number }
+export const spurt = (x: number, y: number, [ux, uy]: number[], speed: number): Drop => ({ x, y, vx: ux * speed, vy: uy * speed, t: 0, low: 0 });
+/** What a drop touched in this tick. `on` as in Fire. */
+export interface Landing { on: number; x: number; y: number; /** It is used up. */ over: boolean }
+/** One tick of a drop. Changes only the drop, so that browsers can show the same flight. */
+export function flyDrop(w: World, p: Drop): Landing | undefined {
+  const { solids, platforms, props, w: width } = mapOf(w), slow = Math.exp(-W.FUEL.air * DT), n = Math.max(1, Math.ceil(Math.hypot(p.vx, p.vy) * DT / 3)); p.t++; let stands = false;
+  p.vx *= slow; p.vy = (p.vy + W.FUEL.gravity * DT) * slow; let landing: Landing | undefined;
+  for (let k = 0; k < n; k++) {
+    const x = p.x, y = p.y; p.x += p.vx * DT / n; const way = passage(w, x, p.x, y); if (way) { p.x += way.dx; p.y += way.dy; p.vx *= way.turn; continue; }
+    if (p.x < 0 || p.x > width) return { on: 0, x, y: 1e4, over: true };
+    if (solids.some(b => inside(p.x, y, b))) { p.x = x; landing = { on: 0, x, y, over: false }; p.vx = 0; } // runs down the wall
+    p.y += p.vy * DT / n; if (p.y > seaOf(w)) return { on: 0, x: p.x, y: 1e4, over: true };
+    const floor = solids.find(b => inside(p.x, p.y, b)) ?? (p.vy > 0 ? platforms.find(b => inside(p.x, p.y, b) && y <= b.y + 1) : undefined);
+    if (floor) { if (p.vy > 0) { p.y = floor.y; stands = true; if (!p.low) landing = { on: 0, x: p.x, y: floor.y, over: false }; } else { p.y = y; landing = { on: 0, x: p.x, y, over: false }; } p.vy = 0; }
+    const load = loadHere(w, p.x, p.y); if (load >= 0) { const b = loadAt(w, load)!, top = y <= b.y + 2; return { on: -1 - load, x: top ? p.x : x, y: top ? b.y : y, over: true }; }
+    const c = props.findIndex((q, i) => !q.drum && w.props[i].hp > 0 && inside(p.x, p.y, crate(w, i))); if (c >= 0) return { on: c + 1, x: p.x, y: p.y, over: true };
   }
-  return { at };
+  p.low = stands ? p.low + 1 : 0; // over an edge it falls again
+  if (p.low > 1 && Math.abs(p.vx) < 14 || p.low > 50 || p.t > 600) return { on: 0, x: p.x, y: p.y, over: true };
+  return landing;
 }
-/** Half the width of the flame after so many steps. */
-export const flameWidth = (n: number) => { const s = Math.min(1, n / W.FLAME.straight); return 1.3 + s * 13 * (1 - .25 * s); };
-/** Set alight what a flame touches on its way and where it ends. */
-function scorch(w: World, { at, on, box }: FlamePath) {
-  const { glass, platforms, solids } = mapOf(w); let [px, py] = at[0];
-  at.forEach(([x, y], n) => {
-    glass.forEach((b, q) => { if (!w.broken[q] && inside(x, y, b, 2)) w.broken[q] = true; });
-    const thin = platforms.find(b => inside(x, y, b)); if (thin) flame(w, x, thin.y, W.FIRE_LIFE); // from below through a thin floor, which burns on top
-    if (n % 4 === 0 && n > 11) { const low = [...solids, ...platforms].find(b => x > b.x && x < b.x + b.w && b.y >= y && b.y < y + flameWidth(n) + 2); if (low) flame(w, x, low.y, W.FIRE_LIFE); } // it licks over the floor just below
-    px = x; py = y;
+/** The rules for burning fuel: it hurts and lights whoever it meets, and what it lands on. */
+function stepFuel(w: World) {
+  const { glass, platforms, props } = mapOf(w);
+  w.fuel = w.fuel.filter(p => {
+    const { x, y } = p, landing = flyDrop(w, p), jumped = Math.hypot(p.x - x, p.y - y) > 40, r = Math.min(9, 3 + p.t * .5), x0 = Math.min(jumped ? p.x : x, p.x) - r, x1 = Math.max(jumped ? p.x : x, p.x) + r, y0 = Math.min(jumped ? p.y : y, p.y) - r, y1 = Math.max(jumped ? p.y : y, p.y) + r;
+    glass.forEach((b, q) => { if (!w.broken[q] && x1 - r > b.x - 2 && x0 + r < b.x + b.w + 2 && y1 - r > b.y - 2 && y0 + r < b.y + b.h + 2) w.broken[q] = true; });
+    w.fighters.forEach((o, j) => { if (j === p.owner || p.met & 1 << j || !canShoot(o)) return; const at = spot(w, p.owner, j); if (at.x + HALF < x0 || at.x - HALF > x1 || at.y < y0 || at.y - at.tall > y1) return; p.met |= 1 << j; o.burn = W.BURN_ROLLS; if (p.first) wound(w, o, W.FUEL.damage, Math.sign(p.vx) * 10); });
+    props.forEach((d, i) => { if (d.drum && w.props[i].hp > 0 && !(p.met & 256 << i) && x1 > w.props[i].x && x0 < w.props[i].x + d.w && y1 > w.props[i].y && y0 < w.props[i].y + d.h) { p.met |= 256 << i; damageProp(w, i, 1); } });
+    const thin = platforms.find(b => p.vy < 0 && y0 + r < b.y + b.h && y1 - r > b.y); if (thin) flame(w, p.x, thin.y, W.FIRE_LIFE); // from below through a thin floor, which burns on top
+    if (landing && landing.y < 9999) { if (landing.on > 0) ignite(w, landing.on - 1); else flame(w, landing.x, landing.y, W.FIRE_LIFE, landing.on); }
+    else if (p.low && p.low % 9 === 0) flame(w, p.x, p.y, W.FIRE_LIFE); // a trail where it slides
+    return !landing?.over;
   });
-  if (!box || on === undefined) return;
-  if (on > 0) ignite(w, on - 1); else { const top = py <= box.y + .5; flame(w, top ? Math.max(box.x + 1, Math.min(box.x + box.w - 1, px)) : px, top ? box.y : py, W.FIRE_LIFE, on); } // on top when it came from above, otherwise on the side it reached
 }
 /** A crate catches fire. A fuel drum starts to burn, and a moment later it explodes. */
 function ignite(w: World, i: number) {

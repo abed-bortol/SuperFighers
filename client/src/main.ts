@@ -3,7 +3,7 @@ import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite }
 import { CRANE_DECK, MAPS, RANDOM_MAP, arenaFor, randomArena, type Box } from '../../shared/map.ts';
 import { ESCAPE, STRIKES } from '../../shared/melee.ts';
 import { BLINKS, GUN_OUT, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, TAKE_REACH, itemName } from '../../shared/weapons.ts';
-import { HELD, itemNear, loadAt, muzzleY, throwSpeed, flamePath } from '../../shared/arms.ts';
+import { HELD, itemNear, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
 import { Flames } from './fire.ts';
 import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type World } from '../../shared/sim.ts';
@@ -129,7 +129,7 @@ const propBox = new Container(), things = new Container(), guns = heroes.map(() 
 const pool: Sprite[] = []; let used = 0;
 const place = (t: Texture, x: number, y: number, ax: number, ay: number, turn = 0) => { const s = pool[used++] ??= things.addChild(new Sprite()); s.visible = true; s.texture = t; s.anchor.set(ax, ay); s.position.set(x, y); s.rotation = turn; s.scale.set(1); s.alpha = 1; return s; };
 guns.forEach(g => { g.visible = false; }); crowd.addChild(...guns);
-const flames = new Graphics(), fire = new Flames(MAX_PLAYERS), swarm = new Swarm(2600), cloth = new Swarm(6000), birds = new Swarm(1200), smears = new Container();
+const flames = new Graphics(), fire = new Flames(MAX_PLAYERS, app.renderer), swarm = new Swarm(2600), cloth = new Swarm(6000), birds = new Swarm(1200), smears = new Container();
 view.addChildAt(birds.mesh, 1); view.addChild(propBox, smears, things, fire.back, cloth.mesh, crowd, fire.front, flames, fx, frontSea, deep, swarm.mesh);
 
 /** What a map looks like: painted the first time it is shown. */
@@ -286,9 +286,9 @@ function drawThings(t: Things, dt: number, now: number, shown: Shown[], near: Sh
 function burn(t: Things, now: number, dt: number, shown: Shown[]) {
   const burning = shown.filter(s => s.f.burn && s.f.mode !== 'ko').map(({ slot, f }) => { const h = heroes[slot]; return { slot, x: h.x, y: h.y, face: Math.sign(h.scale.x) || 1, turn: h.rotation, burn: f.burn, texture: h.texture }; });
   const streams = shown.filter(s => { const m = memory.get(s.slot)!; return m.gun === FLAMER && m.fired > (GUN_OUT - 8) / 60 && s.f.mode !== 'attack' && s.f.mode !== 'ko'; }).map(({ slot, f, x, y }) => {
-    const a = f.aim * Math.PI / 180, way = flamePath(world, x, y + muzzleY(f) - f.y, Math.cos(a) * f.face, -Math.sin(a)); return { slot, at: way.at, stopped: way.on !== undefined, inside: Math.round((AIM_HAND + barrel(FLAMER)) / 2) };
+    const a = f.aim * Math.PI / 180, ux = Math.cos(a) * f.face, uy = -Math.sin(a), far = AIM_HAND + barrel(FLAMER); return { slot, x: x + ux * far, y: y + muzzleY(f) - f.y + uy * far, ux, uy };
   });
-  fire.draw(t.fires, t.props, here, burning, streams, now, dt, still, fancy(), swarm);
+  const z = view.scale.x; fire.draw(world, { x: -view.x / z, y: -view.y / z, w: app.screen.width / z, h: app.screen.height / z }, t.fires, t.props, here, burning, streams, now, dt, still, fancy(), swarm);
 }
 /** The weapon in a fighter's hands. Guns only come out to aim and shoot. */
 function drawGun(s: Shown) {
@@ -336,6 +336,7 @@ function lamps(now: number, t: Things | undefined, shown: Shown[]): Light[] {
   for (const s of shown) { const f = s.f, m = memory.get(s.slot)!, a = f.aim * Math.PI / 180, far = AIM_HAND + (m.gun ? barrel(m.gun) : 0); if (m.fired > GUN_OUT / 60 - .07 && m.gun) out.push({ x: s.x + Math.cos(a) * f.face * far, y: s.y + muzzleY(f) - f.y - Math.sin(a) * far, reach: 130, color: hex('#ffd890', still ? .8 : 2) }); if (f.burn && f.mode !== 'ko') out.push({ x: s.x, y: s.y - 14, reach: 90, color: hex('#ff9a40', .7 * wave(s.slot)) }); }
   for (const s of t?.shots ?? []) if (s.kind === S_ROCKET) out.push({ x: s.x, y: s.y, reach: 110, color: hex('#ffb060', 1.6) });
   const near: Light[] = []; for (const q of t?.fires ?? []) if (!near.some(l => Math.hypot(l.x - q.x, l.y - q.y) < 26)) near.push({ x: q.x, y: q.y - 7, reach: 95, color: hex('#ff8a38', 1.05 * wave(q.x) * Math.min(1, q.t / 40)) }); out.push(...near.slice(0, 7));
+  const air: Light[] = []; for (const p of fire.flying) if (air.length < 4 && !air.some(l => Math.hypot(l.x - p.x, l.y - p.y) < 45)) air.push({ x: p.x, y: p.y, reach: 100, color: hex('#ff9a40', .3 + .8 * p.heat) }); out.push(...air);
   art.FLOODS[here].forEach(([x, y, reach, lean]) => { const l = Math.hypot(lean, reach); out.push({ x, y: y + 6, reach: reach * 1.3, color: hex('#ffdc9a', .8), beam: [lean / l, reach / l, .955] }); });
   art.LAMPS[here].forEach(([x, y], i) => { const dim = !still && i % 5 === 3 && Math.sin(now / 90) + Math.sin(now / 37) > 1.5 ? .35 : 1; out.push({ x, y: y + 14, reach: 125, color: hex(warm, 1.1 * dim) }); });
   return out;
