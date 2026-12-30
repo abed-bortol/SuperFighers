@@ -72,7 +72,10 @@ function damageCable(w: World, i: number, amount: number) {
 /** Out because a container fell on them. */
 export const crushed = (w: World, slot: number) => w.fighters[slot].mode === 'ko' && w.loads.some(s => (s.hit ?? 0) & 1 << slot);
 /** Died while on fire. */
-export const burnedOut = (f: Fighter) => f.mode === 'ko' && f.burn !== 0;
+export const burnedOut = (f: Fighter) => f.mode === 'ko' && f.burn !== 0 && f.burn !== BLOWN;
+/** `burn` of somebody a rocket killed: nothing but pieces is left of them. */
+const BLOWN = -2;
+export const inPieces = (w: World, slot: number) => crushed(w, slot) || (w.fighters[slot].mode === 'ko' && w.fighters[slot].burn === BLOWN);
 export const lies = (s: Hung) => !s.hp && !!s.landed;
 /** Loads that were cut loose fall, crush whoever is below and stay where they land. Browsers predict the fall, not the damage. */
 export function stepLoads(w: World, full: boolean) {
@@ -198,6 +201,7 @@ function ride(w: World, s: Shot, full: boolean): boolean {
     for (let d = 0; d < 20 && walls(w).some(b => o.x + HALF > b.x && o.x - HALF < b.x + b.w && o.y > b.y && o.y - heightOf(o) < b.y + b.h); d++) { o.y -= Math.abs(uy) > 0.4 ? Math.sign(uy) : 1; o.x -= Math.abs(ux) > 0.4 ? Math.sign(ux) : 0; }
     const x = s.x + ux * 8, y = s.y + uy * 8, close = w.fighters.filter(q => q === met || q !== o && canHit(q) && Math.hypot(q.x - x, middle(q) - y) < W.RIDE.takes && clear(w, s.x, s.y, q.x, middle(q)));
     hurt(w, o, 999, -o.face, { x: 120, y: -200 }); for (const q of close) hurt(w, q, 999, Math.sign(q.x - x) || o.face, { x: 200, y: -220 });
+    for (const q of [o, ...close]) q.burn = BLOWN;
   }
   s.owner = -1; burst(w, s, full); return false; // nobody gets the discount for their own rocket
 }
@@ -260,7 +264,7 @@ function stepShot(w: World, s: Shot, full: boolean, pellets: number[]): boolean 
   return s.x > -40 && s.x < mapOf(w).w + 40 && s.y < seaOf(w) + 12 && s.y > -400;
 }
 
-const burst = (w: World, s: Shot, full: boolean) => { const b = W.SHOTS[s.kind].blast!; explode(w, s.id, s.owner, s.x, s.y, b.r, b.damage, full); };
+const burst = (w: World, s: Shot, full: boolean) => { const b = W.SHOTS[s.kind].blast!, up = w.fighters.filter(o => o.active && o.mode !== 'ko'); explode(w, s.id, s.owner, s.x, s.y, b.r, b.damage, full); if (s.kind === W.S_ROCKET) for (const o of up) if ((o.mode as Mode) === 'ko') o.burn = BLOWN; };
 
 /** `up`: how high on the body it hit, 0 at the feet and 1 at the top. */
 export const hitDamage = (k: W.ShotKind, up: number) => up > 0.7 ? k.head ?? k.damage : up < 0.36 ? k.legs ?? k.damage : k.damage;
@@ -482,7 +486,7 @@ function stepFires(w: World) {
   // and so does any crate or drum they touch or carry
   w.fighters.forEach((o, j) => { if (lit[j]) mapOf(w).props.forEach((d, i) => { const p = w.props[i]; if (p.hp > 0 && (p.go === HELD ? p.by === j + 1 : Math.abs(p.x + d.w / 2 - o.x) < HALF + d.w / 2 + 3 && o.y > p.y - 2 && o.y - heightOf(o) < p.y + d.h + 2)) ignite(w, i); }); });
   for (const o of w.fighters) if (o.active && o.burn) {
-    if (o.mode === 'ko') o.burn = -1; // died on fire: only for the eye from now on
+    if (o.mode === 'ko') o.burn = Math.min(o.burn, -1); // died on fire: only for the eye from now on
     else if (w.tick % W.BURN_EVERY === 0) wound(w, o, 1, 0); // until they have rolled enough, see smother
   }
 }

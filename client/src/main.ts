@@ -3,7 +3,7 @@ import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite }
 import { CRANE_DECK, MAPS, RANDOM_MAP, arenaFor, randomArena, type Box } from '../../shared/map.ts';
 import { ESCAPE, STRIKES } from '../../shared/melee.ts';
 import { BLINKS, GUN_OUT, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, TAKE_REACH, itemName } from '../../shared/weapons.ts';
-import { type Prop, FLIES, HELD, burnedOut, crushed, itemNear, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
+import { type Prop, FLIES, HELD, burnedOut, inPieces, itemNear, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
 import { Bursts } from './burst.ts';
 import { charred, embers } from './char.ts';
 import { Flames } from './fire.ts';
@@ -387,8 +387,8 @@ function effects(shown: Shown[], dt: number) {
   for (const { slot, f, x, y, crew: who } of shown) {
     const m = memory.get(slot) ?? { mode: f.mode, health: f.health, grounded: f.grounded, vy: 0, splashes: f.splashes, guarded: f.guarded, shotN: f.shotN, fired: 0, gun: f.gun, x, hurt: 0, strike: f.strike, burn: f.burn, ammo: f.ammo, can: f.can, cans: f.cans, tool: f.tool };
     noises(f, m, x, y, slot);
-    // Under a container: nothing but pieces is left
-    if (f.mode !== 'ko') gone.delete(slot); else if (!gone.has(slot) && crushed(world, slot)) { gone.add(slot); bursts.add(who, x, y); }
+    // Under a container or hit by a rocket: nothing but pieces is left
+    if (f.mode !== 'ko') gone.delete(slot); else if (!gone.has(slot) && (f.burn === -2 || inPieces(world, slot))) { gone.add(slot); bursts.add(who, x, y); }
     if (f.splashes > m.splashes) spray(34, m.x, seaOf(world), ['#8fd6cf', '#e9fbf5', '#2a8188'], 260, 520, 16);
     if (wasHit(m.health, f.health) && !(f.burn && m.health - f.health < 2)) { /* the slow loss from burning shows as flames, not as hits */ const big = m.health - f.health >= 8; m.hurt = big ? .4 : .22; spray(big ? 16 : m.health - f.health < 3 ? 3 : 9, x + f.face * 5, y - 15, ['#fff', '#ffd48a', '#ff6b57'], big ? 230 : 150, 400); if (big) shake = .16; }
     if (f.guarded > m.guarded) spray(8, x + f.face * 9, y - 17, ['#8ce0d2', '#fff'], 170, 200, 3);

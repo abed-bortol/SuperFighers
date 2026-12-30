@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { HELD, burnedOut, flyDrop, itemNear, spurt, mapOf, explode, loadAt } from '../shared/arms.ts';
+import { HELD, burnedOut, inPieces, flyDrop, itemNear, spurt, mapOf, explode, loadAt } from '../shared/arms.ts';
 import { MAPS, PROPS, SPOTS, cargo } from '../shared/map.ts';
 import { FIGHT, newMatch, seaOf } from '../shared/match.ts';
 import { packWorld, unpackWorld } from '../shared/protocol.ts';
 import { Btn, hurt, newFighter, newWorld, step, type World } from '../shared/sim.ts';
-import { BLINKS, LIES, NEXT, TOOL, anything, BANDAGE, FLAMER, GUNS, MAGNUM, MEDKIT, PISTOL, RIFLE, RPG, SHOTGUN, SMG, SNIPER } from '../shared/weapons.ts';
+import { S_ROCKET, BLINKS, LIES, NEXT, TOOL, anything, BANDAGE, FLAMER, GUNS, MAGNUM, MEDKIT, PISTOL, RIFLE, RPG, SHOTGUN, SMG, SNIPER } from '../shared/weapons.ts';
 
 const { shoot: H, toss: J, left: L, right: R, up: U, down: D, block: G, attack: F } = Btn;
 const pair = (gap = 60, gun = PISTOL, x = 100) => { const w = newWorld(); w.items = w.items.map(q => ({ ...q, t: 1e9 })); w.fighters = [{ ...newFighter(x, 290), gun, ammo: GUNS[gun]!.ammo }, { ...newFighter(x + gap, 290), face: -1 }]; run(w, 2); return w; };
@@ -101,6 +101,13 @@ describe('guns', () => {
       Object.assign(o, { mode: 'ride' }); w.shots = [{ id: 1, owner: 0, kind: 4, x, y, vx, vy, t: 400, stuck: 1, ox: 0, oy: 0 }]; for (let i = 0; i < 25; i++) step(w, [0, 0, 0]);
       expect([target, from, up, o.mode, q.mode, far.health]).toEqual([target, from, up, 'ko', 'ko', 100]);
     }
+  });
+  it('a rocket leaves only pieces of whoever it kills, and nothing else does', () => {
+    const w = pair(80, RPG), [, o] = w.fighters; tap(w, H, 10); let rode = false; for (let i = 0; i < 400 && o.mode !== 'ko'; i++) { run(w, 1); rode ||= o.mode === 'ride'; } expect([rode, o.mode, inPieces(w, 1), burnedOut(o)]).toEqual([true, 'ko', true, false]);
+    const q = unpackWorld(JSON.parse(JSON.stringify(packWorld(w)))); expect(inPieces(q, 1)).toBe(true); run(w, 200); expect([o.mode, o.burn]).toEqual(['move', 0]);
+    const blast = (health: number, burn = 0) => { const v = pair(60), b = v.fighters[1]; b.health = health; b.burn = burn; v.shots = [{ id: 1, owner: 0, kind: S_ROCKET, x: b.x + 14, y: b.y - 30, vx: 0, vy: 300, t: 60, stuck: -1, ox: 0, oy: 0 }]; run(v, 20); return [b.mode === 'ko', inPieces(v, 1)]; };
+    expect(blast(10)).toEqual([true, true]); expect(blast(10, 2)).toEqual([true, true]); expect(blast(100)).toEqual([false, false]);
+    const g = pair(300), h = g.fighters[1]; h.health = 5; explode(g, 9, 0, h.x + 5, h.y - 10, 60, 50, true); run(g, 5); expect([h.mode, inPieces(g, 1)]).toEqual(['ko', false]); // a grenade or drum
   });
   it('the flamethrower reaches 8 fighters far on flat ground, not 11, and uses 5 a press', () => {
     const w = pair(40, FLAMER), [f, o] = w.fighters; tap(w, H, 60); expect(o.burn).toBeGreaterThan(0); expect(o.health).toBeLessThanOrEqual(90); expect(f.ammo).toBe(20); expect(w.fires.length).toBeGreaterThan(0);
