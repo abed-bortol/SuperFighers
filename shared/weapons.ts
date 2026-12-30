@@ -23,8 +23,8 @@ export const CANS = [undefined, { name: 'Grenade', count: 3 }, { name: 'Tar char
 export const TAKE_REACH = 22;
 export const WRENCH = { name: 'Pipe wrench', hits: 10, damage: 6, reach: 5 };
 /** Things lying around: 1-8 guns, 9-11 throwables, 12 the wrench, 13 the bandage, 14 the medkit. */
-/** Crane loads: how much their cable takes, and the damage to whoever they fall on. */
-export const LOAD = { cable: 12, damage: 70 };
+/** Crane loads: how much their cable takes. Whoever they fall on is out. */
+export const LOAD = { cable: 12 };
 export const LAST_GUN = 8, LAST_CAN = 11, TOOL = 12, BANDAGE = 13, MEDKIT = 14;
 /** Health given back. */
 export const AID: Record<number, { name: string; heal: number }> = { [BANDAGE]: { name: 'Bandage', heal: 25 }, [MEDKIT]: { name: 'Medkit', heal: 100 } };

@@ -23,8 +23,8 @@ export interface Prop { x: number; y: number; vx: number; vy: number; hp: number
 /** Standing still; let go of, solid again once nobody is in the way; thrown; held overhead. */
 export const RESTS = 0, DROPPED = 1, FLIES = 2, HELD = 3;
 export interface Boom { id: number; owner: number; x: number; y: number; r: number; t: number }
-/** A crane load. hp above 0: its cable holds; 0: it is falling, with x, y, vy and the height a tick before; -1: gone. */
-export interface Hung { hp: number; x: number; y: number; was: number; vy: number }
+/** A crane load. hp above 0: its cable holds; 0: it is falling or, once `landed`, lies there, with x, y, vy and the height a tick before; -1: sunk. */
+export interface Hung { hp: number; x: number; y: number; was: number; vy: number; landed?: boolean }
 export interface Room { map: number; loads: Hung[]; broken: boolean[]; shots: Shot[]; /** Only the server knows it; browsers show drops of their own. */ fuel: Fuel[]; fires: Fire[]; items: Item[]; props: Prop[]; booms: Boom[];
   /** Moves on with every random choice, so the same start always gives the same weapons. */
   dice: number }
@@ -47,7 +47,8 @@ const crate = (w: World, i: number): Box => ({ ...mapOf(w).props[i], x: w.props[
 const keepAim = (g: W.Gun) => W.AIM_KEEP + (g.cool < W.AIM_KEEP ? 0 : g.cool);
 /** The gun is in the hand: while aiming, and for a moment after a shot. */
 export const gunOut = (f: Fighter) => { const g = W.GUNS[f.gun]; return !!g && (f.mode === 'aim' || ((f.mode === 'move' || f.mode === 'climb') && f.aimT > keepAim(g) - W.GUN_OUT)); };
-export const walls = (w: World): Box[] => [...mapOf(w).solids, ...mapOf(w).glass.filter((_, i) => !w.broken[i]), ...mapOf(w).props.flatMap((_, i) => (w.props[i].hp > 0 || w.props[i].fuse) && !w.props[i].go ? [crate(w, i)] : [])];
+export const walls = (w: World): Box[] => [...mapOf(w).solids, ...mapOf(w).glass.filter((_, i) => !w.broken[i]), ...mapOf(w).props.flatMap((_, i) => (w.props[i].hp > 0 || w.props[i].fuse) && !w.props[i].go ? [crate(w, i)] : []), ...landed(w)];
+export const landed = (w: World): Box[] => w.loads.flatMap((s, i) => lies(s) ? [{ x: s.x, y: s.y, w: mapOf(w).loads[i].w, h: mapOf(w).loads[i].h }] : []);
 /** Where a crane load is, also a little before the current tick. Nothing once it is gone. */
 export function loadAt(w: World, i: number, tick = w.tick): Box | undefined {
   const d = mapOf(w).loads[i], s = w.loads[i]; if (!s || s.hp < 0) return;
@@ -67,20 +68,27 @@ function damageCable(w: World, i: number, amount: number) {
   s.hp = Math.max(0, s.hp - amount); if (s.hp) return;
   const b = hang(mapOf(w).loads[i], w.tick); s.x = b.x; s.y = s.was = b.y; s.vy = 0;
 }
-/** Loads that were cut loose fall, crush whoever is below and break open. Browsers predict the fall, not the damage. */
+/** A load that came down and lies there: solid from every side, for the rest of the round. */
+export const lies = (s: Hung) => !s.hp && !!s.landed;
+/** Loads that were cut loose fall, crush whoever is below and stay where they land. Browsers predict the fall, not the damage. */
 export function stepLoads(w: World, full: boolean) {
+  const m = mapOf(w);
   w.loads.forEach((s, i) => {
     if (s.hp) return;
-    const d = mapOf(w).loads[i], cx = s.x + d.w / 2; s.was = s.y; s.vy = Math.min(620, s.vy + 900 * DT);
-    const ny = s.y + s.vy * DT, low = s.y + d.h, floor = [...mapOf(w).solids, ...mapOf(w).platforms].find(b => s.x + d.w > b.x + 6 && s.x < b.x + b.w - 6 && low <= b.y + 0.01 && ny + d.h >= b.y);
-    s.y = floor ? floor.y - d.h : ny;
+    const d = m.loads[i], cx = s.x + d.w / 2; s.was = s.y; if (lies(s)) return; s.vy = Math.min(620, s.vy + 900 * DT);
+    const ny = s.y + s.vy * DT, low = s.y + d.h, floor = [...m.solids, ...m.platforms].filter(b => s.x + d.w > b.x + 6 && s.x < b.x + b.w - 6 && low <= b.y + 0.01 && ny + d.h >= b.y).sort((a, b) => a.y - b.y)[0];
+    s.y = floor ? floor.y - d.h : ny; const now = { x: s.x, y: s.was, w: d.w, h: s.y + d.h - s.was };
+    m.glass.forEach((g, q) => { if (now.x < g.x + g.w && now.x + now.w > g.x && now.y < g.y + g.h && now.y + now.h > g.y) w.broken[q] = true; });
     if (full) {
-      for (const o of w.fighters) if (canHit(o) && o.onCargo !== i + 1 && Math.abs(o.x - cx) < HALF + d.w / 2 && s.y + d.h > o.y - heightOf(o) && s.was < o.y - 6) hurt(w, o, W.LOAD.damage, o.x < cx ? -1 : 1, { x: 130, y: -120 });
-      mapOf(w).props.forEach((p, q) => { if (w.props[q].hp > 0 && s.x + d.w > w.props[q].x && s.x < w.props[q].x + p.w && s.y + d.h > w.props[q].y && s.was < w.props[q].y + p.h) damageProp(w, q, 99); });
+      for (const o of w.fighters) if (o.active && o.mode !== 'ko' && !o.safeT && o.onCargo !== i + 1 && Math.abs(o.x - cx) < HALF + d.w / 2 - 1 && s.y + d.h > o.y - heightOf(o) && s.was < o.y - 6) hurt(w, o, 999, o.x < cx ? -1 : 1, { x: 0, y: 0 });
+      m.props.forEach((p, q) => { if (w.props[q].hp > 0 && s.x + d.w > w.props[q].x && s.x < w.props[q].x + p.w && s.y + d.h > w.props[q].y && s.was < w.props[q].y + p.h) damageProp(w, q, 99); });
     }
-    if (!floor && s.y < seaOf(w)) return;
-    s.hp = -1; w.fires = w.fires.filter(f => f.on !== -1 - i);
-    if (full && floor && d.loot) drop(w, d.loot, fullCount(d.loot), cx, floor.y - 2);
+    if (floor) {
+      s.vy = 0; s.landed = true; s.was = s.y;
+      // Whoever could not be hurt just now ends up beside it, not in it
+      for (const o of w.fighters) if (o.active && o.mode !== 'ko' && Math.abs(o.x - cx) < HALF + d.w / 2 && o.y > s.y + 1 && o.y - heightOf(o) < s.y + d.h) o.x = Math.max(HALF, Math.min(m.w - HALF, o.x < cx ? s.x - HALF : s.x + d.w + HALF));
+      if (full && d.loot) w.items.push({ kind: d.loot, x: cx, y: s.y, n: fullCount(d.loot), t: W.LIES, left: 0 }); // what was in it lies on top
+    } else if (s.y >= seaOf(w)) { s.hp = -1; w.fires = w.fires.filter(f => f.on !== -1 - i); }
   });
 }
 const inside = (x: number, y: number, b: Box, pad = 0) => x > b.x - pad && x < b.x + b.w + pad && y > b.y - pad && y < b.y + b.h + pad;

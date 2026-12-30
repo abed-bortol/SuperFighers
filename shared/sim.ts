@@ -1,6 +1,6 @@
 // Game rules with no drawing, so the browser and a server can run the same code.
 import { MAPS, SPAWN, type Box } from './map.ts';
-import { gunOut, shove, chance, damageProp, freshRoom, loadAt, loads, mapOf, pickUp, ridden, shoot, stepArms, stepLoads, toss, walls, type Room, HELD, liftable, lifted, putDown, stepHeld, throwProp, lookWith, spot, type Seen } from './arms.ts';
+import { gunOut, landed, shove, chance, damageProp, freshRoom, loadAt, loads, mapOf, pickUp, ridden, shoot, stepArms, stepLoads, toss, walls, type Room, HELD, liftable, lifted, putDown, stepHeld, throwProp, lookWith, spot, type Seen } from './arms.ts';
 import { AIM_MAX, AIM_STEP, GUNS, TOSS_ANGLE, WRENCH, SHOVE } from './weapons.ts';
 import { READY, mates, seaOf, stepMatch, type Match } from './match.ts';
 import { AIR, BLOCK_COST, COMBO_TICKS, ESCAPE, GRAB, GUARD_BREAK, HOLD_SECONDS, HOLD_SPEED, HOLD_UP, KICK, SAFE_TICKS, STRIKES, THROW, THROWN } from './melee.ts';
@@ -531,6 +531,7 @@ function climb(w: World, f: Fighter, held: (b: number) => boolean, pressed: (b: 
   const leave = () => { setMode(f, 'move'); f.climbLock = 14; };
   if (!l) leave();
   else if (f.y <= l.y) { f.y = l.y; f.grounded = true; leave(); }
+  else if (dy > 0 && landed(w).some(b => { const on = f.x + HALF > b.x && f.x - HALF < b.x + b.w && f.y > b.y && f.y < b.y + 4; if (on) f.y = b.y; return on; })) { f.grounded = true; leave(); } // a container lies across the ladder
   else if (f.y >= l.y + l.h) { f.y = l.y + l.h; f.grounded = true; leave(); }
   else if (dir && (pressed(Btn.left) || pressed(Btn.right))) {
     f.face = dir as 1 | -1; f.vx = dir * t.runSpeed; f.vy = -t.jumpPower * 0.45; leave();
@@ -538,6 +539,7 @@ function climb(w: World, f: Fighter, held: (b: number) => boolean, pressed: (b: 
 }
 
 function move(w: World, f: Fighter) {
+  const under = f.mode === 'ko' ? landed(w).length : 0, solid = under ? walls(w).slice(0, -under) : walls(w); // someone who is out may lie under a container
   const h = heightOf(f), smashing = f.mode === 'dive' || f.mode === 'roll';
 
   // A dive that comes in a little high ducks under the top edge of a passage
@@ -551,8 +553,8 @@ function move(w: World, f: Fighter) {
   const mouth = mapOf(w).hatches.find(h => (h.x - f.x) * h.side > 0 && (nx - h.x) * h.side > 0 && f.y > h.y - 21 && f.y <= h.y + 1); if (mouth && !f.door) nx = mouth.x;
   if (smashing) smashGlass(w, nx, f.y - 0.01, h);
   // A hair shorter than the fighter, so that a head against a ceiling is not taken for a wall
-  for (const b of walls(w)) if (hits(nx, f.y - 0.01, h - 0.02, b)) {
-    if (f.vy >= 0 && b.y > f.y - 2.5 && b.y < f.y && !walls(w).some(o => hits(nx, b.y - 0.01, h - 0.02, o))) { f.y = b.y; continue; } // a tiny step, as from glass onto the floor
+  for (const b of solid) if (hits(nx, f.y - 0.01, h - 0.02, b)) {
+    if (f.vy >= 0 && b.y > f.y - 2.5 && b.y < f.y && !solid.some(o => hits(nx, b.y - 0.01, h - 0.02, o))) { f.y = b.y; continue; } // a tiny step, as from glass onto the floor
     nx = (f.vx || b.x + b.w / 2 - f.x) > 0 ? b.x - HALF : b.x + b.w + HALF;
     f.vx = 0;
     if (f.mode === 'dive') setMode(f, 'tumble'); // hit a wall: the landing will not be clean
@@ -560,24 +562,24 @@ function move(w: World, f: Fighter) {
   f.x = Math.max(HALF, Math.min(mapOf(w).w - HALF, nx));
 
   const oldY = f.y, falling = f.vy;
-  let ny = f.y + f.vy * DT, landed = false;
+  let ny = f.y + f.vy * DT, touched = false;
   f.onCargo = 0;
   if (f.mode === 'dive') smashGlass(w, f.x, ny, h);
-  for (const b of walls(w)) if (hits(f.x, ny, h, b)) {
-    if (f.vy >= 0) { ny = b.y; landed = true; } else { ny = b.y + b.h + h; }
+  for (const b of solid) if (hits(f.x, ny, h, b)) {
+    if (f.vy >= 0) { ny = b.y; touched = true; } else { ny = b.y + b.h + h; }
     f.vy = 0;
   }
   if (f.vy >= 0 && !f.dropT) {
     const over = (b: Box) => f.x + HALF > b.x && f.x - HALF < b.x + b.w;
-    for (const p of mapOf(w).platforms) if (over(p) && oldY <= p.y + 0.01 && ny >= p.y) { ny = p.y; f.vy = 0; landed = true; }
+    for (const p of mapOf(w).platforms) if (over(p) && oldY <= p.y + 0.01 && ny >= p.y) { ny = p.y; f.vy = 0; touched = true; }
     w.loads.forEach((_, i) => {
       const now = loadAt(w, i); if (!now || !over(now) || oldY > Math.max(now.y, loadAt(w, i, w.tick - 1)!.y) + 1 || ny < now.y - 0.5) return;
-      ny = now.y; f.vy = 0; landed = true; f.onCargo = i + 1;
+      ny = now.y; f.vy = 0; touched = true; f.onCargo = i + 1;
     });
   }
   f.y = ny;
 
-  if (landed && !f.grounded) {
+  if (touched && !f.grounded) {
     if (f.mode === 'down' || f.mode === 'ko') f.vx = approach(f.vx, 0, GRIP * Math.max(0, falling)); // a body hits the floor and loses most of its speed
     const fell = f.y - f.fallFrom;
     if (f.mode === 'dive') { setMode(f, 'tuck'); f.struck = 0; smother(f); } // a clean dive is safe from any height
@@ -588,8 +590,8 @@ function move(w: World, f: Fighter) {
       } else if (f.mode === 'tumble') { setMode(f, 'move'); f.crouch = true; }
     }
   }
-  f.grounded = landed; if (landed) f.soft = 0;
-  f.fallFrom = landed ? f.y : Math.min(f.fallFrom, f.y);
+  f.grounded = touched; if (touched) f.soft = 0;
+  f.fallFrom = touched ? f.y : Math.min(f.fallFrom, f.y);
 
   if (f.y > seaOf(w) + 24) {
     if (!w.match) respawn(f, f.splashes + 1);

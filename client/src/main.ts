@@ -151,7 +151,7 @@ function showMap(i: number) {
   roomArt.texture = scene.art; for (const [box, all] of [[propBox, scene.props], [hung, scene.wheel ? [...scene.loads, scene.wheel] : scene.loads], [lights, scene.lights]] as const) { box.removeChildren(); for (const s of all) box.addChild(s); }
   backSea.position.set(-880, m.sea - 22); frontSea.position.set(-880, m.sea);
   deep.clear().rect(-880, 88, 2600, 1400).fill(scene.low);
-  broken = [...world.broken]; hadCrate = []; hadLoad = []; tips = []; cam.x = NaN;
+  broken = [...world.broken]; hadCrate = []; hadLoad = []; loadDown = []; loadTilt = []; tips = []; cam.x = NaN;
   gulls = ['storm', 'reef', 'frost', 'canyon'].includes(m.theme) ? new Gulls(4, m) : undefined;
   light = { ambient: look?.sun ? .98 : .84, air: look?.sun ? [1, .8, .6] : [.9, .95, 1], fog: look?.sun ? .03 : m.theme === 'pump' ? .1 : .075, wet: weather.weather === 'rain' || m.theme === 'pump' };
   $('place').textContent = m.name;
@@ -204,7 +204,7 @@ function look(f: Fighter, firing: boolean): [string, number] {
 
 let prev = world.fighters.map(o => ({ x: o.x, y: o.y }));
 const cam = { x: NaN, y: 240, wide: 400 };
-let hadCrate: boolean[] = [], hadLoad: number[] = [];
+let hadCrate: boolean[] = [], hadLoad: number[] = [], loadDown: number[] = [], loadTilt: { a: number; v: number }[] = [];
 let shake = 0, acc = 0, last = performance.now(), storm = 4, flashA = 0, broken = [...world.broken];
 interface Memory { mode: string; health: number; grounded: boolean; vy: number; splashes: number; guarded: number; shotN: number; fired: number; gun: number; x: number; hurt: number; strike: number; burn: number; ammo: number; can: number; cans: number; tool: number }
 const memory = new Map<number, Memory>();
@@ -220,7 +220,7 @@ function tick() {
     prev = world.fighters.map(o => ({ x: o.x, y: o.y })); const keys = [readInput(0), readInput(1)];
     if (world.match) step(world, world.fighters.map((_, i) => brains.has(i) ? botInput(world, i, brains.get(i)!) : keys[i] ?? 0)), played = arena = world.map; else step(world, keys);
   }
-  const round = world.match?.round ?? 0; if (round !== seenRound) { seenRound = round; prev = world.fighters.map(o => ({ x: o.x, y: o.y })); memory.clear(); broken = [...world.broken]; hadCrate = []; hadLoad = []; bits = []; tips = []; fire.reset(); cam.x = NaN; }
+  const round = world.match?.round ?? 0; if (round !== seenRound) { seenRound = round; prev = world.fighters.map(o => ({ x: o.x, y: o.y })); memory.clear(); broken = [...world.broken]; hadCrate = []; hadLoad = []; loadDown = []; loadTilt = []; bits = []; tips = []; fire.reset(); cam.x = NaN; }
   for (const b of bits) { b.life -= DT; b.vy += b.g * DT; b.x += b.vx * DT; b.y += b.vy * DT; }
   bits = bits.filter(b => b.life > 0).slice(-300);
 }
@@ -406,12 +406,12 @@ function effects(shown: Shown[], dt: number) {
     const d = MAPS[here].loads[i], was = hadLoad[i] ?? s.hp, b = loadAt(world, i);
     if (b && s.hp < was) hear('spark', b.x + b.w / 2, b.y - 14, 1, i);
     if (b && s.hp < was) spray(14, b.x + b.w / 2, b.y - 14, ['#fff', '#ffe27a', '#ff9d3b'], 230, 400, 4);
-    if (s.hp < 0 && was >= 0) {
+    const down = s.landed ? 1 : 0; if (s.hp < 0 && was >= 0 || down > (loadDown[i] ?? down)) {
       hear(s.y >= seaOf(world) ? 'splash' : 'crash', s.x + d.w / 2, s.y);
       if (s.y >= seaOf(world)) spray(60, s.x + d.w / 2, seaOf(world), ['#8fd6cf', '#e9fbf5', '#2a8188'], 380, 520, d.w);
       else { shake = .4; spray(46, s.x + d.w / 2, s.y + d.h - 4, [...art.loadColors(d.color), '#d8cdb4'], 330, 600, d.w, true); }
     }
-    hadLoad[i] = s.hp;
+    hadLoad[i] = s.hp; loadDown[i] = down;
   });
 }
 
@@ -502,10 +502,14 @@ function render(now: number, alpha: number, dt: number) {
 
   cable.clear();
   map.loads.forEach((d, i) => {
-    const b = loadAt(world, i, world.tick - 1 + alpha), s = scene.loads[i], top = d.x + d.w / 2; s.visible = !!b; if (!b) return; s.position.set(b.x, b.y);
+    const b = loadAt(world, i, world.tick - 1 + alpha), s = scene.loads[i], top = d.x + d.w / 2; s.visible = !!b; if (!b) return;
+    // Cut loose it tips over in the air, lands flat and rocks once
+    const q = loadTilt[i] ??= { a: 0, v: 0 }, free = !world.loads[i].hp, way = i % 2 ? -1 : 1, riders = shown.some(o => o.f.onCargo === i + 1), most = still || riders ? .06 : .5;
+    if (free && !world.loads[i].landed) q.a += (way * most - q.a) * Math.min(1, dt * 1.6); else for (let n = 0; n < 4; n++) { q.v += (-q.a * 420 - q.v * 15) * dt / 4; q.a += q.v * dt / 4; }
+    const high = (Math.abs(Math.sin(q.a)) * d.w + Math.abs(Math.cos(q.a)) * d.h) / 2; s.anchor.set(.5); s.rotation = q.a; s.position.set(b.x + d.w / 2, b.y + d.h - (free ? high : d.h / 2));
     const mid = b.x + b.w / 2, line = { width: 1.5, color: '#0a1519' };
     if (world.loads[i].hp) cable.moveTo(top, d.top).lineTo(mid, b.y - 12).stroke(world.loads[i].hp < 12 ? { width: 1, color: '#ff9d3b' } : { width: 2, color: here ? '#8fa3a8' : '#0a1519' }).rect(mid - 3, b.y - 15, 6, 5).fill('#ffc62e');
-    cable.moveTo(b.x + 3, b.y).lineTo(mid, b.y - 12).lineTo(b.x + b.w - 3, b.y).stroke(line);
+    if (!free) cable.moveTo(b.x + 3, b.y).lineTo(mid, b.y - 12).lineTo(b.x + b.w - 3, b.y).stroke(line);
   });
   scene.lights.forEach((s, i) => { s.alpha = !still && i % 5 === 3 && Math.sin(now / 90) + Math.sin(now / 37) > 1.5 ? .35 : 1; }); // one old lamp in five flickers
   panes.clear();

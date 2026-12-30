@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadAt, walls } from '../shared/arms.ts';
+import { packWorld, unpackWorld } from '../shared/protocol.ts';
 import { CRANE_DECK, MAPS } from '../shared/map.ts';
 import { Btn, newFighter, newWorld, step, type World } from '../shared/sim.ts';
 import { MAGNUM, PISTOL, RPG } from '../shared/weapons.ts';
@@ -29,13 +30,24 @@ describe('the Crane Deck map', () => {
     for (const [x, y] of [[442, 325], [420, 220]]) { run(w, 130, U); expect(f.y).toBe(y); run(w, 20); for (let i = 0; i < 200 && Math.abs(f.x - x) > 2; i++) step(w, [f.x < x ? R : L]); run(w, 10); }
     run(w, 130, U); expect(f.y).toBe(115);
   });
-  it('shots cut the cable: the load falls, crushes, breaks open and leaves its loot', () => {
+  it('shots cut the cable: the load falls, knocks out whoever is below and stays, with its loot on top', () => {
     const w = at([200, 115], [600, 430]), d = map.loads[0], f = w.fighters[0]; f.gun = MAGNUM; f.ammo = 8;
     // Shoot along the cable's path from the office roof side
     Object.assign(f, { x: 250, y: 325 }); run(w, 30); for (let i = 0; i < 400 && w.loads[0].hp > 0; i++) { f.ammo = 8; f.aim = 20; step(w, [f.mode === 'aim' ? 0 : H]); }
-    expect(w.loads[0].hp).toBeLessThanOrEqual(0); run(w, 200); expect(w.loads[0].hp).toBe(-1); expect(loadAt(w, 0)).toBeUndefined();
+    expect(w.loads[0].hp).toBeLessThanOrEqual(0); run(w, 200); const lying = { ...loadAt(w, 0)! }; expect(w.loads[0].landed).toBe(true); run(w, 600); expect(loadAt(w, 0)).toEqual(lying);
     const v = at([map.loads[0].x, 430]), g = v.fighters[0]; cut(v, 0); v.loads[0].x = 262; g.x = 285; run(v, 90);
-    expect(g.health).toBeLessThan(40); expect(v.loads[0].hp).toBe(-1); expect(v.items.slice(map.spots.length).map(q => q.kind)).toContain(d.loot);
+    expect([g.health, g.mode]).toEqual([0, 'ko']); expect(v.loads[0].landed).toBe(true); const loot = v.items.slice(map.spots.length); expect(loot.map(q => q.kind)).toContain(d.loot); expect(loot[0].y).toBe(v.loads[0].y);
+  });
+  it('a container that landed is solid: walk against it, stand on it, and it survives being sent', () => {
+    const w = at([150, 430]), f = w.fighters[0]; w.props.forEach(p => { p.hp = 0; }); cut(w, 0); w.loads[0].x = 262; run(w, 90); const b = loadAt(w, 0)!; expect(w.loads[0].landed).toBe(true); Object.assign(f, { x: 236, y: 430, mode: 'move', health: 100 });
+    run(w, 90, R); expect(f.x).toBeCloseTo(b.x - 5, 1); run(w, 14, R | U); run(w, 40); expect([f.y, f.grounded]).toEqual([b.y, true]);
+    const v = unpackWorld(JSON.parse(JSON.stringify(packWorld(w)))); expect(v.loads[0]).toEqual({ ...w.loads[0] }); step(v, []); expect(loadAt(v, 0)).toEqual(b);
+  });
+  it('on every map a load can land anywhere below its swing without breaking anything', () => {
+    MAPS.forEach((m, id) => m.loads.forEach((d, i) => { for (const off of [-1, -.5, 0, .5, 1]) {
+      const w = newWorld(id); w.fighters = [newFighter(d.x + off * d.swing + d.w / 2 + 6, m.starts[0].y)]; Object.assign(w.loads[i], { hp: 0, x: d.x + off * d.swing, y: d.y, was: d.y, vy: 0 }); run(w, 150);
+      const s = w.loads[i]; expect(s.landed || s.hp === -1, `${m.name} ${i} ${off}`).toBe(true); if (s.landed) expect([...m.solids, ...m.platforms].some(b => Math.abs(b.y - s.y - d.h) < .01), m.name).toBe(true);
+    } }));
   });
   it('a pistol needs two hits, a rocket one', () => {
     for (const [gun, left] of [[PISTOL, 1], [RPG, 0]] as const) {

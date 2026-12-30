@@ -66,7 +66,7 @@ describe('online', () => {
     await play(300, (_, now) => { a.net.tick(0); b.net.tick(0); a.net.frame(now, 1); b.net.frame(now, 1); });
     const l = loadAt(g.world, 0)!; g.world.loads[0] = { hp: 0, x: 200, y: l.y, was: l.y, vy: 0 }; let fell = false;
     await play(900, (_, now) => { a.net.tick(0); b.net.tick(0); a.net.frame(now, 1); fell ||= b.net.world!.loads[0].hp === 0 && b.net.world!.loads[0].y > l.y + 5; });
-    expect(fell).toBe(true); expect([a.net.world!.loads[0].hp, b.net.world!.loads[0].hp]).toEqual([-1, -1]); expect(g.world.items.slice(spots.length).map(q => q.kind)).toContain(MAPS[CRANE_DECK].loads[0].loot); expect(a.net.fixes).toBe(0);
+    expect(fell).toBe(true); expect(a.net.world!.loads[0].landed).toBe(true); expect(a.net.world!.loads[0]).toEqual(b.net.world!.loads[0]); expect(loadAt(b.net.world!, 0)!.y).toBe(g.world.loads[0].y); // it stays, at the same place for both expect(g.world.items.slice(spots.length).map(q => q.kind)).toContain(MAPS[CRANE_DECK].loads[0].loot); expect(a.net.fixes).toBe(0);
     a.ws.close(); b.ws.close(); await wait(150); expect(g.world.loads[0].hp).toBeGreaterThan(0);
   });
   it('pages from other sites cannot connect', async () => {

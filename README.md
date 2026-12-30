@@ -62,7 +62,7 @@ the same keyboard, and has the volume and the switch for the sound. There is no 
 | J | Throw: aim the same way, hold longer to throw further |
 | Walk over an item | Take it, if you have nothing of that kind |
 | Dark opening in a wall | Walk in to come out of the opening with the same colour |
-| Crane loads | Ride them, or shoot the cable to drop them on someone |
+| Crane loads | Ride them, or shoot the cable: whoever is below is out, and the load stays where it lands |
 | Bandage, medkit | Heal 25% or 100%: walk over it when hurt; with full health S + F only takes it away |
 | S + F on an item, or F while rolling over it | Swap for it |
 | 4 6 8 5, 7 9, 1 3 | Second player, in "This computer only" |
