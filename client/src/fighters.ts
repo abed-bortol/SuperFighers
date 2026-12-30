@@ -6,9 +6,10 @@ export interface Crew { name: string; role: string; colors: Record<string, strin
   headAt?: V; backAt?: V;
   /** Lit from the front and above, part by part. */ rich?: boolean;
   /** With a tuft of mane at the end; out of sight when lying on it. */ tail?: boolean;
+  /** A long cape with a torn, bright hem. */ torn?: boolean;
   /** The color of the light around the fighter, and of the line a kick leaves. */ glow?: string }
 /** Heads that stand out above the usual height. */
-export const isTall = (c: Crew) => (c.headAt?.[1] ?? 0) < -12;
+export const isTall = (c: Crew) => (c.headAt?.[1] ?? 0) <= -12;
 /** A small picture of the face. */
 export function facePicture(c: Crew, p: Pose, bleeding = false) {
   const [x, y, size] = isTall(c) ? [14, 4, 22] : [14, p === ANIM.guard[0] ? 10 : 12, 20], cv = document.createElement('canvas'); cv.width = cv.height = size;
@@ -68,6 +69,10 @@ export const CREW: Crew[] = [
     colors: { s: '#eeb04e', d: '#bd7a2c', l: '#ffe6b8', q: '#7a3a2a', k: '#6b3a1c', y: '#ffffff', e: '#2a160c', m: '#6b2a1e', h: '#8a4318', H: '#5c2a10', j: '#b8642a', g: '#ffd23a', G: '#d3322f', c: '#7d1f2b', C: '#561420', t: '#ffd23a', a: '#eeb04e', A: '#bd7a2c', W: '#bd7a2c', v: '#eeb04e', V: '#bd7a2c', p: '#f3e6c8', P: '#cdbb94', x: '#ffd23a', X: '#c9982a', z: '#a8741f', r: '#b92336', R: '#7e1424' },
     head: ['.......gs...g...g.', '......sggs.gggssgg', '....hhsggggggggggg', '...hhjhgGggGggGggG', '..hjHhHhhjhHjhh...', '..hhjhjhHsssssss..', '.hjHhjhHsssssssss.', 'HHhhjHjhsskksskks.', 'HjjHHhjhssyessyes.', 'HHhhhhhjsssssslqqq', 'HHjjjhhjsssllllqql', 'HhhHHhHhsslllllmll', 'HHjhhjhhdsllmmmlm.', '.HhHjhjHHdllyllll.', '..HjhHhjHhllllll..', '..HHHjHhHhjdlll...', '...HHhHhHhHhHH....', '....HHHhHHHHH.....', '.......HHH........'],
     back: ['....gss..g..sg....', '....ggsdgggdsgg...', '....ggggggggggg...', '...hggGggGggGgg...', '..hjHhHhhjhHhHhh..', '..hhjhjhHjjhHhjHh.', '.hjHhjhHHHHjhjHhh.', 'HHhhjHjhjHhhHhjHH.', 'HjjHHhjhHhhHjHhhhH', 'HHhhhhhjHHHhjjjHHH', 'HHjjjhhjHhhjjhhhhH', 'HhhHHhHhjhHHhhHHHH', 'HHjhhjhhhHjHhHjhH.', '.HhHjhjHHHhhHhhHH.', '..HjhHhjHhhHhHjhH.', '..HHHjHhHhjhjhHH..', '...HHhHhHhHhHHH...', '....HHHhHHHHHH....', '.......HHH........'] },
+  { name: 'Samar', role: 'Dusk warden', coat: 'short', rich: true, torn: true, headAt: [-6, -12], backAt: [-6, -12],
+    colors: { s: '#3a4166', d: '#0d0f1c', h: '#2f3a70', H: '#1f264c', j: '#47549a', g: '#d9a45c', k: '#0d0f1c', e: '#ffffff', m: '#3d3672', M: '#292450', u: '#533a88', U: '#38265f', i: '#6f52ae', c: '#3a4368', C: '#272d4a', t: '#e0a34a', T: '#fff0c8', b: '#c98a6a', a: '#39426c', A: '#272d4c', w: '#949db2', W: '#6b7389', v: '#343c5e', V: '#262c47', p: '#414b74', P: '#2d3454', n: '#66708f', N: '#4a526d', x: '#574c5e', X: '#40384a', z: '#231f2c', r: '#30356f', R: '#20244f' },
+    head: ['.hh......hh..', '.hgh....hgh..', '.hgghhhhggh..', '..hjjhhhhggg.', '..hjhhhhggkkg', '.hhjhhhggkkkk', '.hhhhhhgkkkkk', '.hhhhhhgeekee', '.HhhhhhgmmmmM', '.HHhhhHggmmmM', '..HHHHHhgmmM.', '.uuiiiuuuuuu.', 'uuuuuiiiuuuuU', '.UUuuuuuuUUU.', '......UuuU...'],
+    back: ['.hh.......hh.', '.hhh.....hhh.', '.hhhhhhhhhhh.', '..hhhjjhhhh..', '.hhhjhhhhhhh.', '.hhhjhhhhhhh.', '.hhhhhhhhhhh.', '.hhhhhhhhhHh.', '.HhhhhhhhhHh.', '.HHhhhhhhHHh.', '..HHHHHHHHH..', '.uuiiiuuuuuu.', 'uuuuuiiuuuuuu', 'UuuuuuuuuuuuU', '.UUuuuuuuuUU.'] },
 ];
 
 /** Below this much health a fighter bleeds a little from the face. */
@@ -86,6 +91,7 @@ export const CUTS: Record<string, [number, number, 0 | 1][]> = {
   'Thor Wissam': [[4, 3, 0], [4, 4, 0], [4, 5, 1], [4, 6, 0], [7, 6, 1]],
   'Scorpion': [[3, 4, 0], [3, 5, 0], [4, 6, 1], [5, 7, 0], [5, 8, 0], [8, 9, 1]],
   'Tomy': [[9, 6, 0], [9, 7, 0], [9, 8, 0], [10, 10, 1], [14, 12, 0]],
+  'Samar': [[8, 8, 0], [9, 8, 0], [9, 9, 0], [10, 9, 1], [6, 5, 0], [6, 6, 1]],
 };
 
 type V = [number, number];
@@ -231,11 +237,19 @@ export function drawFrame(c: Crew, p: Pose, bare = false, bleeding = false): HTM
     const f = p.feet[i], ankle: V = [f[0], f[1] - 2];
     const kn = p.knees?.[i] ?? joint([p.hip[0] + (i ? -1 : 1), p.hip[1]], ankle, 4, 4, -1);
     seg([p.hip[0] + (i ? -1 : 1), p.hip[1]], kn, col, 3); seg(kn, ankle, (i ? k.N : k.n) ?? col, 3);
+    if (c.torn) for (let x = 0; x < 2; x++) for (let y = 0; y < 2; y++) put(kn[0] + x, kn[1] + y - 1, k.t); // knee guard
     for (let x = -1; x < 4; x++) for (let y = -2; y < 0; y++) if (x < 3 || y === -1) put(f[0] + x - 1, f[1] + y + 1, y === -1 ? k.z ?? boot : boot);
   };
   // A cloak hangs from the shoulders and trails behind. Seen from behind it covers the body
   const cloak = () => {
     if (!k.r || (bare && LOOSE(p))) return; const top = p.chest[1] + 1, end = Math.min(-2, p.hip[1] + 6), n = Math.max(1, end - top), lean = Math.max(0, p.chest[0] - p.hip[0]);
+    if (c.torn) {
+      const long = Math.max(4, Math.min(-1, p.hip[1] + 8 - (p.back ? 0 : lean)) - top), wide = p.back ? 7 : 8 + lean * 2, notch = [0, 1, 3, 2]; // blown back when leaning into a run
+      const deep = (x: number) => long - notch[Math.abs(x) % 4], left = (y: number) => Math.round(-4 - y / long * (wide - 4)), right = (y: number) => p.back ? -left(y) : 2;
+      for (let y = 0; y <= long; y++) for (let x = left(y); x <= right(y); x++) if (y <= deep(x))
+        put(p.chest[0] + (p.hip[0] - p.chest[0]) * Math.min(1, y / long * 1.4) + x, top + y, y > 3 && (y === deep(x) || x === left(y) || p.back && x === right(y)) ? k.t : Math.abs(x) % 4 === 3 ? k.R : k.r);
+      return;
+    }
     for (let y = 0; y <= n; y++) {
       const t = y / n, mid = p.chest[0] + (p.hip[0] - p.chest[0]) * Math.min(1, t * 1.4), from = p.back ? -4 - Math.round(t * 2) : Math.round(-4 - t * (4 + lean)), to = p.back ? 4 + Math.round(t * 2) : 1;
       for (let x = from; x <= to; x++) put(mid + x, top + y, x === from || (p.back ? x === to || (y > 2 && Math.abs(x) === 2) : y > 3 && x === from + 3) ? k.R : k.r);
@@ -285,6 +299,10 @@ export function drawFrame(c: Crew, p: Pose, bare = false, bleeding = false): HTM
         else if (!p.back && y < 2 && x > 0 && x < 3) col = k.q;
       }
       if (c.name === 'Tomy' && (y === len || y === len - 5 || !p.back && x === 1 && y < len - 5)) col = k.t; // gold edges
+      if (c.name === 'Samar') {
+        if (y >= len - 1) col = y === len ? k.C : p.back ? k.t : x === 1 || x === 2 ? k.T : x === 0 || x === 3 ? k.C : k.t; // belt with pouches
+        else if (!p.back && y > 1 && (x === y - 2 || x === 5 - y)) col = k.b; // crossed straps
+      }
       if (c.name === 'Wissam' && !p.back && y === 1 && x > -1 && x < 3) col = k.t;
       if (c.coat === 'cape' && y === len) col = (x & 1) ? undefined! : k.t;
       put(cx + x, p.chest[1] + y, col);
@@ -300,6 +318,7 @@ export function drawFrame(c: Crew, p: Pose, bare = false, bleeding = false): HTM
   }));
   if (bleeding && !p.back) for (const [x, y, dark] of CUTS[c.name]) put(p.head[0] + x + ax - flat, p.head[1] + y + ay, dark ? '#960c1e' : '#dc1430');
   if (!p.back) part(() => arm(0, k.a ?? k.c, k.v ?? k.s));
+  if (c.name === 'Samar' && !p.back) for (let x = -1; x < 4; x++) for (let y = 0; y < 3; y++) if (x > -1 && x < 3 || y) put(p.chest[0] + x, p.chest[1] + 1 + y, y === 2 ? k.t : y ? k.h : k.j); // shoulder plate with a gold edge
   if (c.name === 'Scorpion' && !p.back) for (let x = 0; x < 4; x++) for (let y = 0; y < 2; y++) if (x < 3 || y) put(p.chest[0] + x, p.chest[1] + 1 + y, y ? k.M : k.m); // shoulder plate
   if (c.name === 'Thor Wissam' && !p.back) for (let x = 0; x < 4; x++) for (let y = 0; y < 2; y++) if (x < 3 || y) put(p.chest[0] + x, p.chest[1] + 1 + y, y ? k.C : k.t); // shoulder guard, so the bare arm stands out
   const pix = p.tilt ? tilted(whole, p.tilt, p.about ?? 7) : whole;
