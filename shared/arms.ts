@@ -413,13 +413,13 @@ export function flyDrop(w: World, p: Drop): Landing | undefined {
   const { solids, platforms, props, w: width } = mapOf(w), slow = Math.exp(-W.FUEL.air * DT), n = Math.max(1, Math.ceil(Math.hypot(p.vx, p.vy) * DT / 3)); p.t++; let stands = false;
   p.vx *= slow; p.vy = (p.vy + W.FUEL.gravity * DT) * slow; let landing: Landing | undefined;
   for (let k = 0; k < n; k++) {
-    const x = p.x, y = p.y; p.x += p.vx * DT / n; if (passage(w, x, p.x, y)) { p.x = x; p.vx = 0; landing = { on: 0, x, y, over: false }; } // fire does not go through a passage, it burns the door
+    const x = p.x, y = p.y; p.x += p.vx * DT / n; if (passage(w, x, p.x, y)) { p.x = x; p.vx = 0; } // fire does not go through a passage: it runs down the door and burns at its foot
     if (p.x < 0 || p.x > width) return { on: 0, x, y: 1e4, over: true };
-    if (solids.some(b => inside(p.x, y, b))) { p.x = x; landing = { on: 0, x, y, over: false }; p.vx = 0; } // runs down the wall
+    if (solids.some(b => inside(p.x, y, b))) { p.x = x; p.vx = 0; } // runs down the wall
     p.y += p.vy * DT / n; if (p.y > seaOf(w)) return { on: 0, x: p.x, y: 1e4, over: true };
     const floor = solids.find(b => inside(p.x, p.y, b)) ?? (p.vy > 0 ? platforms.find(b => inside(p.x, p.y, b) && y <= b.y + 1) : undefined);
-    if (floor) { if (p.vy > 0) { p.y = floor.y; stands = true; if (!p.low) landing = { on: 0, x: p.x, y: floor.y, over: false }; } else { p.y = y; landing = { on: 0, x: p.x, y, over: false }; } p.vy = 0; }
-    const load = loadHere(w, p.x, p.y); if (load >= 0) { const b = loadAt(w, load)!, top = y <= b.y + 2; return { on: -1 - load, x: top ? p.x : x, y: top ? b.y : y, over: true }; }
+    if (floor) { if (p.vy > 0) { p.y = floor.y; stands = true; if (!p.low) landing = { on: 0, x: p.x, y: floor.y, over: false }; } else p.y = y; p.vy = 0; } // it only burns on top of something, never on a ceiling
+    const load = loadHere(w, p.x, p.y); if (load >= 0) { const b = loadAt(w, load)!; if (y <= b.y + 4) return { on: -1 - load, x: p.x, y: b.y, over: true }; if (y >= b.y + b.h - 1) { p.y = y; p.vy = Math.max(0, p.vy); } else { p.x = p.x < b.x + b.w / 2 ? b.x - 1 : b.x + b.w + 1; p.vx = 0; } }
     const c = props.findIndex((q, i) => !q.drum && w.props[i].hp > 0 && inside(p.x, p.y, crate(w, i))); if (c >= 0) return { on: c + 1, x: p.x, y: p.y, over: true };
   }
   p.low = stands ? p.low + 1 : 0; // over an edge it falls again
@@ -434,7 +434,7 @@ function stepFuel(w: World) {
     glass.forEach((b, q) => { if (!w.broken[q] && x1 - r > b.x - 2 && x0 + r < b.x + b.w + 2 && y1 - r > b.y - 2 && y0 + r < b.y + b.h + 2) w.broken[q] = true; });
     w.fighters.forEach((o, j) => { if (j === p.owner || p.met & 1 << j || !canShoot(o)) return; const at = spot(w, p.owner, j); if (at.x + HALF < x0 || at.x - HALF > x1 || at.y < y0 || at.y - at.tall > y1) return; p.met |= 1 << j; o.burn = W.BURN_ROLLS; if (p.first) wound(w, o, W.FUEL.damage, Math.sign(p.vx) * 10); });
     props.forEach((d, i) => { if (d.drum && w.props[i].hp > 0 && !(p.met & 256 << i) && x1 > w.props[i].x && x0 < w.props[i].x + d.w && y1 > w.props[i].y && y0 < w.props[i].y + d.h) { p.met |= 256 << i; damageProp(w, i, 1); } });
-    const thin = platforms.find(b => p.vy < 0 && y0 + r < b.y + b.h && y1 - r > b.y); if (thin) flame(w, p.x, thin.y, W.FIRE_LIFE); // from below through a thin floor, which burns on top
+    const thin = platforms.find(b => p.vy < 0 && !jumped && p.x > b.x && p.x < b.x + b.w && y0 + r < b.y + b.h && y1 - r > b.y); if (thin) flame(w, p.x, thin.y, W.FIRE_LIFE); // from below through a thin floor, which burns on top
     if (landing && landing.y < 9999) { if (landing.on > 0) ignite(w, landing.on - 1); else flame(w, landing.x, landing.y, W.FIRE_LIFE, landing.on); }
     else if (p.low && p.low % 9 === 0) flame(w, p.x, p.y, W.FIRE_LIFE); // a trail where it slides
     return !landing?.over;

@@ -172,7 +172,10 @@ export class Flames {
   /** `lit`: the lighting pass is on and adds most of the shine by itself. */
   draw(w: World, view: { x: number; y: number; w: number; h: number }, fires: Fire[], props: Prop[], map: number, burning: Burning[], streams: Stream[], now: number, dt: number, still: boolean, lit: boolean, sparks: Swarm, bodies: Remains[] = []) {
     const t = still ? 3 : now / 1000 % 900, glow = lit ? .45 : 1; this.clock.uniforms.uTime = t; this.a.clear(); this.b.clear();
+    const floors = [...MAPS[map].solids, ...MAPS[map].platforms];
     for (const q of beds(fires)) {
+      // Flames do not stand out over the edge of what they burn on
+      const under = floors.filter(b => Math.abs(b.y - q.y) < 4 && b.x < q.x1 + 1 && b.x + b.w > q.x0 - 1); if (under.length) { q.x0 = Math.max(q.x0, Math.min(...under.map(b => b.x)) - 2); q.x1 = Math.min(q.x1, Math.max(...under.map(b => b.x + b.w)) + 2); if (q.x1 - q.x0 < 6) continue; }
       const wide = q.x1 - q.x0, tall = (16 + Math.min(6, wide / 10)) * (.35 + .65 * q.big), mid = (q.x0 + q.x1) / 2, parts = Math.min(6, Math.ceil(wide / 60));
       for (let i = 0; i < parts; i++) this.a.disc(SHINE, q.x0 + wide * (i + .5) / parts, q.y - 7, 34, .3 * glow * q.big);
       if (!still) { this.smoke(mid, q.y - tall, Math.min(7, 2 + Math.round(wide / 14)), t, 34, wide * .6); this.embers(sparks, q.x0 + 4, q.y - 8, wide - 8, Math.min(16, 3 + Math.round(wide / 7)), t, 34); }

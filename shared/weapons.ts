@@ -15,7 +15,7 @@ export const GUNS: (Gun | undefined)[] = [undefined,
   { name: 'Shotgun', ammo: 6, cool: 46, kick: 120, shot: 5, long: true },
   { name: 'Sniper rifle', ammo: 5, cool: 72, kick: 80, shot: 3, long: true },
   { name: 'RPG', ammo: 3, cool: 70, kick: 60, shot: 4, long: true },
-  { name: 'Flamethrower', ammo: 45, cool: 4, burst: 10, use: 5, kick: 0, long: true },
+  { name: 'Flamethrower', ammo: 25, cool: 4, burst: 10, use: 5, kick: 0, long: true },
   { name: 'Assault rifle', ammo: 20, cool: 6, burst: 4, kick: 14, spread: 1.5, shot: 9, long: true },
 ];
 export const CANS = [undefined, { name: 'Grenade', count: 3 }, { name: 'Tar charge', count: 2 }, { name: 'Oil bottle', count: 2 }] as const;
