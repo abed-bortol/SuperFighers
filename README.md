@@ -66,7 +66,7 @@ the same keyboard, and has the volume and the switch for the sound. There is no 
 | S + F on an item, or F while rolling over it | Swap for it |
 | 4 6 8 5, 7 9, 1 3 | Second player, in "This computer only" |
 
-A burning fighter sets everyone they touch on fire, teammates too. Roll twice to put it out.
+A burning fighter sets everyone they touch on fire, teammates too. Crates burn, and a fuel drum explodes after a second. Roll twice to put it out.
 
 ## Work on it
 

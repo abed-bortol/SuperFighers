@@ -128,15 +128,12 @@ export function shoot(w: World, f: Fighter, i: number, full: boolean) {
     return;
   }
   if (!full) return;
-  // Flamethrower: everything close in front
-  const wide = Math.cos(W.FLAME.angle * Math.PI / 180);
-  const reach = (x: number, yy: number, size: number) => { const dx = x - f.x, dy = yy - y, d = Math.hypot(dx, dy); return d < W.FLAME.range + size && (d < 14 ? dx * ux + dy * uy > -4 : (dx * ux + dy * uy) / d > wide - size / d * 0.5) && clear(w, f.x, y, x, yy); };
-  w.fighters.forEach((o, j) => { const at = spot(w, i, j); if (j !== i && canShoot(o) && reach(at.x, at.y - at.tall / 2, 8)) { wound(w, o, W.FLAME.damage, ux * 10); o.burn = W.BURN_ROLLS; } });
-  mapOf(w).props.forEach((p, k) => { if (reach(w.props[k].x + p.w / 2, w.props[k].y + p.h / 2, 8)) damageProp(w, k, 2); });
-  // Everything the flame touches catches fire: floors, walls, crates and the crane load
-  for (const off of [-1, -0.5, 0.5, 1]) { const [vx, vy] = way(f.aim + off * W.FLAME.angle); lick(w, f.x, y, vx, vy, W.FLAME.range); }
-  const far = lick(w, f.x, y, ux, uy, W.FLAME.range);
-  for (let d = 24; d <= far; d += 8) lick(w, f.x + ux * d, y + uy * d, 0, 1, 22); // and it drips on what is just below
+  // Flamethrower. The burning fuel needs a moment to get far: each shot of a burst reaches further than the one before
+  const steps = Math.round((g.burst! - f.burst + 1) * g.cool / 60 * W.FLAME.speed) + 8, path = flamePath(w, f.x, y, ux, uy, steps);
+  w.fighters.forEach((o, j) => { const at = spot(w, i, j); if (j !== i && canShoot(o) && path.at.some(([x, yy], n) => { const r = flameWidth(n) * .7; return Math.abs(x - at.x) < HALF + r && yy > at.y - at.tall - r && yy < at.y + r; })) { wound(w, o, W.FLAME.damage, ux * 10); o.burn = W.BURN_ROLLS; } });
+  mapOf(w).props.forEach((_, k) => { if (w.props[k].hp > 0 && path.at.some(([x, yy]) => inside(x, yy, crate(w, k), 4))) damageProp(w, k, 2); });
+  // Everything it touches catches fire: floors, walls, crates and the crane load
+  for (const off of [0, -1, 1]) { const [vx, vy] = off ? way(f.aim + off * W.FLAME.angle) : [ux, uy]; scorch(w, off ? flamePath(w, f.x, y, vx, vy, steps) : path); }
 }
 
 /** Throw what is in the other hand, at the angle aimed. Holding the button longer throws further. */
@@ -376,21 +373,38 @@ function stepProps(w: World, only?: Set<number>) {
   });
 }
 
-/** Follow a flame until something solid stops it, and set alight what it touches. Returns how far it got. */
-function lick(w: World, x0: number, y0: number, ux: number, uy: number, range: number) {
-  for (let d = 2, px = x0, py = y0; d <= range; d += 2) {
-    const x = x0 + ux * d, y = y0 + uy * d; if (x < 0 || x > mapOf(w).w) return d;
-    // On top when it came from above, otherwise on the side it reached
-    const light = (b: Box, on = 0) => { const top = py <= b.y; flame(w, top ? x : px, top ? b.y : py, W.FIRE_LIFE, on); return d; };
-    mapOf(w).glass.forEach((b, q) => { if (!w.broken[q] && inside(x, y, b, 2)) w.broken[q] = true; });
-    const s = mapOf(w).solids.find(b => inside(x, y, b)); if (s) return light(s);
-    const load = loadHere(w, x, y); if (load >= 0) return light(loadAt(w, load)!, -1 - load);
-    const c = mapOf(w).props.findIndex((p, q) => !p.drum && w.props[q].hp > 0 && inside(x, y, crate(w, q)));
-    if (c >= 0) { flame(w, w.props[c].x + mapOf(w).props[c].w / 2, w.props[c].y, W.FIRE_LIFE, c + 1); return d; }
-    const thin = mapOf(w).platforms.find(b => inside(x, y, b)); if (thin) flame(w, x, thin.y, W.FIRE_LIFE); // through thin floors, which burn on top
-    px = x; py = y;
+/** The way of burning fuel, one point a step, and what stopped it. It flies almost straight at first, then falls to the nearest ground. */
+export interface FlamePath { at: [number, number][]; /** 0: a floor or wall, below 0: a crane load, above 0: a crate. Nothing when it is still in the air or fell in the sea. */ on?: number; box?: Box }
+export function flamePath(w: World, x: number, y: number, ux: number, uy: number, steps = 700): FlamePath {
+  const { solids, platforms, props, w: width } = mapOf(w), at: [number, number][] = [[x, y]], sea = seaOf(w), F = W.FLAME; let vx = ux, vy = uy;
+  for (let n = 1; n <= steps; n++) {
+    const late = n > F.straight, py = y; vy = Math.min(1.4, vy + (late ? F.fall : F.drop)); if (late) vx *= .95;
+    x += vx * 2; y += vy * 2; if (x < 0 || x > width || y > sea) return { at };
+    const box = solids.find(b => inside(x, y, b)) ?? (vy > 0 ? platforms.find(b => inside(x, y, b, .5) && py <= b.y + .5) : undefined); if (box) return { at, on: 0, box };
+    const load = loadHere(w, x, y); if (load >= 0) return { at, on: -1 - load, box: loadAt(w, load)! };
+    const c = props.findIndex((p, q) => !p.drum && w.props[q].hp > 0 && inside(x, y, crate(w, q))); if (c >= 0) return { at, on: c + 1, box: crate(w, c) };
+    at.push([x, y]);
   }
-  return range;
+  return { at };
+}
+/** Half the width of the flame after so many steps. */
+export const flameWidth = (n: number) => { const s = Math.min(1, n / W.FLAME.straight); return 1.3 + s * 13 * (1 - .25 * s); };
+/** Set alight what a flame touches on its way and where it ends. */
+function scorch(w: World, { at, on, box }: FlamePath) {
+  const { glass, platforms, solids } = mapOf(w); let [px, py] = at[0];
+  at.forEach(([x, y], n) => {
+    glass.forEach((b, q) => { if (!w.broken[q] && inside(x, y, b, 2)) w.broken[q] = true; });
+    const thin = platforms.find(b => inside(x, y, b)); if (thin) flame(w, x, thin.y, W.FIRE_LIFE); // from below through a thin floor, which burns on top
+    if (n % 4 === 0 && n > 11) { const low = [...solids, ...platforms].find(b => x > b.x && x < b.x + b.w && b.y >= y && b.y < y + flameWidth(n) + 2); if (low) flame(w, x, low.y, W.FIRE_LIFE); } // it licks over the floor just below
+    px = x; py = y;
+  });
+  if (!box || on === undefined) return;
+  if (on > 0) ignite(w, on - 1); else { const top = py <= box.y + .5; flame(w, top ? Math.max(box.x + 1, Math.min(box.x + box.w - 1, px)) : px, top ? box.y : py, W.FIRE_LIFE, on); } // on top when it came from above, otherwise on the side it reached
+}
+/** A crate catches fire. A fuel drum starts to burn, and a moment later it explodes. */
+function ignite(w: World, i: number) {
+  const p = w.props[i], d = mapOf(w).props[i]; if (p.hp <= 0) return;
+  if (d.drum) { p.hp = 0; p.fuse = W.DRUM.burns; } else flame(w, p.x + d.w / 2, p.y, W.FIRE_LIFE, i + 1);
 }
 /** Start a fire right here, or keep the one already here going. */
 function flame(w: World, x: number, y: number, t: number, on = 0) {
@@ -426,6 +440,8 @@ function stepFires(w: World) {
   // Whoever touches a burning fighter burns too. Only those already on fire pass it on, so it goes one step a tick
   const lit = w.fighters.map(f => f.active && f.burn > 0 && f.mode !== 'ko' && !f.safeT);
   w.fighters.forEach((o, j) => { if (!o.burn && canHit(o) && w.fighters.some((f, i) => i !== j && lit[i] && touching(w, f, i, o, j))) o.burn = W.BURN_ROLLS; });
+  // and so does any crate or drum they touch or carry
+  w.fighters.forEach((o, j) => { if (lit[j]) mapOf(w).props.forEach((d, i) => { const p = w.props[i]; if (p.hp > 0 && (p.go === HELD ? p.by === j + 1 : Math.abs(p.x + d.w / 2 - o.x) < HALF + d.w / 2 + 3 && o.y > p.y - 2 && o.y - heightOf(o) < p.y + d.h + 2)) ignite(w, i); }); });
   for (const o of w.fighters) if (o.active && o.burn) {
     if (o.mode === 'ko') o.burn = 0;
     else if (w.tick % W.BURN_EVERY === 0) wound(w, o, 1, 0); // until they have rolled enough, see smother

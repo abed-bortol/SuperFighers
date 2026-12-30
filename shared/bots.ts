@@ -27,7 +27,7 @@ export interface Brain {
   off: number;
 }
 export const newBrain = (level: number): Brain => ({ map: -1, level, path: [], think: 0, foe: -1, fire: 40, hit: 0, aim: 0, low: 0, sprint: 0, roll: 0, stuck: 0, x: 0, y: 0, dodge: 0, key: 0, pause: 0, begun: -1, want: -1, skip: -1, bad: -1, sulk: 0, same: 0, at: -1, back: false, off: 0 });
-const RANGE = [0, 260, 210, 280, 105, 460, 300, 96, 280]; // from how far each gun is worth firing
+const RANGE = [0, 260, 210, 280, 105, 460, 300, 150, 280]; // from how far each gun is worth firing
 const { left: L, right: R, up: U, down: D, attack: F, block: G, shoot: H, toss: J } = Btn;
 const middle = (o: Fighter) => o.y - heightOf(o) / 2;
 

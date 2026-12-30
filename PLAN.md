@@ -53,7 +53,7 @@ strikes metal, and waves wash loose objects across the deck.
 | Shotgun | Knocks down when close; 5 full blasts |
 | Sniper rifle | Few shots. Head kills, body 50, legs 30 |
 | RPG | Explodes on walls. A fighter it hits flies along and steers it into something, or someone |
-| Flamethrower | Short burst, 5 fuel each. What it touches burns 5 seconds; a fighter burns until they roll twice, and sets anyone they touch on fire |
+| Flamethrower | Long burst, 5 fuel each. The flame flies far, then falls to the nearest ground. What it touches burns 5 seconds; a fighter burns until they roll twice, and sets anyone they touch on fire, crates and fuel drums too |
 
 ### Modes
 1. **Brawl:** last fighter standing, 2-8 fighters

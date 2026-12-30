@@ -1,9 +1,8 @@
 // Fire: flames, smoke and the stream of the flamethrower, worked out for every art pixel by the graphics card.
 import { Buffer, BufferUsage, Container, Geometry, Mesh, Shader, Texture, UniformGroup } from 'pixi.js';
 import { MAPS } from '../../shared/map.ts';
-import { chance, loadAt } from '../../shared/arms.ts';
+import { chance } from '../../shared/arms.ts';
 import type { Fire, Prop } from '../../shared/arms.ts';
-import type { World } from '../../shared/sim.ts';
 import { FLAME } from '../../shared/weapons.ts';
 import { SIZE, FOOT } from './fighters.ts';
 import type { Swarm } from './effects.ts';
@@ -31,10 +30,10 @@ const PIECES = `${HEAT}
       t += vB.z; float x = p.x + (noise(vec2(p.y * 0.09 + t * 1.3, 3.0 + floor(vB.x / 90.0))) - 0.5) * up * 0.55;
       float u = up / max(3.0, tall * (0.45 + 1.05 * noise(vec2(x * 0.17, t * 1.7))) * sqrt(edge));
       finalColor = paint(1.0 - u * 0.88 + (rough(vec2(x * 0.2, p.y * 0.12 + t * 4.2)) - 0.5) * (0.85 + u * 1.45) - (1.0 - edge) * 0.35 - vA.w);
-    } else if (kind == ${STREAM}) { // vA: start, full length. vB: direction, where it is stopped, from where it still burns
-      vec2 d = p - vA.yz; float a = dot(d, vB.xy); if (a < vB.w || a > vB.z) discard;
-      float s = a / vA.w, wide = 1.3 + s * 13.0 * (1.0 - 0.25 * s), side = dot(d + vec2(0.0, s * s * 5.0), vec2(-vB.y, vB.x)), sway = (noise(vec2(a * 0.05 - t * 5.0, 5.0)) - 0.5) * 13.0 * s;
-      finalColor = paint(1.32 - abs(side - sway) / wide * (0.75 + 0.35 * s) - s * s * s + (rough(vec2(a * 0.11 - t * 11.0, side * 0.17 + t)) - 0.5) * (0.4 + s * 1.9));
+    } else if (kind == ${STREAM}) { // one piece of its way. vA: start, how far along that is. vB: direction, length, where the front is
+      vec2 d = p - vA.yz; float on = dot(d, vB.xy); if (on < -3.0 || on > vB.z + 3.0) discard;
+      float a = vA.w + on, s = min(a / ${FLAME.straight * 2}.0, 0.8), falls = clamp(a / ${FLAME.straight * 2}.0 - 1.0, 0.0, 1.0), wide = (1.3 + s * 13.0 * (1.0 - 0.25 * s)) * (1.0 - 0.4 * falls), side = dot(d, vec2(-vB.y, vB.x)), sway = (noise(vec2(a * 0.05 - t * 5.0, 5.0)) - 0.5) * 11.0 * s;
+      finalColor = paint(1.32 - abs(side - sway) / wide * (0.75 + 0.35 * s) - s * s * s * 0.8 - smoothstep(vB.w - 26.0, vB.w + 4.0, a) * 0.8 + (rough(vec2(a * 0.11 - t * 11.0, side * 0.17 + t)) - 0.5) * (0.4 + s * 1.7));
     } else {
       float r = length(p - vA.yz) / vA.w; if (r >= 1.0) discard;
       finalColor = kind == ${SHINE} ? vec4(vec3(1.0, 0.53, 0.16) * (1.0 - r) * vB.x, 0.0) : vec4(vec3(0.29, 0.33, 0.345) * vB.x, vB.x); // shine only adds light
@@ -43,7 +42,7 @@ const PIECES = `${HEAT}
 
 /** Many flames, puffs and shines in one go. */
 class Pieces {
-  private static STRIDE = 12; private static MOST = 420;
+  private static STRIDE = 12; private static MOST = 1100;
   readonly mesh: Mesh<Geometry, Shader>;
   private data = new Float32Array(Pieces.MOST * Pieces.STRIDE); private buffer: Buffer; private geometry: Geometry; private n = 0;
   constructor(clock: UniformGroup) {
@@ -58,7 +57,8 @@ class Pieces {
   clear() { this.n = 0; }
   private add(...v: number[]) { if (this.n < Pieces.MOST) this.data.set(v, this.n++ * Pieces.STRIDE); }
   bed(x0: number, x1: number, base: number, tall: number, less = 0, seed = 0) { const high = Math.ceil(tall * 2.6); this.add(x0, base - high, x1 - x0, high, BED, base, tall, less, x0, x1, seed, 0); }
-  stream(x: number, y: number, ux: number, uy: number, full: number, stop: number, from: number) { const ex = x + ux * stop, ey = y + uy * stop, m = 24; this.add(Math.min(x, ex) - m, Math.min(y, ey) - m, Math.abs(ex - x) + m * 2, Math.abs(ey - y) + m * 2, STREAM, x, y, full, ux, uy, stop, from); }
+  /** One piece of a stream, `far` along its way. The stream has got as far as `front`. */
+  stream(x: number, y: number, ex: number, ey: number, far: number, front: number) { const l = Math.hypot(ex - x, ey - y); if (l < .1) return; const m = 20; this.add(Math.min(x, ex) - m, Math.min(y, ey) - m, Math.abs(ex - x) + m * 2, Math.abs(ey - y) + m * 2, STREAM, x, y, far, (ex - x) / l, (ey - y) / l, l, front); }
   disc(kind: typeof SHINE | typeof SMOKE, x: number, y: number, r: number, strong: number) { this.add(x - r, y - r, r * 2, r * 2, kind, x, y, r, strong, 0, 0, 0); }
   send() { this.mesh.visible = this.n > 0; this.geometry.instanceCount = this.n; if (this.n) this.buffer.update(this.n * Pieces.STRIDE * 4); }
 }
@@ -94,18 +94,9 @@ class Body {
 
 /** A burning fighter as drawn: the picture, where its feet are, which way it looks and how it is turned. */
 export interface Burning { slot: number; x: number; y: number; face: number; turn: number; burn: number; texture: Texture }
-/** Someone firing the flamethrower: where the flame leaves, which way, how long it can get and where something stops it. */
-export interface Stream { slot: number; x: number; y: number; ux: number; uy: number; full: number; stop: number }
+/** Someone firing the flamethrower: the way of the fuel, whether something stops it, and how much of the way is still inside the gun. */
+export interface Stream { slot: number; at: [number, number][]; stopped: boolean; inside: number }
 
-/** How far a flame gets before something solid stops it. */
-export function flameStop(w: World, x: number, y: number, ux: number, uy: number) {
-  const m = MAPS[w.map], hit = (px: number, py: number, b: { x: number; y: number; w: number; h: number }) => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h, loads = m.loads.map((_, i) => loadAt(w, i));
-  for (let d = 2; d <= FLAME.range; d += 2) {
-    const px = x + ux * d, py = y + uy * d;
-    if (m.solids.some(b => hit(px, py, b)) || loads.some(b => b && hit(px, py, b)) || m.props.some((p, i) => !p.drum && w.props[i].hp > 0 && hit(px, py, { x: w.props[i].x, y: w.props[i].y, w: p.w, h: p.h }))) return d;
-  }
-  return FLAME.range;
-}
 /** Fires beside each other burn as one. Those going out get smaller. */
 export function beds(fires: readonly Pick<Fire, 'x' | 'y' | 't'>[]) {
   const out: { x0: number; x1: number; y: number; big: number }[] = [];
@@ -120,7 +111,7 @@ export class Flames {
   /** Behind the fighters, and in front of them. */ readonly back = new Container(); readonly front = new Container();
   private clock = new UniformGroup({ uTime: { value: 0, type: 'f32' } });
   private a = new Pieces(this.clock); private b = new Pieces(this.clock); private bodies: [Body, Body][];
-  private jets = new Map<number, Stream & { grow: number; gone: number }>();
+  private jets = new Map<number, Stream & { /** How far the first and the last fuel is, in steps. */ front: number; back: number }>();
   constructor(players: number) {
     this.bodies = Array.from({ length: players }, () => [new Body(0), new Body(1)]); this.back.addChild(this.a.mesh, ...this.bodies.map(q => q[0].mesh)); this.front.addChild(...this.bodies.map(q => q[1].mesh), this.b.mesh);
   }
@@ -139,14 +130,17 @@ export class Flames {
     }
     for (const [i, two] of this.bodies.entries()) { const o = burning.find(q => q.slot === i); for (const q of two) if (o) q.show(o, t); else q.mesh.visible = false; if (!o) continue;
       this.a.disc(SHINE, o.x, o.y - 17, 34, .34 * glow); if (!still) { this.smoke(o.x - 6 * o.face, o.y - 35, 5, t + i, 20, 10); this.embers(sparks, o.x - 10, o.y - 25, 18, 10, t + i, 32, -8 * o.face); } }
-    // The stream shoots out, and after the last shot it leaves the gun and burns out in the air
-    for (const s of streams) { const j = this.jets.get(s.slot); this.jets.set(s.slot, { ...s, grow: j && !j.gone ? Math.min(1, j.grow + dt * 7) : .25, gone: 0 }); }
+    // The stream shoots out, and after the last shot it leaves the gun and the rest flies on to the ground
+    for (const s of streams) { const j = this.jets.get(s.slot); this.jets.set(s.slot, { ...s, front: Math.min(s.at.length + 20, (j && !j.back ? j.front : 8 + s.inside) + dt * FLAME.speed), back: 0 }); }
     for (const [slot, j] of this.jets) {
-      if (!streams.some(s => s.slot === slot)) { j.gone += dt * 5; if (j.gone >= 1) { this.jets.delete(slot); continue; } }
-      const end = Math.min(j.stop, j.full * j.grow); if (end < 3) continue; const from = j.gone * end, mx = j.x + j.ux * (from + end) / 2, my = j.y + j.uy * (from + end) / 2;
-      this.a.disc(SHINE, mx, my, 52, .32 * glow * (1 - j.gone)); this.a.stream(j.x, j.y, j.ux, j.uy, j.full, end, from); if (!j.gone) this.a.disc(SHINE, j.x, j.y, 9, .7);
-      if (!still) { this.smoke(j.x + j.ux * end * .75, j.y + j.uy * end * .75 - 6, 6, t, 30, 40); this.embers(sparks, Math.min(mx, j.x) + 6, my + 4, Math.max(10, Math.abs(j.ux) * end - 10), 14, t, 24, 14 * Math.sign(j.ux)); }
+      const last = j.at.length - 1; if (!streams.some(s => s.slot === slot)) { j.back = Math.max(j.back, j.inside) + dt * FLAME.speed; j.front = Math.min(last + 20, j.front + dt * FLAME.speed); if (j.back >= last) { this.jets.delete(slot); continue; } }
+      const from = Math.max(j.inside, Math.floor(j.back)), end = Math.min(last, Math.floor(j.front)), front = j.stopped && end === last ? 1e6 : (end - j.inside) * 2; if (end <= from) continue;
+      for (let n = from; n < end; n += 4) { const [x, y] = j.at[n], [ex, ey] = j.at[Math.min(end, n + 4)]; this.a.stream(x, y, ex, ey, (n - j.inside) * 2, front); }
+      for (let n = from + 12; n < end; n += 28) { const [x, y] = j.at[n]; this.a.disc(SHINE, x, y, 38, .2 * glow); if (!still) this.embers(sparks, x - 14, y + 4, 28, 4, t + n, 24, 14 * Math.sign(j.at[last][0] - j.at[0][0])); }
+      if (!j.back) this.a.disc(SHINE, ...j.at[from], 9, .7); if (!still) { const [x, y] = j.at[Math.floor(from + (end - from) * .75)]; this.smoke(x, y - 6, 6, t, 30, 40); }
     }
+    // A drum on fire, about to explode
+    MAPS[map].props.forEach((d, i) => { const p = props[i]; if (!d.drum || !p || p.fuse <= 0) return; const mid = p.x + d.w / 2; this.a.disc(SHINE, mid, p.y + 4, 30, .34 * glow); this.a.bed(p.x - 3, p.x + d.w + 3, p.y + d.h, 27, 0, i); this.b.bed(p.x - 2, p.x + d.w + 2, p.y + 2, 13, 0, 9 + i); this.b.bed(p.x - 2, p.x + d.w + 2, p.y + d.h, 9, .1, 5 + i); if (!still) this.embers(sparks, p.x, p.y + 4, d.w, 6, t + i, 28); });
     this.a.send(); this.b.send();
   }
   /** A new round or map: nothing burns any more. */ reset() { this.jets.clear(); }

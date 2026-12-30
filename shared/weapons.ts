@@ -53,7 +53,8 @@ export const RIDE = { speed: 250, turn: 4.8, life: 420, takes: 26 }; // takes: a
 export const TAR_FUSE = 90; // after it sticks
 /** `knock` pellets landing together within `within` ticks of flight knock a fighter down. */
 export const PELLETS = { count: 7, angle: 9, knock: 4, within: 10 };
-export const FLAME = { range: 110, angle: 9, damage: 1 };
+/** Flamethrower. Its fuel flies `straight` steps of 2 with little `drop`, then bends down with `fall`. `speed`: steps a second. */
+export const FLAME = { straight: 85, drop: .0025, fall: .03, speed: 450, angle: 5, damage: 1 };
 /** Fire again within this many ticks and the aim stays where it was; later it starts straight ahead. */
 export const AIM_KEEP = 30;
 /** Ticks the gun stays visible in the hand after a shot. */
@@ -65,7 +66,7 @@ export const TOSS = { min: 150, max: 380, charge: 0.55 };
 export const TOUCH = 12;
 /** Whatever burns, burns for FIRE_LIFE. A fighter burns until they have rolled BURN_ROLLS times, losing 1 health every BURN_EVERY. */
 export const FIRE_LIFE = 300, BURN_ROLLS = 2, BURN_EVERY = 12, MAX_FIRES = 100;
-export const DRUM = { hp: 7, lit: 24, chain: 8, r: 64, damage: 48 };
+export const DRUM = { hp: 7, lit: 24, /** Set on fire by someone burning. */ burns: 60, chain: 8, r: 64, damage: 48 };
 export const CRATE_HP = 20;
 /** Throwing a crate or a drum: speed ahead and with W held, and what a crate does to whoever it hits. */
 export const BOX = { x: 270, y: -160, upX: 110, upY: -430, damage: 20, push: 60, lift: -70 };

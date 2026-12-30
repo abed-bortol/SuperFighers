@@ -2,9 +2,9 @@ import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import { CRANE_DECK, MAPS, RANDOM_MAP, arenaFor, randomArena, type Box } from '../../shared/map.ts';
 import { ESCAPE, STRIKES } from '../../shared/melee.ts';
-import { BLINKS, GUN_OUT, FLAME, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, TAKE_REACH, itemName } from '../../shared/weapons.ts';
-import { HELD, itemNear, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
-import { Flames, flameStop } from './fire.ts';
+import { BLINKS, GUN_OUT, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, TAKE_REACH, itemName } from '../../shared/weapons.ts';
+import { HELD, itemNear, loadAt, muzzleY, throwSpeed, flamePath } from '../../shared/arms.ts';
+import { Flames } from './fire.ts';
 import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type World } from '../../shared/sim.ts';
 import { LOOSE, SHOULDER, AIM_HAND, ANIM, BLEEDS, CREW, DIVE_TILTS, FOOT, PERCH, SIZE, drawFrame, facePicture, isTall } from './fighters.ts';
@@ -286,7 +286,7 @@ function drawThings(t: Things, dt: number, now: number, shown: Shown[], near: Sh
 function burn(t: Things, now: number, dt: number, shown: Shown[]) {
   const burning = shown.filter(s => s.f.burn && s.f.mode !== 'ko').map(({ slot, f }) => { const h = heroes[slot]; return { slot, x: h.x, y: h.y, face: Math.sign(h.scale.x) || 1, turn: h.rotation, burn: f.burn, texture: h.texture }; });
   const streams = shown.filter(s => { const m = memory.get(s.slot)!; return m.gun === FLAMER && m.fired > (GUN_OUT - 8) / 60 && s.f.mode !== 'attack' && s.f.mode !== 'ko'; }).map(({ slot, f, x, y }) => {
-    const a = f.aim * Math.PI / 180, ux = Math.cos(a) * f.face, uy = -Math.sin(a), far = AIM_HAND + barrel(FLAMER), my = y + muzzleY(f) - f.y; return { slot, x: x + ux * far, y: my + uy * far, ux, uy, full: FLAME.range - far, stop: flameStop(world, x, my, ux, uy) - far };
+    const a = f.aim * Math.PI / 180, way = flamePath(world, x, y + muzzleY(f) - f.y, Math.cos(a) * f.face, -Math.sin(a)); return { slot, at: way.at, stopped: way.on !== undefined, inside: Math.round((AIM_HAND + barrel(FLAMER)) / 2) };
   });
   fire.draw(t.fires, t.props, here, burning, streams, now, dt, still, fancy(), swarm);
 }
