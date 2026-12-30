@@ -6,7 +6,7 @@ import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
 /** How many fighters there are to pick from. */
 export const CREWS = 13;
-export const VERSION = 50;
+export const VERSION = 51;
 export const MAX_PLAYERS = 8;
 /** Ticks between two pictures of the game: 60 a second at home, 30 on the internet, where the server is small. */
 export const EVERY = { home: 1, hosted: 2 };
@@ -94,7 +94,7 @@ export const packWorld = (w: World) => ({
     w.items.filter((q, i) => i >= mapOf(w).spots.length || !q.t).map(q => [q.kind, Math.round(q.x), Math.round(q.y), q.n, timeLeft(q)]),
     w.props.map(p => [round(p.x), round(p.y), round(p.vx), round(p.vy), p.hp, p.fuse, p.by, p.go]),
     w.booms.map(b => [b.id, b.owner, Math.round(b.x), Math.round(b.y), b.r, b.t]),
-    w.loads.map(s => [s.hp, round(s.x), round(s.y), round(s.was), round(s.vy), ...(s.landed ? [1] : [])]),
+    w.loads.map(s => [s.hp, round(s.x), round(s.y), round(s.was), round(s.vy), ...(s.landed || s.hit ? [+!!s.landed, s.hit ?? 0] : [])]),
   ],
 });
 /** Browsers get only the items they can see, and never decide who takes them. */
@@ -103,7 +103,7 @@ const unpackRoom = ([shots, fires, items, props, booms, loads]: number[][][]): O
   fuel: [], fires: fires.map(([x, y, t]) => ({ x, y, t })),
   dice: 0, items: items.map(([kind, x, y, n, left]) => ({ kind, x, y, n, t: 0, left })),
   props: props.map(([x, y, vx, vy, hp, fuse, by, go]) => ({ x, y, vx, vy, hp, fuse, by, go })),
-  loads: loads.map(([hp, x, y, was, vy, landed]) => ({ hp, x, y, was, vy, ...(landed ? { landed: true } : {}) })),
+  loads: loads.map(([hp, x, y, was, vy, landed, hit]) => ({ hp, x, y, was, vy, ...(landed ? { landed: true } : {}), ...(hit ? { hit } : {}) })),
   booms: booms.map(([id, owner, x, y, r, t]) => ({ id, owner, x, y, r, t })),
 });
 export function unpackWorld(m: { k: number; m: number; b?: PackedMatch | 0; g: number; f: number[][]; r: number[][][] }): World {

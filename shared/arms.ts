@@ -24,7 +24,7 @@ export interface Prop { x: number; y: number; vx: number; vy: number; hp: number
 export const RESTS = 0, DROPPED = 1, FLIES = 2, HELD = 3;
 export interface Boom { id: number; owner: number; x: number; y: number; r: number; t: number }
 /** A crane load. hp above 0: its cable holds; 0: it is falling or, once `landed`, lies there, with x, y, vy and the height a tick before; -1: sunk. */
-export interface Hung { hp: number; x: number; y: number; was: number; vy: number; landed?: boolean }
+export interface Hung { hp: number; x: number; y: number; was: number; vy: number; landed?: boolean; /** Who it fell on, one bit for each place. */ hit?: number }
 export interface Room { map: number; loads: Hung[]; broken: boolean[]; shots: Shot[]; /** Only the server knows it; browsers show drops of their own. */ fuel: Fuel[]; fires: Fire[]; items: Item[]; props: Prop[]; booms: Boom[];
   /** Moves on with every random choice, so the same start always gives the same weapons. */
   dice: number }
@@ -69,18 +69,21 @@ function damageCable(w: World, i: number, amount: number) {
   const b = hang(mapOf(w).loads[i], w.tick); s.x = b.x; s.y = s.was = b.y; s.vy = 0;
 }
 /** A load that came down and lies there: solid from every side, for the rest of the round. */
+/** Out because a container fell on them. */
+export const crushed = (w: World, slot: number) => w.fighters[slot].mode === 'ko' && w.loads.some(s => (s.hit ?? 0) & 1 << slot);
 export const lies = (s: Hung) => !s.hp && !!s.landed;
 /** Loads that were cut loose fall, crush whoever is below and stay where they land. Browsers predict the fall, not the damage. */
 export function stepLoads(w: World, full: boolean) {
   const m = mapOf(w);
   w.loads.forEach((s, i) => {
+    if (s.hit) w.fighters.forEach((o, j) => { if (o.mode !== 'ko') s.hit! &= ~(1 << j); }); // back in the game
     if (s.hp) return;
     const d = m.loads[i], cx = s.x + d.w / 2; s.was = s.y; if (lies(s)) return; s.vy = Math.min(620, s.vy + 900 * DT);
     const ny = s.y + s.vy * DT, low = s.y + d.h, floor = [...m.solids, ...m.platforms].filter(b => s.x + d.w > b.x + 6 && s.x < b.x + b.w - 6 && low <= b.y + 0.01 && ny + d.h >= b.y).sort((a, b) => a.y - b.y)[0];
     s.y = floor ? floor.y - d.h : ny; const now = { x: s.x, y: s.was, w: d.w, h: s.y + d.h - s.was };
     m.glass.forEach((g, q) => { if (now.x < g.x + g.w && now.x + now.w > g.x && now.y < g.y + g.h && now.y + now.h > g.y) w.broken[q] = true; });
     if (full) {
-      for (const o of w.fighters) if (o.active && o.mode !== 'ko' && !o.safeT && o.onCargo !== i + 1 && Math.abs(o.x - cx) < HALF + d.w / 2 - 1 && s.y + d.h > o.y - heightOf(o) && s.was < o.y - 6) hurt(w, o, 999, o.x < cx ? -1 : 1, { x: 0, y: 0 });
+      for (const [j, o] of w.fighters.entries()) if (o.active && o.mode !== 'ko' && !o.safeT && o.onCargo !== i + 1 && Math.abs(o.x - cx) < HALF + d.w / 2 - 1 && s.y + d.h > o.y - heightOf(o) && s.was < o.y - 6) { hurt(w, o, 999, o.x < cx ? -1 : 1, { x: 0, y: 0 }); s.hit = (s.hit ?? 0) | 1 << j; }
       m.props.forEach((p, q) => { if (w.props[q].hp > 0 && s.x + d.w > w.props[q].x && s.x < w.props[q].x + p.w && s.y + d.h > w.props[q].y && s.was < w.props[q].y + p.h) damageProp(w, q, 99); });
     }
     if (floor) {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { loadAt, walls } from '../shared/arms.ts';
+import { crushed, loadAt, walls } from '../shared/arms.ts';
 import { packWorld, unpackWorld } from '../shared/protocol.ts';
 import { CRANE_DECK, MAPS } from '../shared/map.ts';
-import { Btn, newFighter, newWorld, step, type World } from '../shared/sim.ts';
+import { Btn, hurt, newFighter, newWorld, step, type World } from '../shared/sim.ts';
 import { MAGNUM, PISTOL, RPG } from '../shared/weapons.ts';
 
 const { left: L, right: R, up: U, down: D, shoot: H } = Btn, map = MAPS[CRANE_DECK];
@@ -42,6 +42,10 @@ describe('the Crane Deck map', () => {
     const w = at([150, 430]), f = w.fighters[0]; w.props.forEach(p => { p.hp = 0; }); cut(w, 0); w.loads[0].x = 262; run(w, 90); const b = loadAt(w, 0)!; expect(w.loads[0].landed).toBe(true); Object.assign(f, { x: 236, y: 430, mode: 'move', health: 100 });
     run(w, 90, R); expect(f.x).toBeCloseTo(b.x - 5, 1); run(w, 14, R | U); run(w, 40); expect([f.y, f.grounded]).toEqual([b.y, true]);
     const v = unpackWorld(JSON.parse(JSON.stringify(packWorld(w)))); expect(v.loads[0]).toEqual({ ...w.loads[0] }); step(v, []); expect(loadAt(v, 0)).toEqual(b);
+  });
+  it('marks who it fell on, for as long as they are out, also over the network', () => {
+    const w = at([285, 430], [120, 430]); w.props.forEach(p => { p.hp = 0; }); cut(w, 0); w.loads[0].x = 262; run(w, 60); expect([crushed(w, 0), crushed(w, 1)]).toEqual([true, false]);
+    const v = unpackWorld(JSON.parse(JSON.stringify(packWorld(w)))); expect(crushed(v, 0)).toBe(true); run(w, 400); expect(w.fighters[0].mode).toBe('move'); hurt(w, w.fighters[0], 999, 1); expect([w.fighters[0].mode, crushed(w, 0)]).toEqual(['ko', false]);
   });
   it('on every map a load can land anywhere below its swing without breaking anything', () => {
     MAPS.forEach((m, id) => m.loads.forEach((d, i) => { for (const off of [-1, -.5, 0, .5, 1]) {

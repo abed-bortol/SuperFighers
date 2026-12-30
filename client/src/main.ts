@@ -3,7 +3,8 @@ import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite }
 import { CRANE_DECK, MAPS, RANDOM_MAP, arenaFor, randomArena, type Box } from '../../shared/map.ts';
 import { ESCAPE, STRIKES } from '../../shared/melee.ts';
 import { BLINKS, GUN_OUT, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, TAKE_REACH, itemName } from '../../shared/weapons.ts';
-import { type Prop, FLIES, HELD, itemNear, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
+import { type Prop, FLIES, HELD, crushed, itemNear, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
+import { Bursts } from './burst.ts';
 import { Flames } from './fire.ts';
 import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type World } from '../../shared/sim.ts';
@@ -129,8 +130,8 @@ const propBox = new Container(), things = new Container(), guns = heroes.map(() 
 const pool: Sprite[] = []; let used = 0;
 const place = (t: Texture, x: number, y: number, ax: number, ay: number, turn = 0) => { const s = pool[used++] ??= things.addChild(new Sprite()); s.visible = true; s.texture = t; s.anchor.set(ax, ay); s.position.set(x, y); s.rotation = turn; s.scale.set(1); s.alpha = 1; return s; };
 guns.forEach(g => { g.visible = false; }); crowd.addChild(...guns);
-const flames = new Graphics(), fire = new Flames(MAX_PLAYERS, app.renderer), swarm = new Swarm(2600), cloth = new Swarm(6000), birds = new Swarm(1200), smears = new Container();
-view.addChildAt(birds.mesh, 1); view.addChild(propBox, smears, things, fire.back, cloth.mesh, crowd, fire.front, flames, fx, frontSea, deep, swarm.mesh);
+const flames = new Graphics(), fire = new Flames(MAX_PLAYERS, app.renderer), bursts = new Bursts(), gone = new Set<number>(), swarm = new Swarm(2600), cloth = new Swarm(6000), birds = new Swarm(1200), smears = new Container();
+view.addChildAt(birds.mesh, 1); view.addChild(propBox, smears, things, bursts.view, fire.back, cloth.mesh, crowd, fire.front, flames, fx, frontSea, deep, swarm.mesh);
 
 /** What a map looks like: painted the first time it is shown. */
 interface Scene { art: Texture; sky: Texture; far: Texture; front: Texture; back: Texture; wet: boolean; low: string; wheel?: Sprite; props: Sprite[]; loads: Sprite[]; lights: Sprite[] }
@@ -220,7 +221,7 @@ function tick() {
     prev = world.fighters.map(o => ({ x: o.x, y: o.y })); const keys = [readInput(0), readInput(1)];
     if (world.match) step(world, world.fighters.map((_, i) => brains.has(i) ? botInput(world, i, brains.get(i)!) : keys[i] ?? 0)), played = arena = world.map; else step(world, keys);
   }
-  const round = world.match?.round ?? 0; if (round !== seenRound) { seenRound = round; prev = world.fighters.map(o => ({ x: o.x, y: o.y })); memory.clear(); broken = [...world.broken]; hadCrate = []; hadLoad = []; loadDown = []; loadTilt = []; bits = []; tips = []; fire.reset(); cam.x = NaN; }
+  const round = world.match?.round ?? 0; if (round !== seenRound) { seenRound = round; prev = world.fighters.map(o => ({ x: o.x, y: o.y })); memory.clear(); broken = [...world.broken]; hadCrate = []; hadLoad = []; loadDown = []; loadTilt = []; bits = []; tips = []; fire.reset(); bursts.reset(); gone.clear(); cam.x = NaN; }
   for (const b of bits) { b.life -= DT; b.vy += b.g * DT; b.x += b.vx * DT; b.y += b.vy * DT; }
   bits = bits.filter(b => b.life > 0).slice(-300);
 }
@@ -301,6 +302,7 @@ function burn(t: Things, now: number, dt: number, shown: Shown[]) {
   const streams = shown.filter(s => { const m = memory.get(s.slot)!; return m.gun === FLAMER && m.fired > (GUN_OUT - 8) / 60 && s.f.mode !== 'attack' && s.f.mode !== 'ko'; }).map(({ slot, f, x, y }) => {
     const a = f.aim * Math.PI / 180, ux = Math.cos(a) * f.face, uy = -Math.sin(a), far = AIM_HAND + barrel(FLAMER); return { slot, x: x + ux * far, y: y + muzzleY(f) - f.y + uy * far, ux, uy };
   });
+  bursts.draw(here, seaOf(world), dt, swarm);
   const z = view.scale.x; fire.draw(world, { x: -view.x / z, y: -view.y / z, w: app.screen.width / z, h: app.screen.height / z }, t.fires, t.props, here, burning, streams, now, dt, still, fancy(), swarm);
 }
 /** The weapon in a fighter's hands. Guns only come out to aim and shoot. */
@@ -326,7 +328,7 @@ const cloaks = heroes.map(() => new Cloak());
 function dress(shown: Shown[], dt: number) {
   cloth.clear();
   if (fancy()) for (const s of shown) {
-    const c = CREW[s.crew].colors; if (!c.r || bareFrames[s.crew] === frames[s.crew]) continue; const [anim, n] = look(s.f, memory.get(s.slot)!.fired > 0), p = ANIM[anim][n]; if (!LOOSE(p)) continue;
+    const c = CREW[s.crew].colors; if (!c.r || gone.has(s.slot) || bareFrames[s.crew] === frames[s.crew]) continue; const [anim, n] = look(s.f, memory.get(s.slot)!.fired > 0), p = ANIM[anim][n]; if (!LOOSE(p)) continue;
     const h = heroes[s.slot], [sx, sy] = SHOULDER(p), low = p.hip[1] > -7; cloaks[s.slot].move(h.x + sx * s.f.face, h.y + sy, s.f.face, low ? 10 : 15, weather.storm && !still ? -40 : 0, still ? 0 : dt); cloaks[s.slot].draw(cloth, Math.floor(h.y), rgb(c.r), rgb(c.R), 0x0a1519, h.alpha);
   }
   cloth.send();
@@ -382,6 +384,8 @@ function effects(shown: Shown[], dt: number) {
   for (const { slot, f, x, y, crew: who } of shown) {
     const m = memory.get(slot) ?? { mode: f.mode, health: f.health, grounded: f.grounded, vy: 0, splashes: f.splashes, guarded: f.guarded, shotN: f.shotN, fired: 0, gun: f.gun, x, hurt: 0, strike: f.strike, burn: f.burn, ammo: f.ammo, can: f.can, cans: f.cans, tool: f.tool };
     noises(f, m, x, y, slot);
+    // Under a container: nothing but pieces is left
+    if (f.mode !== 'ko') gone.delete(slot); else if (!gone.has(slot) && crushed(world, slot)) { gone.add(slot); bursts.add(who, x, y); }
     if (f.splashes > m.splashes) spray(34, m.x, seaOf(world), ['#8fd6cf', '#e9fbf5', '#2a8188'], 260, 520, 16);
     if (wasHit(m.health, f.health) && !(f.burn && m.health - f.health < 2)) { /* the slow loss from burning shows as flames, not as hits */ const big = m.health - f.health >= 8; m.hurt = big ? .4 : .22; spray(big ? 16 : m.health - f.health < 3 ? 3 : 9, x + f.face * 5, y - 15, ['#fff', '#ffd48a', '#ff6b57'], big ? 230 : 150, 400); if (big) shake = .16; }
     if (f.guarded > m.guarded) spray(8, x + f.face * 9, y - 17, ['#8ce0d2', '#fff'], 170, 200, 3);
@@ -468,7 +472,7 @@ function render(now: number, alpha: number, dt: number) {
   heroes.forEach(h => { h.visible = false; }); guns.forEach(g => { g.visible = false; }); tags.forEach(t => { t.visible = false; });
   for (const s of shown) {
     const h = heroes[s.slot], { hurt, fired } = memory.get(s.slot)!, [anim, n] = look(s.f, fired > 0);
-    h.visible = true; h.texture = s.f.health < BLEEDS ? bleeding(s.crew, anim, n) : (fancy() ? bareFrames : frames)[s.crew][anim][n]; h.position.set(Math.round(s.x * 4) / 4, Math.round(s.y * 4) / 4 + 1);
+    h.visible = !gone.has(s.slot); h.texture = s.f.health < BLEEDS ? bleeding(s.crew, anim, n) : (fancy() ? bareFrames : frames)[s.crew][anim][n]; h.position.set(Math.round(s.x * 4) / 4, Math.round(s.y * 4) / 4 + 1);
     h.scale.x = anim === 'climb' ? 1 : s.f.face; h.tint = hurt && Math.floor(hurt * 16) % 2 === 0 ? '#ff6b57' : '#ffffff'; h.zIndex = s.me ? 1 : 0;
     h.rotation = 0; if (s.f.mode === 'ride') { h.rotation = Math.atan2(s.f.vy, s.f.vx) + (s.f.face < 0 ? Math.PI : 0); h.position.y = s.y - 6; }
     const diver = s.f.mode === 'carried' && shown.find(o => o.f.carrying === s.slot);
@@ -535,6 +539,7 @@ function render(now: number, alpha: number, dt: number) {
     if (g.mode === 'toss') { const v = throwSpeed(g.modeT), fall = SHOTS[S_FUSE].gravity; for (let i = 1; i < 13; i++) { const q = i * .05; ui.rect(Math.round(s.x + (ux * v + g.vx * .5) * q) - 1, Math.round(my - 3 + uy * v * q + fall * q * q / 2) - 1, 2, 2).fill({ color: '#ffe27a', alpha: .95 - i * .06 }); } }
   }
   for (const s of shown) {
+    if (gone.has(s.slot)) continue;
     const up = ['move', 'climb', 'aim', 'toss', 'attack', 'block', 'grab', 'hurt'].includes(s.f.mode) ? isTall(CREW[s.crew]) ? 41 : 36 : s.f.mode === 'hold' ? 60 : 24, mx = Math.round(s.x) - 9, my = Math.round(s.y) - up;
     if (s.f.mode === 'ko' && world.match) continue;
     if (!s.me) {
