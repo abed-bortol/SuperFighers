@@ -130,6 +130,8 @@ describe('guns', () => {
       expect(end, `${m} ${x} ${aim}`).toBeTruthy(); if (end!.y < 9999) landed++;
     } }
     expect(landed).toBeGreaterThan(50);
+    // a passage in the wall burns, but nothing goes through
+    MAPS.forEach((m, id) => m.hatches.forEach(h => { const v = newWorld(id), o = m.hatches[h.to], x = h.x - h.side * 60, near = Math.hypot(o.x - h.x, o.y - h.y) < 120; if (near) return; v.fighters = [{ ...newFighter(x, h.y), gun: FLAMER, ammo: 45, face: h.side as 1 | -1 }]; run(v, 2, H); run(v, 100); expect(v.fires.some(q => Math.hypot(q.x - o.x, q.y - o.y) < 40), m.name).toBe(false); }));
     // over an edge it falls on, and leaves no fire standing in the air
     const edge = pair(500, FLAMER, 470), e = edge.fighters[0]; Object.assign(e, { x: 470, y: 220, fallFrom: 220, face: -1 }); run(edge, 1); run(edge, 2, H); for (let i = 0; i < 200; i++) { run(edge, 1); for (const q of edge.fires) if (!q.on) expect([...mapOf(edge).solids, ...mapOf(edge).platforms].some(b => q.x >= b.x - 4 && q.x <= b.x + b.w + 4 && q.y >= b.y - 3 && q.y <= b.y + b.h + 3), `${q.x} ${q.y}`).toBe(true); }
     // what already flies keeps its way when the gun turns

@@ -1,7 +1,7 @@
 // Game rules with no drawing, so the browser and a server can run the same code.
 import { MAPS, SPAWN, type Box } from './map.ts';
-import { gunOut, chance, damageProp, freshRoom, loadAt, loads, mapOf, pickUp, ridden, shoot, stepArms, stepLoads, toss, walls, type Room, HELD, liftable, lifted, putDown, stepHeld, throwProp, lookWith, spot, type Seen } from './arms.ts';
-import { AIM_MAX, AIM_STEP, GUNS, TOSS_ANGLE, WRENCH } from './weapons.ts';
+import { gunOut, drumTops, shove, chance, damageProp, freshRoom, loadAt, loads, mapOf, pickUp, ridden, shoot, stepArms, stepLoads, toss, walls, type Room, HELD, liftable, lifted, putDown, stepHeld, throwProp, lookWith, spot, type Seen } from './arms.ts';
+import { AIM_MAX, AIM_STEP, GUNS, TOSS_ANGLE, WRENCH, SHOVE } from './weapons.ts';
 import { READY, mates, seaOf, stepMatch, type Match } from './match.ts';
 import { AIR, BLOCK_COST, COMBO_TICKS, ESCAPE, GRAB, GUARD_BREAK, HOLD_SECONDS, HOLD_SPEED, HOLD_UP, KICK, SAFE_TICKS, STRIKES, SWEEP, THROW, THROWN } from './melee.ts';
 
@@ -148,7 +148,7 @@ export const roomToStand = (w: World, f: Fighter) => !walls(w).some(b => hits(f.
 /** True when the fighter is dropping and will land hard (or in the sea) unless they dive. */
 export function isFalling(w: World, f: Fighter) {
   if (f.grounded || f.mode !== 'move' || f.vy <= 0 || f.y - f.fallFrom < 18) return false;
-  const floors = [...walls(w), ...mapOf(w).platforms, ...loads(w)]
+  const floors = [...walls(w), ...mapOf(w).platforms, ...drumTops(w), ...loads(w)]
     .filter(b => f.x + HALF > b.x && f.x - HALF < b.x + b.w && b.y >= f.y - 1).map(b => b.y);
   return Math.min(Infinity, ...floors) - f.fallFrom > SAFE_FALL;
 }
@@ -194,7 +194,7 @@ function fight(w: World, runs: (f: Fighter, i: number) => boolean, full: boolean
         const under = f.strike === SWEEP && Math.abs(f.y - g.y) < 1 && f.x + HALF > g.x && f.x - HALF < g.x + g.w;
         if (ahead || under) w.broken[k] = true;
       });
-      if (full) mapOf(w).props.forEach((p, k) => { if (!(f.struck & 256 << k) && inFront(f, { x: w.props[k].x + p.w / 2 }, reach + 5) && f.y - s.top < w.props[k].y + p.h && f.y - s.bottom > w.props[k].y) { f.struck |= 256 << k; damageProp(w, k, s.damage); } });
+      mapOf(w).props.forEach((p, k) => { if (!(f.struck & 256 << k) && inFront(f, { x: w.props[k].x + p.w / 2 }, reach + 5) && f.y - s.top < w.props[k].y + p.h && f.y - s.bottom > w.props[k].y) { f.struck |= 256 << k; shove(w, k, i, f.face, f.strike < KICK ? SHOVE.punch : SHOVE.kick); if (full && !p.drum) damageProp(w, k, s.damage); } });
       w.fighters.forEach((o, j) => {
         if (j === i || !o.active || f.struck & 1 << j || o.safeT || mates(w, i, j) || ['roll', 'tuck', 'carried', 'down', 'held', 'ko'].includes(o.mode)) return;
         const at = spot(w, i, j); if (inFront(f, at, reach) && f.y - s.top < at.y && f.y - s.bottom > at.y - at.tall) { f.struck |= 1 << j; hitList.push([f, o]); }
@@ -483,7 +483,7 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
       break;
     case 'move': {
       if (dir) f.face = dir as 1 | -1;
-      const onThin = f.onCargo || mapOf(w).platforms.some(p => Math.abs(p.y - f.y) < 1 && f.x + HALF > p.x && f.x - HALF < p.x + p.w);
+      const onThin = f.onCargo || [...mapOf(w).platforms, ...drumTops(w)].some(p => Math.abs(p.y - f.y) < 1 && f.x + HALF > p.x && f.x - HALF < p.x + p.w);
       const drop = () => { f.dropT = 12; f.y += 1; f.downT = 0; f.jumpBuf = 0; f.coyote = 0; f.grounded = false; f.onCargo = 0; };
       if (pressed(Btn.down)) { if (f.downT && f.grounded && onThin) drop(); else f.downT = DOUBLE_TAP; }
       const wantsLow = f.grounded && held(Btn.down);
@@ -565,7 +565,7 @@ function move(w: World, f: Fighter) {
   }
   if (f.vy >= 0 && !f.dropT) {
     const over = (b: Box) => f.x + HALF > b.x && f.x - HALF < b.x + b.w;
-    for (const p of mapOf(w).platforms) if (over(p) && oldY <= p.y + 0.01 && ny >= p.y) { ny = p.y; f.vy = 0; landed = true; }
+    for (const p of [...mapOf(w).platforms, ...drumTops(w)]) if (over(p) && oldY <= p.y + 0.01 && ny >= p.y) { ny = p.y; f.vy = 0; landed = true; }
     w.loads.forEach((_, i) => {
       const now = loadAt(w, i); if (!now || !over(now) || oldY > Math.max(now.y, loadAt(w, i, w.tick - 1)!.y) + 1 || ny < now.y - 0.5) return;
       ny = now.y; f.vy = 0; landed = true; f.onCargo = i + 1;

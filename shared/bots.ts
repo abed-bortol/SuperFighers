@@ -1,5 +1,5 @@
 // Computer fighters. They only press the keys a person has, so the same rules hold for them.
-import { chance, lifted, liftable, loads, mapOf, muzzleY, throwSpeed, walls, type Item } from './arms.ts';
+import { chance, lifted, liftable, loads, mapOf, muzzleY, throwSpeed, walls, type Item, drumTops } from './arms.ts';
 import { seaOf, mates, standing, FIGHT, TIDE_AT } from './match.ts';
 import { navOf, routes, type Edge, type Spot } from './nav.ts';
 import { ESCAPE, STRIKES } from './melee.ts';
@@ -82,7 +82,7 @@ function decide(w: World, i: number, b: Brain): number {
   }
   if (f.mode === 'carried' || f.mode === 'down') return 0;
 
-  const nav = navOf(w.map), here = f.grounded ? nav.near(f.x, f.y) : -1, lost = f.grounded && f.mode === 'move' && !w.fighters.some(o => o.holding === i) && walls(w).some(o => o.w < 30 && o.h < 30 && Math.abs(o.y - f.y) < 1 && f.x + HALF > o.x && f.x - HALF < o.x + o.w), sea = seaOf(w), rising = !!w.match?.rise && w.match.t > TIDE_AT - 240 && sea - f.y < 200;
+  const nav = navOf(w.map), here = f.grounded ? nav.near(f.x, f.y) : -1, lost = f.grounded && f.mode === 'move' && !w.fighters.some(o => o.holding === i) && [...walls(w), ...drumTops(w)].some(o => o.w < 30 && o.h < 30 && Math.abs(o.y - f.y) < 1 && f.x + HALF > o.x && f.x - HALF < o.x + o.w), sea = seaOf(w), rising = !!w.match?.rise && w.match.t > TIDE_AT - 240 && sea - f.y < 200;
   const moving = b.path[0]?.edge.way, busy = f.mode === 'climb' || (moving && moving !== 'walk' && !f.grounded);
 
   // ---- Decide where to go, a few times a second ----

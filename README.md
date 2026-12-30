@@ -57,6 +57,7 @@ the same keyboard, and has the volume and the switch for the sound. There is no 
 | F | Punch, punch, kick; flying kick in the air; S + F sweeps |
 | G | Block; G + F lifts someone: walk with them, F throws, G puts them down. Carried yourself? Press the keys shown, in order |
 | G + F at a wooden box or fuel drum | Lift it: walk with it, F throws, W + F throws up, G puts it down. Drums explode where they land |
+| F at a wooden box or fuel drum | Pushes it, a kick the furthest. Boxes break after some kicks, drums do not. You can stand on both |
 | H | Shoot: hold and move the aim with W and S, let go to fire. A quick tap fires ahead |
 | J | Throw: aim the same way, hold longer to throw further |
 | Walk over an item | Take it, if you have nothing of that kind |

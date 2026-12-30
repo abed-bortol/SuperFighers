@@ -59,7 +59,7 @@ describe('melee', () => {
   });
   it('carrying someone works under a ceiling and off a ledge', () => {
     const w = lift(560), [f, o] = w.fighters; run(w, 110, R); expect(o.mode).toBe('held'); expect(o.y).toBeGreaterThan(210);
-    const v = lift(150), [g, p] = v.fighters; Object.assign(g, { x: 205, y: 180, fallFrom: 180 }); run(v, 60, R); run(v, 40); expect(g.y).toBe(290); expect(p.mode).toBe('held');
+    const v = lift(150), [g, p] = v.fighters; v.props.forEach(q => { q.hp = 0; }); Object.assign(g, { x: 205, y: 180, fallFrom: 180 }); run(v, 60, R); run(v, 40); expect(g.y).toBe(290); expect(p.mode).toBe('held');
   });
   it('the shown keys in order hit the holder and set the other one free', () => {
     const lengths = new Set<number>();

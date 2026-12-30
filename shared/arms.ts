@@ -48,6 +48,8 @@ const keepAim = (g: W.Gun) => W.AIM_KEEP + (g.cool < W.AIM_KEEP ? 0 : g.cool);
 /** The gun is in the hand: while aiming, and for a moment after a shot. */
 export const gunOut = (f: Fighter) => { const g = W.GUNS[f.gun]; return !!g && (f.mode === 'aim' || ((f.mode === 'move' || f.mode === 'climb') && f.aimT > keepAim(g) - W.GUN_OUT)); };
 export const walls = (w: World): Box[] => [...mapOf(w).solids, ...mapOf(w).glass.filter((_, i) => !w.broken[i]), ...mapOf(w).props.flatMap((p, i) => !p.drum && w.props[i].hp > 0 && !w.props[i].go ? [crate(w, i)] : [])];
+/** The tops of fuel drums: stand on them, walk past them. */
+export const drumTops = (w: World): Box[] => mapOf(w).props.flatMap((p, i) => p.drum && (w.props[i].hp > 0 || w.props[i].fuse) && w.props[i].go <= DROPPED ? [crate(w, i)] : []);
 /** Where a crane load is, also a little before the current tick. Nothing once it is gone. */
 export function loadAt(w: World, i: number, tick = w.tick): Box | undefined {
   const d = mapOf(w).loads[i], s = w.loads[i]; if (!s || s.hp < 0) return;
@@ -305,6 +307,8 @@ function fit(w: World, i: number) {
 export function throwProp(w: World, i: number, f: Fighter, up: boolean) {
   const p = w.props[i]; p.go = FLIES; p.vx = f.face * (up ? W.BOX.upX : W.BOX.x); p.vy = up ? W.BOX.upY : W.BOX.y; fit(w, i);
 }
+/** A kick or punch pushes it along the floor. Only crates break from it. */
+export function shove(w: World, i: number, slot: number, dir: number, speed: number) { const p = w.props[i]; if (p.hp <= 0 || p.go > DROPPED) return; p.by = slot + 1; p.go = DROPPED; p.vx = dir * speed; if (speed > 100) p.vy = Math.min(p.vy, -W.SHOVE.hop); }
 /** Put it on the floor in front. Returns false when there is no room. */
 export function putDown(w: World, i: number, f: Fighter) {
   const p = w.props[i], d = mapOf(w).props[i], b = { x: f.x + f.face * (HALF + 1) - (f.face < 0 ? d.w : 0), y: f.y - d.h, w: d.w, h: d.h - 0.1 };
@@ -353,14 +357,20 @@ function stepProps(w: World, only?: Set<number>) {
         const drum = mapOf(w).props.findIndex((q, j) => j !== i && q.drum && w.props[j].hp > 0 && !w.props[j].go && touch(b, crate(w, j)));
         if (drum >= 0 || b.x < 0 || b.x + b.w > mapOf(w).w || [...mapOf(w).solids, ...crates, ...loads(w)].some(s => touch({ ...b, h: b.h - 0.1 }, s))) { if (full && drum >= 0) damageProp(w, drum, 99); crash(); return; }
       }
+      if (!thrown && p.vx) { // pushed: it slides until something is in the way
+        const was = p.x; p.x += p.vx * DT / n; const way = passage(w, was + d.w / 2, p.x + d.w / 2, p.y + d.h, d.w / 2); if (way) { p.x += way.dx; p.y += way.dy; p.vx *= way.turn; }
+        const b = { ...crate(w, i), h: d.h - .1 }, next = m.props.findIndex((_, j) => j !== i && w.props[j].hp > 0 && w.props[j].go <= DROPPED && touch(b, crate(w, j)) && !touch({ ...b, x: was }, crate(w, j)));
+        if (!way && (b.x < 0 || b.x + b.w > m.w || [...m.solids, ...m.glass.filter((_, q) => !w.broken[q]), ...loads(w)].some(s => touch(b, s)))) { p.x = was; p.vx = 0; }
+        else if (next >= 0) { const o = w.props[next]; p.x = was; if (Math.abs(o.vx) < Math.abs(p.vx) * .7) Object.assign(o, { vx: p.vx * .85, go: DROPPED, by: p.by }); p.vx *= .85; } // it pushes the one beside it along
+      }
       const low = p.y + d.h, ny = p.y + p.vy * DT / n, over = (b: Box) => p.x + d.w > b.x && p.x < b.x + b.w;
       const roof = p.vy < 0 && mapOf(w).solids.find(b => over(b) && p.y >= b.y + b.h && ny < b.y + b.h); if (roof) { p.y = roof.y + roof.h; p.vy = 0; continue; }
       let floor = Infinity; const land = (b: Box) => { if (b.y < floor && low <= b.y + 0.01 && ny + d.h >= b.y && over(b)) floor = b.y; };
-      if (p.vy >= 0) { m.solids.forEach(land); m.platforms.forEach(land); m.props.forEach((_, j) => { if (j !== i && solidCrate(j)) land(crate(w, j)); }); }
+      if (p.vy >= 0) { m.solids.forEach(land); m.platforms.forEach(land); m.props.forEach((_, j) => { if (j !== i && (solidCrate(j) || m.props[j].drum && w.props[j].hp > 0 && !w.props[j].go)) land(crate(w, j)); }); }
       p.y = floor < Infinity ? floor - d.h : ny; if (floor === Infinity) continue;
       if (thrown && d.drum) { crash(); return; }
-      p.vx = p.vy = 0; if (thrown) p.go = DROPPED;
-      if (p.go && !w.fighters.some(o => o.active && touch(crate(w, i), { ...body(o), y: o.y - 25, h: 25 }))) p.go = RESTS;
+      p.vy = 0; if (thrown) { p.vx = 0; p.go = DROPPED; } else p.vx = Math.sign(p.vx) * Math.max(0, Math.abs(p.vx) - W.SHOVE.grip * DT);
+      if (p.go && !p.vx && !w.fighters.some(o => o.active && touch(crate(w, i), { ...body(o), y: o.y - 25, h: 25 }))) p.go = RESTS;
       break;
     }
     if (p.y > seaOf(w)) { p.hp = p.fuse = 0; p.go = RESTS; return; }
@@ -381,7 +391,7 @@ export function flyDrop(w: World, p: Drop): Landing | undefined {
   const { solids, platforms, props, w: width } = mapOf(w), slow = Math.exp(-W.FUEL.air * DT), n = Math.max(1, Math.ceil(Math.hypot(p.vx, p.vy) * DT / 3)); p.t++; let stands = false;
   p.vx *= slow; p.vy = (p.vy + W.FUEL.gravity * DT) * slow; let landing: Landing | undefined;
   for (let k = 0; k < n; k++) {
-    const x = p.x, y = p.y; p.x += p.vx * DT / n; const way = passage(w, x, p.x, y); if (way) { p.x += way.dx; p.y += way.dy; p.vx *= way.turn; continue; }
+    const x = p.x, y = p.y; p.x += p.vx * DT / n; if (passage(w, x, p.x, y)) { p.x = x; p.vx = 0; landing = { on: 0, x, y, over: false }; } // fire does not go through a passage, it burns the door
     if (p.x < 0 || p.x > width) return { on: 0, x, y: 1e4, over: true };
     if (solids.some(b => inside(p.x, y, b))) { p.x = x; landing = { on: 0, x, y, over: false }; p.vx = 0; } // runs down the wall
     p.y += p.vy * DT / n; if (p.y > seaOf(w)) return { on: 0, x: p.x, y: 1e4, over: true };
