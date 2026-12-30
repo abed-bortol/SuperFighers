@@ -1,7 +1,7 @@
 # Stormdock
 
 A fast 2D arena brawler on storm-battered sea platforms. Work in progress: right now it is
-eight maps and a practice room, with melee, weapons,
+thirteen maps and a practice room, with melee, weapons,
 computer fighters, teams and rounds, for up to 8 players on the same network or over the internet. See `PLAN.md` for the full plan.
 
 ## Play
@@ -62,6 +62,7 @@ the same keyboard, and has the volume and the switch for the sound. There is no 
 | J | Throw: aim the same way, hold longer to throw further |
 | Walk over an item | Take it, if you have nothing of that kind |
 | Dark opening in a wall | Walk in to come out of the opening with the same colour |
+| Elevators | Go up and down by themselves. Jump on from below, tap S twice to drop through |
 | Crane loads | Ride them, or shoot the cable: whoever is below is out, and the load stays where it lands |
 | Bandage, medkit | Heal 25% or 100%: walk over it when hurt; with full health S + F only takes it away |
 | S + F on an item, or F while rolling over it | Swap for it |

@@ -59,12 +59,12 @@ export const loads = (w: World) => w.loads.flatMap((_, i) => loadAt(w, i) ?? [])
 const loadHere = (w: World, x: number, y: number) => w.loads.findIndex((_, i) => { const b = loadAt(w, i); return b && inside(x, y, b); });
 /** The load whose cable passes here, or -1. */
 const cableHere = (w: World, x: number, y: number) => w.loads.findIndex((s, i) => {
-  if (s.hp <= 0) return false;
+  if (s.hp <= 0 || mapOf(w).loads[i].rise) return false;
   const d = mapOf(w).loads[i], b = hang(d, w.tick), dy = b.y - d.top; if (y < d.top || y > b.y) return false;
   return Math.abs(d.x + d.w / 2 + (b.x - d.x) * (y - d.top) / dy - x) < 3.5;
 });
 function damageCable(w: World, i: number, amount: number) {
-  const s = w.loads[i]; if (s.hp <= 0) return;
+  const s = w.loads[i]; if (s.hp <= 0 || mapOf(w).loads[i].rise) return;
   s.hp = Math.max(0, s.hp - amount); if (s.hp) return;
   const b = hang(mapOf(w).loads[i], w.tick); s.x = b.x; s.y = s.was = b.y; s.vy = 0;
 }

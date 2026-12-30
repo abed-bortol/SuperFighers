@@ -4,6 +4,7 @@ import { CRANE_DECK, MAPS, RANDOM_MAP, arenaFor, randomArena, type Box } from '.
 import { ESCAPE, STRIKES } from '../../shared/melee.ts';
 import { BLINKS, GUN_OUT, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, TAKE_REACH, itemName } from '../../shared/weapons.ts';
 import { type Prop, FLIES, HELD, burnedOut, inPieces, itemNear, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
+import { MOVERS, PLACE_LIGHTS, liftArt, liftLooks } from './depths.ts';
 import { Bursts } from './burst.ts';
 import { charred, embers } from './char.ts';
 import { Flames } from './fire.ts';
@@ -120,9 +121,9 @@ const rigs = new TilingSprite({ texture: Texture.EMPTY, width: 10, height: 380 }
 const flash = new Graphics(), view = new Container(), backSea = new TilingSprite({ texture: Texture.EMPTY, width: 2600, height: 90 });
 const frontSea = new TilingSprite({ texture: Texture.EMPTY, width: 2600, height: 90 }), deep = new Graphics();
 const whole = new Container(), ui = new Graphics(); whole.addChild(sky, rigs, flash, view); app.stage.addChild(whole, ui); // `ui`: bars and aim dots, never lit
-const cable = new Graphics(), roomArt = new Sprite(), hung = new Container(), lights = new Container(), panes = new Graphics(), fx = new Graphics(), heroes = Array.from({ length: MAX_PLAYERS }, () => new Sprite());
+const cable = new Graphics(), roomArt = new Sprite(), wall = new Sprite(), moving = new Container(), hung = new Container(), lights = new Container(), panes = new Graphics(), fx = new Graphics(), heroes = Array.from({ length: MAX_PLAYERS }, () => new Sprite());
 for (const h of heroes) h.anchor.set(FOOT.x, FOOT.y);
-view.addChild(backSea, roomArt, cable, hung, panes, lights);
+view.addChild(backSea, wall, moving, roomArt, cable, hung, panes, lights);
 const glowTex = tex(art.glow());
 const crowd = new Container({ sortableChildren: true }); crowd.addChild(...heroes);
 const gearTex = GEAR.map(a => a && tex(a.cv)), flyTex = FLYING.map(a => tex(a.cv)), crateTex = tex(crate()), drumTex = Array.from({ length: 10 }, (_, n) => tex(drum(n)));
@@ -135,24 +136,27 @@ const flames = new Graphics(), fire = new Flames(MAX_PLAYERS, app.renderer), bur
 view.addChildAt(birds.mesh, 1); view.addChild(propBox, smears, things, bursts.view, fire.back, cloth.mesh, crowd, fire.front, flames, fx, frontSea, deep, swarm.mesh);
 
 /** What a map looks like: painted the first time it is shown. */
-interface Scene { art: Texture; sky: Texture; far: Texture; front: Texture; back: Texture; wet: boolean; low: string; wheel?: Sprite; props: Sprite[]; loads: Sprite[]; lights: Sprite[] }
+interface Scene { behind?: Texture; movers: Sprite[]; art: Texture; sky: Texture; far: Texture; front: Texture; back: Texture; wet: boolean; low: string; wheel?: Sprite; props: Sprite[]; loads: Sprite[]; lights: Sprite[] }
 const scenes: Scene[] = [];
 const STORM = { weather: 'rain', drop: '#b9ece8', storm: true };
 let gulls: Gulls | undefined, light: Look = { ambient: 1, air: [1, 1, 1], fog: 0, wet: false }, lit = { lights: 0, boxes: 0 };
+let lakeNow: [number, number] | undefined;
 let scene: Scene, here = -1, weather: { weather: string; drop: string; storm?: boolean } = STORM;
 function showMap(i: number) {
   if (i === here) return; here = i; const m = MAPS[i], look = art.themeOf(i), own = look?.water, water: [string, string, string][] = own ?? [['#8fd6cf', '#2a8188', '#0f4a55'], ['#3a8c8f', '#1b5f68', '#113f49']];
   scene = scenes[i] ??= {
-    art: tex(art.room(i)), sky: tex(art.sky(i)), far: tex(art.farRigs(i)), front: tex(art.sea(...water[0])), back: tex(art.sea(...water[1])), wet: !look || !!own, low: water[0][2],
-    wheel: WHEELS[m.name] && (() => { const [x, y, r] = WHEELS[m.name], s = new Sprite(tex(wheel(r))); s.anchor.set(.5); s.position.set(x, y); return s; })(), props: m.props.map((p, k) => new Sprite(p.drum ? drumTex[drumNumber(i, k)] : crateTex)), loads: m.loads.map(d => new Sprite(tex(art.container(d.w, d.h, d.color)))),
+    behind: (() => { const b = art.behind(i); return b && tex(b); })(), movers: (MOVERS[m.name] ?? []).map(q => { const s = new Sprite(tex(q.art())); s.anchor.set(.5, q.swing ? 0 : .5); s.position.set(q.x, q.y); return s; }),
+    art: tex(art.room(i)), sky: tex(art.sky(i)), far: tex(art.farRigs(i)), front: tex(look?.front?.() ?? art.sea(...water[0])), back: tex(art.sea(...water[1])), wet: !look || !!own, low: water[0][2],
+    wheel: WHEELS[m.name] && (() => { const [x, y, r] = WHEELS[m.name], s = new Sprite(tex(wheel(r))); s.anchor.set(.5); s.position.set(x, y); return s; })(), props: m.props.map((p, k) => new Sprite(p.drum ? drumTex[drumNumber(i, k)] : crateTex)), loads: m.loads.map(d => new Sprite(tex(d.rise ? liftArt(m, d) : art.container(d.w, d.h, d.color)))),
     lights: [...art.LAMPS[i].map(([x, y]) => { const s = new Sprite(glowTex); s.anchor.set(.5); s.position.set(x, y + 14); return s; }), ...art.FLOODS[i].map(([x, y, reach, lean]) => { const s = new Sprite(tex(art.beam(reach, lean))); s.position.set(x - 100, y + 6); return s; })],
   };
   for (const s of scene.lights) { s.blendMode = 'add'; if (look) s.tint = look.glow; }
   sky.texture = scene.sky; rigs.texture = scene.far; weather = look ?? STORM; storm = 4;
   frontSea.texture = scene.front; backSea.texture = scene.back;
+  wall.texture = scene.behind ?? Texture.EMPTY; moving.removeChildren(); for (const s of scene.movers) moving.addChild(s);
   roomArt.texture = scene.art; for (const [box, all] of [[propBox, scene.props], [hung, scene.wheel ? [...scene.loads, scene.wheel] : scene.loads], [lights, scene.lights]] as const) { box.removeChildren(); for (const s of all) box.addChild(s); }
   backSea.position.set(-880, m.sea - 22); frontSea.position.set(-880, m.sea);
-  deep.clear().rect(-880, 88, 2600, 1400).fill(scene.low);
+  lakeNow = [0, 0]; // drawn again with the next picture
   broken = [...world.broken]; hadCrate = []; hadLoad = []; loadDown = []; loadTilt = []; tips = []; cam.x = NaN;
   gulls = ['storm', 'reef', 'frost', 'canyon'].includes(m.theme) ? new Gulls(4, m) : undefined;
   light = { ambient: look?.sun ? .98 : .84, air: look?.sun ? [1, .8, .6] : [.9, .95, 1], fog: look?.sun ? .03 : m.theme === 'pump' ? .1 : .075, wet: weather.weather === 'rain' || m.theme === 'pump' };
@@ -356,6 +360,7 @@ function lamps(now: number, t: Things | undefined, shown: Shown[]): Light[] {
   const near: Light[] = []; for (const q of t?.fires ?? []) if (!near.some(l => Math.hypot(l.x - q.x, l.y - q.y) < 26)) near.push({ x: q.x, y: q.y - 7, reach: 95, color: hex('#ff8a38', 1.05 * wave(q.x) * Math.min(1, q.t / 40)) }); out.push(...near.slice(0, 7));
   const air: Light[] = []; for (const p of fire.flying) if (air.length < 4 && !air.some(l => Math.hypot(l.x - p.x, l.y - p.y) < 45)) air.push({ x: p.x, y: p.y, reach: 100, color: hex('#ff9a40', .3 + .8 * p.heat) }); out.push(...air);
   art.FLOODS[here].forEach(([x, y, reach, lean]) => { const l = Math.hypot(lean, reach); out.push({ x, y: y + 6, reach: reach * 1.3, color: hex('#ffdc9a', .8), beam: [lean / l, reach / l, .955] }); });
+  for (const [x, y, reach, color, k] of PLACE_LIGHTS[MAPS[here].name] ?? []) out.push({ x, y, reach, color: hex(color, k * (1 + (wave(x) - 1) * .5)) });
   art.LAMPS[here].forEach(([x, y], i) => { const dim = !still && i % 5 === 3 && Math.sin(now / 90) + Math.sin(now / 37) > 1.5 ? .35 : 1; out.push({ x, y: y + 14, reach: 125, color: hex(warm, 1.1 * dim) }); });
   return out;
 }
@@ -389,7 +394,7 @@ function effects(shown: Shown[], dt: number) {
     noises(f, m, x, y, slot);
     // Under a container or hit by a rocket: nothing but pieces is left
     if (f.mode !== 'ko') gone.delete(slot); else if (!gone.has(slot) && (f.burn === -2 || inPieces(world, slot))) { gone.add(slot); bursts.add(who, x, y); }
-    if (f.splashes > m.splashes) spray(34, m.x, seaOf(world), ['#8fd6cf', '#e9fbf5', '#2a8188'], 260, 520, 16);
+    if (f.splashes > m.splashes) spray(34, m.x, seaOf(world), art.themeOf(here)?.splash ?? ['#8fd6cf', '#e9fbf5', '#2a8188'], 260, 520, 16);
     if (wasHit(m.health, f.health) && !(f.burn && m.health - f.health < 2)) { /* the slow loss from burning shows as flames, not as hits */ const big = m.health - f.health >= 8; m.hurt = big ? .4 : .22; spray(big ? 16 : m.health - f.health < 3 ? 3 : 9, x + f.face * 5, y - 15, ['#fff', '#ffd48a', '#ff6b57'], big ? 230 : 150, 400); if (big) shake = .16; }
     if (f.guarded > m.guarded) spray(8, x + f.face * 9, y - 17, ['#8ce0d2', '#fff'], 170, 200, 3);
     if (f.shotN > m.shotN && f.mode !== 'attack') { muzzle(f, x, y, f.gun || m.gun); m.fired = GUN_OUT / 60; if (f.gun) m.gun = f.gun; }
@@ -415,7 +420,7 @@ function effects(shown: Shown[], dt: number) {
     if (b && s.hp < was) spray(14, b.x + b.w / 2, b.y - 14, ['#fff', '#ffe27a', '#ff9d3b'], 230, 400, 4);
     const down = s.landed ? 1 : 0; if (s.hp < 0 && was >= 0 || down > (loadDown[i] ?? down)) {
       hear(s.y >= seaOf(world) ? 'splash' : 'crash', s.x + d.w / 2, s.y);
-      if (s.y >= seaOf(world)) spray(60, s.x + d.w / 2, seaOf(world), ['#8fd6cf', '#e9fbf5', '#2a8188'], 380, 520, d.w);
+      if (s.y >= seaOf(world)) spray(60, s.x + d.w / 2, seaOf(world), art.themeOf(here)?.splash ?? ['#8fd6cf', '#e9fbf5', '#2a8188'], 380, 520, d.w);
       else { shake = .4; spray(46, s.x + d.w / 2, s.y + d.h - 4, [...art.loadColors(d.color), '#d8cdb4'], 330, 600, d.w, true); }
     }
     hadLoad[i] = s.hp; loadDown[i] = down;
@@ -505,11 +510,17 @@ function render(now: number, alpha: number, dt: number) {
   view.scale.set(z); view.position.set(Math.round(W / 2 - cx * z + rattle()), Math.round(H / 2 - cy * z + rattle()));
   const k = H / 380 * 1.15;
   for (const [s, p] of [[sky, .1], [rigs, .3]] as const) { s.width = W / k + 2; s.scale.set(k); s.tilePosition.x = -cx * p; s.y = Math.max(H - 379 * k, -cy * p * .35 * k); }
+  scene.movers.forEach((s, i) => { const q = MOVERS[map.name][i]; s.rotation = still ? 0 : q.swing ? Math.sin(now / 900) * q.swing : now / 1000 * q.spin!; });
   if (scene.wheel) scene.wheel.rotation = still ? 0 : now / 900;
 
   cable.clear();
   map.loads.forEach((d, i) => {
     const b = loadAt(world, i, world.tick - 1 + alpha), s = scene.loads[i], top = d.x + d.w / 2; s.visible = !!b; if (!b) return;
+    if (d.rise) { // an elevator on its cable
+      const look = liftLooks(map), y = Math.round(b.y); s.position.set(b.x - 1, y - 1);
+      for (const x of look.two ? [b.x + 6, b.x + b.w - 6] : [top]) { cable.rect(x - 7, d.top - 6, 14, 6).fill('#0a0d16').circle(x, d.top, 6).fill('#0a0d16').circle(x, d.top, 4.5).fill(look.hi).circle(x, d.top, 1.5).fill('#0a0d16'); const low = look.two ? y : y - 13; if (look.chain) for (let k = d.top + 6; k < low; k += 4) cable.rect(x - 1, k, 2, 3).fill(look.rope); else cable.rect(x - 1, d.top + 5, 2, Math.max(0, low - d.top - 5)).fill(look.rope); }
+      if (!look.two) cable.moveTo(b.x + 3, y).lineTo(top, y - 13).lineTo(b.x + b.w - 3, y).stroke({ width: 1.2, color: look.rope }).rect(top - 3, y - 15, 6, 5).fill(look.hi); return;
+    }
     // Cut loose it tips over in the air, lands flat and rocks once
     const q = loadTilt[i] ??= { a: 0, v: 0 }, free = !world.loads[i].hp, way = i % 2 ? -1 : 1, riders = shown.some(o => o.f.onCargo === i + 1), most = still || riders ? .06 : .5;
     if (free && !world.loads[i].landed) q.a += (way * most - q.a) * Math.min(1, dt * 1.6); else for (let n = 0; n < 4; n++) { q.v += (-q.a * 420 - q.v * 15) * dt / 4; q.a += q.v * dt / 4; }
@@ -555,9 +566,11 @@ function render(now: number, alpha: number, dt: number) {
   }
   const t = still ? 0 : world.tick;
   backSea.tilePosition.x = -t * .22; frontSea.tilePosition.x = t * .4; frontSea.y = seaOf(world) + Math.sin(t / 50) * 2; backSea.y = seaOf(world) - 22;
-  const tide = world.match?.tide ?? 0; deep.y = frontSea.y; frontSea.visible = deep.visible = backSea.visible = scene.wet || tide > 0; frontSea.alpha = deep.alpha = tide > 2 ? .84 : 1;
+  const tide = world.match?.tide ?? 0, lake = tide > 0 ? undefined : art.themeOf(here)?.span; for (const s of [frontSea, backSea]) { s.x = lake ? lake[0] : -880; s.width = lake ? lake[1] : 2600; } deep.x = lake ? lake[0] : 0; deep.scale.x = 1; if (lake !== lakeNow) { lakeNow = lake; deep.clear().rect(lake ? 0 : -880, 88, lake ? lake[1] : 2600, 1400).fill(scene.low); }
+  deep.y = frontSea.y; frontSea.visible = deep.visible = backSea.visible = scene.wet || tide > 0; frontSea.alpha = deep.alpha = tide > 2 ? .84 : 1;
   if (!still && weather.weather !== 'none') drops.forEach((d, i) => {
-    const kind = weather.weather, snow = kind === 'snow', dust = kind === 'dust', far = i % 3 ? .55 : 1; if (i >= (dust ? 60 : snow ? 260 : fancy() ? 420 : 150)) return;
+    const kind = weather.weather, snow = kind === 'snow', dust = kind === 'dust', up = kind === 'rise', far = i % 3 ? .55 : 1; if (i >= (dust ? 60 : up ? 90 : snow ? 260 : fancy() ? 420 : 150)) return;
+    if (up) { d.y -= dt * d.v * far * .12; d.x += Math.sin(now / 700 + i) * dt * .01; if (d.y < 0) d.y += 1; const w = 1 + +(i % 7 === 0); swarm.add(cx - halfW + d.x * halfW * 2, cy - halfH + d.y * halfH * 2, w, w, rgb(weather.drop), .35 + far * .4); return; }
     d.y += dt * d.v * far * (snow ? .16 : dust ? .03 : 1.5); d.x -= dt * far * (snow ? .03 + Math.sin(now / 900 + i) * .03 : dust ? .3 * d.v : .16); if (d.y > 1) d.y -= 1; if (d.x < 0) d.x += 1;
     const w = snow ? 1 + i % 2 : dust ? 5 : 1; swarm.add(cx - halfW + d.x * halfW * 2, cy - halfH + d.y * halfH * 2, w * (snow || dust ? 1 : far), snow ? w : dust ? 1 : 7 * far, rgb(weather.drop), (snow ? .8 : .34) * (.4 + far * .6));
   });
@@ -566,7 +579,7 @@ function render(now: number, alpha: number, dt: number) {
   flashA = Math.max(0, flashA - dt * .7);
   flash.clear(); if (flashA) flash.rect(0, 0, W, H).fill({ color: '#d9fff4', alpha: flashA });
   if (gulls) { birds.clear(); if (fancy()) gulls.draw(birds, still ? 0 : dt); birds.send(); }
-  const seaTop = frontSea.visible ? frontSea.y : 0; lights.visible = !fancy();
+  const seaTop = frontSea.visible && !lake && !art.themeOf(here)?.front ? frontSea.y : 0; lights.visible = !fancy();
   if (post) { const on = fancy(); post.mesh.visible = on; whole.visible = !on; if (on) { whole.visible = true; lit = post.draw(whole, W, H, here, map, light, { x: cx - W / 2 / z, y: cy - H / 2 / z, w: W / z, h: H / z }, lamps(now, seen, shown), blockers(shown, seen, alpha), seaTop, still ? 0 : now); whole.visible = false; } }
   showKeys(shown, z);
   cards.forEach((show, i) => show(shown.find(s => s.slot === i)));

@@ -1,13 +1,13 @@
 // The other maps. Storeys are 105 apart: stepping off one is safe, two are not. A jump reaches about 55 up.
 import type { Box, GameMap, Hatch, Solid } from './map.ts';
 
-const thin = (x: number, y: number, w: number): Box => ({ x, y, w, h: 5 });
-const floor = (x: number, y: number, w: number, look?: Solid['look']): Solid => ({ x, y, w, h: 12, look });
-const ladder = (x: number, y: number, h = 105): Box => ({ x, y, w: 12, h });
+export const thin = (x: number, y: number, w: number): Box => ({ x, y, w, h: 5 });
+export const floor = (x: number, y: number, w: number, look?: Solid['look']): Solid => ({ x, y, w, h: 12, look });
+export const ladder = (x: number, y: number, h = 105): Box => ({ x, y, w: 12, h });
 const roofGlass = (y: number, ...xs: number[]): Box[] => xs.map(x => ({ x, y: y + 1, w: 40, h: 6 }));
-const crate = (x: number, floorY: number, loot?: number) => ({ x, y: floorY - 18, w: 18, h: 18, loot });
-const drum = (x: number, floorY: number) => ({ x: x - 1, y: floorY - 24, w: 14, h: 24, drum: true });
-const at = (x: number, y: number) => ({ x, y });
+export const crate = (x: number, floorY: number, loot?: number) => ({ x, y: floorY - 18, w: 18, h: 18, loot });
+export const drum = (x: number, floorY: number) => ({ x: x - 1, y: floorY - 24, w: 14, h: 24, drum: true });
+export const at = (x: number, y: number) => ({ x, y });
 /** A wall 16 wide with passages at floor heights `ys`. `side`: -1 when the room is to its right, 1 when it is to its left. `edge`: at the edge of the map, which closes it. */
 function wall(x: number, top: number, bottom: number, side: -1 | 1, ys: number[], look?: Solid['look'], edge = false): Solid[] {
   const out: Solid[] = []; let y = top;

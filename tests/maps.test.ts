@@ -1,6 +1,6 @@
 import { CREW, CUTS } from '../client/src/fighters.ts';
 import { describe, expect, it } from 'vitest';
-import { walls } from '../shared/arms.ts';
+import { explode, loadAt, walls } from '../shared/arms.ts';
 import { type Hatch, MAPS, type Box, type GameMap, PRACTICE, randomArena } from '../shared/map.ts';
 import { hurt, Btn, newFighter, newWorld, step, type World } from '../shared/sim.ts';
 
@@ -73,6 +73,17 @@ describe.each(MAPS.map((m, i) => [m.name, m, i] as const).slice(1))('%s', (_, m,
       for (const f of w.fighters) { if (f.door) through++; if (!Number.isFinite(f.x + f.y + f.health)) throw new Error('not a number'); if (f.mode === 'move' && blocked(m.solids.map(b => ({ x: b.x + 1, y: b.y + 1, w: b.w - 2, h: b.h - 2 })), f.x, f.y, 13)) throw new Error('inside a wall at ' + [f.x, f.y]); }
     }
   });
+});
+it('elevators go up and down by themselves: jump on from below, ride, drop through with down twice, and nothing cuts the cable', () => {
+  let n = 0; MAPS.forEach((m, id) => m.loads.forEach((d, i) => { if (!d.rise) return; n++; const what = `${m.name} ${i}`, w = newWorld(id), mid = d.x + d.w / 2; w.props.forEach(p => { p.hp = 0; }); w.items.forEach(q => { q.t = 1e9; });
+    const ys = Array.from({ length: 60 * 18 }, (_, t) => loadAt(w, i, t)!.y); expect(Math.min(...ys), what).toBeCloseTo(d.y, 0); expect(Math.max(...ys), what).toBeCloseTo(d.y + d.rise, 0); for (let t = 1; t < ys.length; t++) expect(Math.abs(ys[t] - ys[t - 1]), what).toBeLessThan(2.5);
+    for (let t = 0; t < 1080; t += 6) for (const b of m.solids) expect(b.x < d.x + d.w && b.x + b.w > d.x && b.y < ys[t] + 1 && b.y + b.h > ys[t] - 26, `${what} rider in a wall`).toBe(false);
+    while (loadAt(w, i)!.y < d.y + d.rise - 1) w.tick++; // it waits a little at both ends
+    const f = newFighter(mid, loadAt(w, i)!.y + 12); f.vy = -330; w.fighters = [f]; run(w, 15, U); run(w, 75); expect(f.onCargo, what + ' jumped on').toBe(i + 1); // from below
+    for (let t = 0; t < 1000; t++) { run(w, 1); expect([f.onCargo, f.mode, f.health], what).toEqual([i + 1, 'move', 100]); expect(Math.abs(f.y - loadAt(w, i)!.y)).toBeLessThan(.6); }
+    const y = f.y; run(w, 2, D); run(w, 3); run(w, 2, D); run(w, 14); expect(f.onCargo === i + 1 && Math.abs(f.y - loadAt(w, i)!.y) < 1, what + ' dropped').toBe(false); expect(f.y).toBeGreaterThan(y - 30);
+    explode(w, 1, -1, mid, loadAt(w, i)!.y - 10, 60, 0, true); run(w, 3); expect(w.loads[i].hp, what).toBeGreaterThan(0);
+  })); expect(n).toBe(9);
 });
 it('rolling through a passage keeps the roll, and someone held overhead comes along', () => {
   const id = MAPS.findIndex(m => m.name === 'Wind Yard'), w = at(id, 60, 560), f = w.fighters[0]; run(w, 3, L); run(w, 3); run(w, 4, L); run(w, 30, L | D); expect(f.y).toBe(350); expect(f.x).toBeLessThan(120);

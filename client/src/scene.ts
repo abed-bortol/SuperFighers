@@ -1,14 +1,13 @@
 // Pixel art for the storm platform. Everything is painted once into small canvases.
 import { MAPS, PRACTICE, type Box, type GameMap } from '../../shared/map.ts';
+import { R, canvas, rail, stripes, windowAt } from './brush.ts';
+import { BEHIND, DECOR } from './depths.ts';
+export { canvas, R } from './brush.ts';
 import { skyColor } from './optics.ts';
 import { BACKS, MAP_LAMPS, THEMES, drawHatches, drawSolid, thinFloor, type Theme } from './themes.ts';
 
-export const canvas = (w: number, h: number, paint: (g: CanvasRenderingContext2D) => void) => {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d')!); return c;
-};
 let seed = 11;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-export const R = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
 
 export const themeOf = (map: number): Theme | undefined => { const t = MAPS[map].theme; return t === 'storm' ? undefined : THEMES[t]; };
 /** Sky colours: the look of the map, blended with how air really scatters the light of its sun, or of the moon at night. */
@@ -85,13 +84,7 @@ function lattice(g: CanvasRenderingContext2D, x: number, y: number, w: number, h
   for (let s = 0; s < long; s += step) put(s, 0, 2, size, '#d9971a');
   put(0, 0, long, 3, '#ffc62e'); put(0, 0, long, 1, '#ffe27a'); put(0, size - 3, long, 3, '#c98a14');
 }
-export const windowAt = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, lit = false) => {
-  R(g, x, y, w, h, '#0a1519'); R(g, x + 2, y + 2, w - 4, h - 4, lit ? '#e0a94e' : '#1f5f69'); R(g, x + w / 2 - 1, y + 2, 2, h - 4, '#0a1519');
-  R(g, x + 4, y + 4, 6, 2, lit ? '#fff0b8' : '#7fd0cf'); R(g, x + 4, y + 7, 3, 1, lit ? '#fff0b8' : '#7fd0cf');
-};
-export const stripes = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => { R(g, x, y, w, h, '#ffc62e'); for (let i = 0; i < w; i++) for (let k = 0; k < h; k++) if ((i + k) % 8 < 4) R(g, x + i, y + k, 1, 1, '#1a1412'); };
 const barrelAt = (g: CanvasRenderingContext2D, x: number, y: number, c: string, d: string) => { R(g, x, y - 17, 11, 17, d); R(g, x + 1, y - 17, 5, 17, c); for (const k of [17, 11, 5]) R(g, x, y - k, 11, 1, '#0a1519'); };
-export const rail = (g: CanvasRenderingContext2D, x: number, y: number, w: number) => { for (let k = 0; k <= w; k += 14) R(g, x + k, y - 13, 1, 13, '#31565c'); R(g, x, y - 13, w + 1, 1, '#5f9296'); R(g, x, y - 7, w + 1, 1, '#31565c'); };
 
 function craneBack(g: CanvasRenderingContext2D, m: GameMap) {
   // Legs and braces under the docks, with weed at the waterline
@@ -142,9 +135,9 @@ export function freight(g: CanvasRenderingContext2D, x: number, y: number, w: nu
 }
 
 export const room = (map: number) => canvas(MAPS[map].w, MAPS[map].h, g => {
-  const m = MAPS[map], t = themeOf(map); if (t) BACKS[m.name](g, m); else if (map === PRACTICE) practiceBack(g); else craneBack(g, m);
+  const m = MAPS[map], t = themeOf(map); if (t) BACKS[m.name]?.(g, m); else if (map === PRACTICE) practiceBack(g); else craneBack(g, m);
   for (const b of m.ladders) { R(g, b.x, b.y - 8, 2, b.h + 8, '#ffc62e'); R(g, b.x + b.w - 2, b.y - 8, 2, b.h + 8, '#d08a14'); for (let y = b.y + 2; y < b.y + b.h; y += 6) { R(g, b.x + 2, y, b.w - 4, 2, '#ffc62e'); R(g, b.x + 2, y + 2, b.w - 4, 1, '#7a4f0a'); } }
-  if (t) { for (const b of m.solids) drawSolid(g, b, m, t); for (const b of m.platforms) thinFloor(g, b, t); drawHatches(g, m); for (const [x, y] of LAMPS[map]) lamp(g, x, y); return; }
+  if (t) { for (const b of m.solids) drawSolid(g, b, m, t); for (const b of m.platforms) thinFloor(g, b, t); drawHatches(g, m); DECOR[m.name]?.(g); for (const [x, y] of LAMPS[map]) lamp(g, x, y); return; }
   for (const b of m.platforms) { R(g, b.x, b.y, b.w, b.h, '#6f7f7d'); R(g, b.x, b.y, b.w, 2, '#e9e6da'); for (let x = b.x + 4; x < b.x + b.w; x += 6) R(g, x, b.y + 3, 3, 1, '#0a1519'); }
   for (const b of m.solids) {
     if (b.look === 'deck') { deck(g, b); if (map !== PRACTICE) for (const x of [b.x, b.x + b.w - 22]) stripes(g, x, b.y + 4, 22, 5); }
@@ -155,6 +148,9 @@ export const room = (map: number) => canvas(MAPS[map].w, MAPS[map].h, g => {
   for (const [x, y] of LAMPS[map]) lamp(g, x, y);
   for (const [x, y] of FLOODS[map]) { R(g, x - 6, y - 1, 12, 5, '#3c494c'); R(g, x - 5, y + 4, 10, 3, '#fff0b8'); }
 });
+
+/** What stands behind the floors, and behind whatever turns there. Only some maps have it. */
+export const behind = (map: number) => { const m = MAPS[map], paint = BEHIND[m.name]; return paint && canvas(m.w, m.h, g => paint(g, m)); };
 
 export const glow = () => canvas(96, 96, g => {
   for (const [r, a] of [[46, .07], [34, .09], [22, .12], [12, .16]]) for (let y = -r; y <= r; y += 2) { const w = Math.floor(Math.sqrt(r * r - y * y) / 2) * 2; g.fillStyle = `rgba(255,176,80,${a})`; g.fillRect(48 - w, 48 + y, w * 2, 2); }
@@ -181,5 +177,5 @@ const anyThumb = () => canvas(192, 108, g => {
 export const thumb = (map: number) => map < 0 ? anyThumb() : canvas(192, 108, g => {
   const m = MAPS[map], k = Math.min(192 / m.w, 108 / (m.h - 40)), w = m.w * k, h = m.h * k; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   g.drawImage(sky(map), 0, 0, 480, 270, 0, 0, 192, 108); g.drawImage(farRigs(map), 0, 60, 480, 270, 0, 0, 192, 108);
-  const water = themeOf(map) ? themeOf(map)!.water?.[0] : ['#8fd6cf', '#2a8188', '#0f4a55']; g.drawImage(room(map), (192 - w) / 2, 108 - h + 6, w, h); if (water) { const y = 108 - h + 6 + m.sea * k; R(g, 0, y, 192, 30, water[1]); R(g, 0, y, 192, 1, water[0]); }
+  const water = themeOf(map) ? themeOf(map)!.water?.[0] : ['#8fd6cf', '#2a8188', '#0f4a55']; const wall = behind(map); if (wall) g.drawImage(wall, (192 - w) / 2, 108 - h + 6, w, h); g.drawImage(room(map), (192 - w) / 2, 108 - h + 6, w, h); const lake = themeOf(map)?.span; if (water && lake) R(g, (192 - w) / 2 + lake[0] * k, 108 - h + 6 + m.sea * k, lake[1] * k, 30, water[1]); else if (water) { const y = 108 - h + 6 + m.sea * k; R(g, 0, y, 192, 30, water[1]); R(g, 0, y, 192, 1, water[0]); }
 });

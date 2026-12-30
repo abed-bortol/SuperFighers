@@ -48,7 +48,7 @@ describe('the Crane Deck map', () => {
     const v = unpackWorld(JSON.parse(JSON.stringify(packWorld(w)))); expect(crushed(v, 0)).toBe(true); run(w, 400); expect(w.fighters[0].mode).toBe('move'); hurt(w, w.fighters[0], 999, 1); expect([w.fighters[0].mode, crushed(w, 0)]).toEqual(['ko', false]);
   });
   it('on every map a load can land anywhere below its swing without breaking anything', () => {
-    MAPS.forEach((m, id) => m.loads.forEach((d, i) => { for (const off of [-1, -.5, 0, .5, 1]) {
+    MAPS.forEach((m, id) => m.loads.forEach((d, i) => { if (!d.rise) for (const off of [-1, -.5, 0, .5, 1]) {
       const w = newWorld(id); w.fighters = [newFighter(d.x + off * d.swing + d.w / 2 + 6, m.starts[0].y)]; Object.assign(w.loads[i], { hp: 0, x: d.x + off * d.swing, y: d.y, was: d.y, vy: 0 }); run(w, 150);
       const s = w.loads[i]; expect(s.landed || s.hp === -1, `${m.name} ${i} ${off}`).toBe(true); if (s.landed) expect([...m.solids, ...m.platforms].some(b => Math.abs(b.y - s.y - d.h) < .01), m.name).toBe(true);
     } }));

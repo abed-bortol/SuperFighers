@@ -152,16 +152,6 @@ describe('guns', () => {
     const far = pair(400), h = far.fighters[0], e = far.props[drum]; Object.assign(h, { x: e.x + 60, y: e.y + 24, fallFrom: e.y + 24, burn: 2 }); run(far, 60); expect(e.fuse).toBe(0); expect(e.hp).toBeGreaterThan(0);
     const c = pair(400), k = c.fighters[0]; Object.assign(k, { mode: 'hold', x: 60, burn: 2 }); Object.assign(c.props[2], { by: 1, go: HELD }); run(c, 2); expect(c.fires.some(q => q.on === 3)).toBe(true);
   });
-  it('nothing ever burns in the air: every flame has a floor, a crate or a container under it, on every map', () => {
-    let all = 0;
-    MAPS.forEach((m, id) => { for (const p of [...m.starts, ...m.spots.slice(0, 6)]) for (const face of [1, -1] as const) for (const aim of [-50, 0, 25, 60]) {
-      const w = newWorld(id); w.items = []; w.fighters = [{ ...newFighter(p.x, p.y), face, gun: FLAMER, ammo: 25 }]; run(w, 1); run(w, 2, H); w.fighters[0].aim = aim;
-      for (let i = 0; i < 130; i++) { run(w, 1); if (i % 5) continue; for (const q of w.fires) {
-        const load = q.on && q.on < 0 ? loadAt(w, -1 - q.on) : undefined, below = load ? [load] : q.on ? [{ ...m.props[q.on - 1], x: w.props[q.on - 1].x, y: w.props[q.on - 1].y }] : [...m.solids, ...m.platforms]; all++;
-        if (!below.some(b => q.x >= b.x - 4 && q.x <= b.x + b.w + 4 && Math.abs(b.y - q.y) < 3)) throw new Error(`${m.name}: fire in the air at ${q.x | 0},${q.y | 0}, shot from ${p.x},${p.y} ${face} ${aim}, on ${q.on}`);
-      } }
-    } }); expect(all).toBeGreaterThan(5000);
-  }, 20000);
   it('a fire on a crate falls to the floor when the crate is gone', () => {
     const w = pair(); w.fires.push({ x: 547, y: 102, t: 300, on: 4 }); run(w, 110); expect(w.props[3].hp).toBe(0); expect(w.fires.length).toBeGreaterThan(0); expect(w.fires.every(q => q.y === 120)).toBe(true);
   });

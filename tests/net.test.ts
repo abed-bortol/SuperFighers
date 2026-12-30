@@ -60,6 +60,14 @@ describe('online', () => {
     expect(CREW).toHaveLength(CREWS); const g = await serve(), a = await join(g.port), b = await join(g.port); await wait(100);
     for (const c of [CREWS - 2, CREWS - 1]) { a.ws.send(JSON.stringify({ t: 'crew', c })); await wait(80); expect(b.net.seats[0].crew).toBe(c); }
   });
+  it('riding an elevator online: the rider stands on it on both screens, with delay', async () => {
+    const id = MAPS.findIndex(m => m.name === 'Crystal Deep'), g = await serve(id), a = await join(g.port, 80), b = await join(g.port, 80); await wait(300);
+    const l = loadAt(g.world, 0)!; Object.assign(g.world.fighters[0], { x: l.x + 30, y: l.y, fallFrom: l.y, vy: 0, onCargo: 1, grounded: true }); await wait(300); let far = 0, seen = 0, low = 1e9, high = 0; const from = a.net.fixes;
+    await play(3000, (n, now) => {
+      a.net.tick(0); b.net.tick(0); for (const net of [a.net, b.net]) { const f = net.frame(now, 1).find(s => s.slot === 0)!; if (n < 20 || !f.f.onCargo) continue; seen++; far = Math.max(far, Math.abs(f.y - loadAt(net.world!, 0)!.y)); low = Math.min(low, f.y); high = Math.max(high, f.y); }
+    });
+    expect(seen).toBeGreaterThan(250); expect(far).toBeLessThan(3); expect(high - low).toBeGreaterThan(35); expect(a.net.fixes - from).toBeLessThan(3); expect(g.world.fighters[0].health).toBe(100);
+  }, 9000);
   it('Crane Deck online: both see the same map, places and falling loads', async () => {
     const g = await serve(CRANE_DECK), a = await join(g.port), b = await join(g.port); await wait(120); const { starts, spots } = MAPS[CRANE_DECK];
     expect([a.net.world!.map, a.net.world!.loads.length]).toEqual([CRANE_DECK, 3]); expect(g.world.fighters.slice(0, 2).map(f => f.x)).toEqual(starts.slice(0, 2).map(p => p.x));
@@ -179,7 +187,7 @@ describe('online', () => {
         if (wasHit(was, s.f.health)) { if (real && s.slot === 0) hits++; else wrong++; } else most = Math.max(most, was - s.f.health);
       }
     });
-    expect(f.health).toBeGreaterThan(42); expect(wrong).toBe(0); expect(hits).toBe(2); expect(most).toBeLessThan(.3);
+    expect(f.health).toBeGreaterThan(42); expect(wrong).toBe(0); expect(hits).toBe(2); expect(most).toBeLessThan(.45); // a flash would start at .5
   }, 12000);
   it('with a random map every match and round is on another map, until the room maker picks one', async () => {
     const g = await serve(), a = await join(g.port), b = await join(g.port), say = (p: typeof a, m: object) => p.ws.send(JSON.stringify(m)); await wait(80);

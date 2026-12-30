@@ -79,8 +79,13 @@ strikes metal, and waves wash loose objects across the deck.
 6. **Frost Station:** a snow base, a radio mast and an ice cliff
 7. **Red Canyon:** a mine, a water tower and a saloon, with rope bridges
 8. **Neon Market:** a small night market, everything close together
+9. **Crystal Deep:** a crystal mine over a lake, two elevators
+10. **Cloud Harbor:** an airship and a wooden tower above the clouds, two elevators
+11. **Midnight Clock:** inside a giant clock; its weights are the elevators
+12. **Abyss Station:** glass domes on the sea floor around one long elevator
+13. **Ember Foundry:** a foundry over a river of lava, elevators on chains
 
-All but Crane Deck have wall passages: walk into one opening, come out of its partner.
+Maps 2 to 8 have wall passages: walk into one opening, come out of its partner.
 
 ### Default keys
 | | Player 1 | Player 2 (same keyboard) |
