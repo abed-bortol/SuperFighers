@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HELD, flyDrop, itemNear, spurt, mapOf, explode } from '../shared/arms.ts';
+import { HELD, burnedOut, flyDrop, itemNear, spurt, mapOf, explode } from '../shared/arms.ts';
 import { MAPS, PROPS, SPOTS, cargo } from '../shared/map.ts';
 import { FIGHT, newMatch, seaOf } from '../shared/match.ts';
 import { packWorld, unpackWorld } from '../shared/protocol.ts';
@@ -153,7 +153,9 @@ describe('guns', () => {
     hurt(w, f, 0, 1, { x: 50, y: -100 }); run(w, 120); expect(f.burn).toBe(2);
     const roll = (d: number) => { run(w, 40); run(w, 8, d); run(w, 2, d | D); expect(f.mode).toBe('roll'); run(w, 40); };
     roll(R); expect(f.burn).toBe(1); const now = f.health; run(w, 60); expect(f.health).toBe(now - 5); roll(L); expect(f.burn).toBe(0); const out = f.health; run(w, 120); expect(f.health).toBe(out);
-    f.burn = 2; f.health = 3; run(w, 60); expect([f.mode, f.burn]).toEqual(['ko', 0]);
+    f.burn = 2; f.health = 3; run(w, 60); expect([f.mode, burnedOut(f)]).toEqual(['ko', true]); // the burned body lights nobody, and it is over once they are back
+    const near = pair(300), [a, b] = near.fighters; Object.assign(a, { mode: 'ko', health: 0, burn: -1 }); b.x = a.x + 4; run(near, 30); expect(b.burn).toBe(0); run(near, 300); expect([a.mode, a.burn]).toEqual(['move', 0]);
+    const cold = pair(300), c = cold.fighters[0]; hurt(cold, c, 999, 1); run(cold, 20); expect(burnedOut(c)).toBe(false);
   });
   it('fire goes to whoever a burning fighter touches, teammates too, but not from a distance or while rolling', () => {
     const after = (gap: number, set: (w: World) => void = () => {}) => { const w = pair(gap); w.fighters[0].burn = 2; set(w); step(w, [0, 0]); return w.fighters[1].burn; };

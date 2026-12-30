@@ -94,7 +94,7 @@ export interface Fighter {
   /** Counts everything fired or thrown. */
   shotN: number;
   /** On fire: how many more rolls it takes to put it out. */
-  burn: number;
+  burn: number; // -1: died on fire
   /** Ticks since the last damage, up to HEAL_WAIT. */
   calm: number;
   /** Keys to press to break free, 3 bits each (1 left, 2 right, 3 up, 4 down, 5 attack, 6 block), how many are done, and ticks since they appeared. */

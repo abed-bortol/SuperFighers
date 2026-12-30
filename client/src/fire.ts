@@ -6,6 +6,7 @@ import { DT, type World } from '../../shared/sim.ts';
 import { FUEL } from '../../shared/weapons.ts';
 import { SIZE, FOOT } from './fighters.ts';
 import type { Swarm } from './effects.ts';
+import { embers } from './char.ts';
 
 const HEAD = 'uniform mat3 uProjectionMatrix; uniform mat3 uWorldTransformMatrix; uniform mat3 uTransformMatrix;';
 /** Moving noise, and the five colors of a flame from its cool edge to its hot heart. */
@@ -88,6 +89,8 @@ class Body {
 
 /** A burning fighter as drawn: the picture, where its feet are, which way it looks and how it is turned. */
 export interface Burning { slot: number; x: number; y: number; face: number; turn: number; burn: number; texture: Texture }
+/** Someone who died on fire and lies on the floor. t: seconds since then. */
+export interface Remains { x: number; y: number; t: number }
 /** Someone firing the flamethrower: where the fuel comes out, and which way. */
 export interface Stream { slot: number; x: number; y: number; ux: number; uy: number }
 
@@ -164,10 +167,10 @@ export class Flames {
     this.cloud = new Cloud(renderer);
     this.bodies = Array.from({ length: players }, () => [new Body(0), new Body(1)]); this.back.addChild(this.a.mesh, this.cloud.mesh, ...this.bodies.map(q => q[0].mesh)); this.front.addChild(...this.bodies.map(q => q[1].mesh), this.b.mesh);
   }
-  private smoke(x: number, y: number, n: number, t: number, rise: number, spread: number) { for (let i = 0; i < n; i++) { const k = (t * .55 + i / n + chance(i, Math.round(x / 40))) % 1; this.a.disc(SMOKE, Math.round(x + (chance(i, 3) - .5) * spread + Math.sin(k * 5 + i) * 3), Math.round(y - k * rise), 1.5 + k * 4, .2 * Math.sin(k * Math.PI)); } }
+  private smoke(x: number, y: number, n: number, t: number, rise: number, spread: number, thick = 1) { for (let i = 0; i < n; i++) { const k = (t * .55 + i / n + chance(i, Math.round(x / 40))) % 1; this.a.disc(SMOKE, Math.round(x + (chance(i, 3) - .5) * spread + Math.sin(k * 5 + i) * 3), Math.round(y - k * rise), 1.5 + k * 4, .2 * thick * Math.sin(k * Math.PI)); } }
   private embers(to: Swarm, x: number, y: number, w: number, n: number, t: number, rise: number, push = 0) { for (let i = 0; i < n; i++) { const k = (t * (.6 + chance(i, 1) * .6) + chance(i, 2)) % 1; to.add(Math.round(x + chance(i, 5) * w + Math.sin(k * 7 + i) * 2.5 + push * k) + .5, Math.round(y - k * rise * (.6 + chance(i, 8) * .6)) + .5, 1, 1, k < .4 ? 0xffe08a : k < .75 ? 0xff9a35 : 0xd9421a, 1 - k * k); } }
   /** `lit`: the lighting pass is on and adds most of the shine by itself. */
-  draw(w: World, view: { x: number; y: number; w: number; h: number }, fires: Fire[], props: Prop[], map: number, burning: Burning[], streams: Stream[], now: number, dt: number, still: boolean, lit: boolean, sparks: Swarm) {
+  draw(w: World, view: { x: number; y: number; w: number; h: number }, fires: Fire[], props: Prop[], map: number, burning: Burning[], streams: Stream[], now: number, dt: number, still: boolean, lit: boolean, sparks: Swarm, bodies: Remains[] = []) {
     const t = still ? 3 : now / 1000 % 900, glow = lit ? .45 : 1; this.clock.uniforms.uTime = t; this.a.clear(); this.b.clear();
     for (const q of beds(fires)) {
       const wide = q.x1 - q.x0, tall = (16 + Math.min(6, wide / 10)) * (.35 + .65 * q.big), mid = (q.x0 + q.x1) / 2, parts = Math.min(6, Math.ceil(wide / 60));
@@ -179,6 +182,11 @@ export class Flames {
     }
     for (const [i, two] of this.bodies.entries()) { const o = burning.find(q => q.slot === i); for (const q of two) if (o) q.show(o, t); else q.mesh.visible = false; if (!o) continue;
       this.a.disc(SHINE, o.x, o.y - 17, 34, .34 * glow); if (!still) { this.smoke(o.x - 6 * o.face, o.y - 35, 5, t + i, 20, 10); this.embers(sparks, o.x - 10, o.y - 25, 18, 10, t + i, 32, -8 * o.face); } }
+    // Those who died on fire burn on for a moment, then only smoke
+    for (const o of bodies) {
+      const { burned, fire, hot } = embers(o.t); if (fire > .05) { this.a.disc(SHINE, o.x, o.y - 8, 38, .4 * fire * glow); this.a.bed(o.x - 24, o.x + 24, o.y, 24 * Math.sqrt(fire)); this.b.bed(o.x - 22, o.x + 22, o.y, 9 * fire, .12, 6); } else if (hot > .1) this.a.disc(SHINE, o.x, o.y - 6, 24, .2 * hot * glow);
+      const thick = burned * Math.max(0, Math.min(1, 1.3 - o.t * .12)); if (!still && thick > .03) this.smoke(o.x, o.y - 12, 8, t, 36, 26, thick * 1.6); if (!still && hot > .15) this.embers(sparks, o.x - 18, o.y - 8, 36, Math.round(10 * hot), t, 26);
+    }
     for (const s of streams) { this.cloud.spurt(s, dt); this.a.disc(SHINE, s.x, s.y, 9, .7); }
     this.cloud.draw(w, still ? 3000 : now, dt, view); const puffs = this.cloud.puffs;
     for (let i = 0; i < puffs.length; i += 16) { const p = puffs[i]; this.a.disc(SHINE, p.x, p.y, 34, .2 * glow * p.heat); if (!still && i % 32 === 0) this.embers(sparks, p.x - 8, p.y + 2, 16, 3, t + i, 22); }

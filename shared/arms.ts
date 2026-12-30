@@ -71,6 +71,8 @@ function damageCable(w: World, i: number, amount: number) {
 /** A load that came down and lies there: solid from every side, for the rest of the round. */
 /** Out because a container fell on them. */
 export const crushed = (w: World, slot: number) => w.fighters[slot].mode === 'ko' && w.loads.some(s => (s.hit ?? 0) & 1 << slot);
+/** Died while on fire. */
+export const burnedOut = (f: Fighter) => f.mode === 'ko' && f.burn !== 0;
 export const lies = (s: Hung) => !s.hp && !!s.landed;
 /** Loads that were cut loose fall, crush whoever is below and stay where they land. Browsers predict the fall, not the damage. */
 export function stepLoads(w: World, full: boolean) {
@@ -480,7 +482,7 @@ function stepFires(w: World) {
   // and so does any crate or drum they touch or carry
   w.fighters.forEach((o, j) => { if (lit[j]) mapOf(w).props.forEach((d, i) => { const p = w.props[i]; if (p.hp > 0 && (p.go === HELD ? p.by === j + 1 : Math.abs(p.x + d.w / 2 - o.x) < HALF + d.w / 2 + 3 && o.y > p.y - 2 && o.y - heightOf(o) < p.y + d.h + 2)) ignite(w, i); }); });
   for (const o of w.fighters) if (o.active && o.burn) {
-    if (o.mode === 'ko') o.burn = 0;
+    if (o.mode === 'ko') o.burn = -1; // died on fire: only for the eye from now on
     else if (w.tick % W.BURN_EVERY === 0) wound(w, o, 1, 0); // until they have rolled enough, see smother
   }
 }

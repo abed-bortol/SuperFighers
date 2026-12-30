@@ -60,6 +60,11 @@ export class Bursts {
     }
     if (this.spots.length > 260) this.spots.splice(0, this.spots.length - 260); this.dirty = true;
   }
+  /** A black mark on the floor where somebody burned. */
+  soot(x: number, y: number) {
+    const floor = this.floors.find(b => x > b.x - 6 && x < b.x + b.w + 6 && Math.abs(b.y - y) < 2); if (!floor) return;
+    for (let i = 0; i < 16; i++) { const w = 3 + Math.random() * 9, cx = x + (Math.random() - .5) * 44, x0 = Math.max(floor.x, cx - w / 2), x1 = Math.min(floor.x + floor.w, cx + w / 2); if (x1 > x0) this.spots.push({ x: Math.round(x0), y: floor.y, w: Math.max(1, Math.round(x1 - x0)), h: 1 + +(Math.random() > .6), color: '#191513' }); } this.dirty = true;
+  }
   draw(map: number, sea: number, dt: number, to: Swarm) {
     const m = MAPS[map]; if (map !== this.map) { this.map = map; this.floors = [...m.solids, ...m.platforms]; this.reset(); }
     for (this.rest = Math.min(.1, this.rest + dt); this.rest >= DT; this.rest -= DT) {
@@ -69,6 +74,6 @@ export class Bursts {
     this.pieces = this.pieces.filter(p => { if (p.y < sea + 30) return true; p.sprite.destroy(); return false; });
     for (const p of this.pieces) { const half = (Math.abs(Math.sin(p.a)) * p.w + Math.abs(Math.cos(p.a)) * p.h) / 2; p.sprite.rotation = p.a; p.sprite.position.set(p.x, p.y - half + 1); }
     for (const b of this.blood) to.add(Math.round(b.x) + .5, Math.round(b.y) - b.size / 2, b.size, b.size, parseInt(b.color.slice(1), 16));
-    if (this.dirty) { this.dirty = false; this.stains.clear(); for (const s of this.spots) this.stains.rect(s.x, s.y, s.w, s.h).fill(s.color); }
+    if (this.dirty) { this.dirty = false; this.stains.clear(); for (const s of this.spots) this.stains.rect(s.x, s.y, s.w, s.h).fill({ color: s.color, alpha: s.color === '#191513' ? .75 : 1 }); }
   }
 }

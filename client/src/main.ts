@@ -3,8 +3,9 @@ import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite }
 import { CRANE_DECK, MAPS, RANDOM_MAP, arenaFor, randomArena, type Box } from '../../shared/map.ts';
 import { ESCAPE, STRIKES } from '../../shared/melee.ts';
 import { BLINKS, GUN_OUT, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, TAKE_REACH, itemName } from '../../shared/weapons.ts';
-import { type Prop, FLIES, HELD, crushed, itemNear, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
+import { type Prop, FLIES, HELD, burnedOut, crushed, itemNear, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
 import { Bursts } from './burst.ts';
+import { charred, embers } from './char.ts';
 import { Flames } from './fire.ts';
 import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type World } from '../../shared/sim.ts';
@@ -130,7 +131,7 @@ const propBox = new Container(), things = new Container(), guns = heroes.map(() 
 const pool: Sprite[] = []; let used = 0;
 const place = (t: Texture, x: number, y: number, ax: number, ay: number, turn = 0) => { const s = pool[used++] ??= things.addChild(new Sprite()); s.visible = true; s.texture = t; s.anchor.set(ax, ay); s.position.set(x, y); s.rotation = turn; s.scale.set(1); s.alpha = 1; return s; };
 guns.forEach(g => { g.visible = false; }); crowd.addChild(...guns);
-const flames = new Graphics(), fire = new Flames(MAX_PLAYERS, app.renderer), bursts = new Bursts(), gone = new Set<number>(), swarm = new Swarm(2600), cloth = new Swarm(6000), birds = new Swarm(1200), smears = new Container();
+const flames = new Graphics(), fire = new Flames(MAX_PLAYERS, app.renderer), bursts = new Bursts(), gone = new Set<number>(), sooted = new Set<number>(), swarm = new Swarm(2600), cloth = new Swarm(6000), birds = new Swarm(1200), smears = new Container();
 view.addChildAt(birds.mesh, 1); view.addChild(propBox, smears, things, bursts.view, fire.back, cloth.mesh, crowd, fire.front, flames, fx, frontSea, deep, swarm.mesh);
 
 /** What a map looks like: painted the first time it is shown. */
@@ -221,7 +222,7 @@ function tick() {
     prev = world.fighters.map(o => ({ x: o.x, y: o.y })); const keys = [readInput(0), readInput(1)];
     if (world.match) step(world, world.fighters.map((_, i) => brains.has(i) ? botInput(world, i, brains.get(i)!) : keys[i] ?? 0)), played = arena = world.map; else step(world, keys);
   }
-  const round = world.match?.round ?? 0; if (round !== seenRound) { seenRound = round; prev = world.fighters.map(o => ({ x: o.x, y: o.y })); memory.clear(); broken = [...world.broken]; hadCrate = []; hadLoad = []; loadDown = []; loadTilt = []; bits = []; tips = []; fire.reset(); bursts.reset(); gone.clear(); cam.x = NaN; }
+  const round = world.match?.round ?? 0; if (round !== seenRound) { seenRound = round; prev = world.fighters.map(o => ({ x: o.x, y: o.y })); memory.clear(); broken = [...world.broken]; hadCrate = []; hadLoad = []; loadDown = []; loadTilt = []; bits = []; tips = []; fire.reset(); bursts.reset(); gone.clear(); sooted.clear(); cam.x = NaN; }
   for (const b of bits) { b.life -= DT; b.vy += b.g * DT; b.x += b.vx * DT; b.y += b.vy * DT; }
   bits = bits.filter(b => b.life > 0).slice(-300);
 }
@@ -298,12 +299,14 @@ function drawThings(t: Things, dt: number, now: number, shown: Shown[], near: Sh
 }
 /** Whatever burns now: floors, crates, fighters and what comes out of a flamethrower. */
 function burn(t: Things, now: number, dt: number, shown: Shown[]) {
-  const burning = shown.filter(s => s.f.burn && s.f.mode !== 'ko').map(({ slot, f }) => { const h = heroes[slot]; return { slot, x: h.x, y: h.y, face: Math.sign(h.scale.x) || 1, turn: h.rotation, burn: f.burn, texture: h.texture }; });
+  const dead = shown.filter(s => burnedOut(s.f) && !gone.has(s.slot)), lying = dead.filter(s => s.f.grounded); for (const slot of sooted) if (!dead.some(s => s.slot === slot)) sooted.delete(slot);
+  for (const s of lying) if (s.f.modeT > .5 && !sooted.has(s.slot)) { sooted.add(s.slot); bursts.soot(s.x, s.y); }
+  const burning = shown.filter(s => s.f.burn > 0 && s.f.mode !== 'ko' || dead.includes(s) && !s.f.grounded && embers(s.f.modeT).fire > .2).map(({ slot, f }) => { const h = heroes[slot]; return { slot, x: h.x, y: h.y, face: Math.sign(h.scale.x) || 1, turn: h.rotation, burn: f.burn, texture: h.texture }; });
   const streams = shown.filter(s => { const m = memory.get(s.slot)!; return m.gun === FLAMER && m.fired > (GUN_OUT - 8) / 60 && s.f.mode !== 'attack' && s.f.mode !== 'ko'; }).map(({ slot, f, x, y }) => {
     const a = f.aim * Math.PI / 180, ux = Math.cos(a) * f.face, uy = -Math.sin(a), far = AIM_HAND + barrel(FLAMER); return { slot, x: x + ux * far, y: y + muzzleY(f) - f.y + uy * far, ux, uy };
   });
   bursts.draw(here, seaOf(world), dt, swarm);
-  const z = view.scale.x; fire.draw(world, { x: -view.x / z, y: -view.y / z, w: app.screen.width / z, h: app.screen.height / z }, t.fires, t.props, here, burning, streams, now, dt, still, fancy(), swarm);
+  const z = view.scale.x; fire.draw(world, { x: -view.x / z, y: -view.y / z, w: app.screen.width / z, h: app.screen.height / z }, t.fires, t.props, here, burning, streams, now, dt, still, fancy(), swarm, lying.map(s => ({ x: heroes[s.slot].x, y: s.y + 1, t: s.f.modeT })));
 }
 /** The weapon in a fighter's hands. Guns only come out to aim and shoot. */
 function drawGun(s: Shown) {
@@ -348,7 +351,7 @@ function lamps(now: number, t: Things | undefined, shown: Shown[]): Light[] {
   const out: Light[] = [], bolt = world.match?.bolt, wave = (n: number) => still ? 1 : 1 + Math.sin(now / 61 + n) * .08 + Math.sin(now / 37 + n * 3) * .06, warm = art.themeOf(here)?.glow ?? '#ffc27a';
   for (const r of rings) out.push({ x: r.x, y: r.y, reach: r.r * 4.5, color: hex('#ffb060', 3.4 * Math.max(0, 1 - r.t / .3)) });
   if (bolt && bolt.t <= 0) out.push({ x: bolt.x, y: bolt.y - 60, reach: 420, color: hex('#cfeaff', still ? 1 : 3 * Math.max(0, 1 + bolt.t / 15)) });
-  for (const s of shown) { const f = s.f, m = memory.get(s.slot)!, a = f.aim * Math.PI / 180, far = AIM_HAND + (m.gun ? barrel(m.gun) : 0); if (m.fired > GUN_OUT / 60 - .07 && m.gun) out.push({ x: s.x + Math.cos(a) * f.face * far, y: s.y + muzzleY(f) - f.y - Math.sin(a) * far, reach: 130, color: hex('#ffd890', still ? .8 : 2) }); if (f.burn && f.mode !== 'ko') out.push({ x: s.x, y: s.y - 14, reach: 90, color: hex('#ff9a40', .7 * wave(s.slot)) }); }
+  for (const s of shown) { const f = s.f, m = memory.get(s.slot)!, a = f.aim * Math.PI / 180, far = AIM_HAND + (m.gun ? barrel(m.gun) : 0); if (m.fired > GUN_OUT / 60 - .07 && m.gun) out.push({ x: s.x + Math.cos(a) * f.face * far, y: s.y + muzzleY(f) - f.y - Math.sin(a) * far, reach: 130, color: hex('#ffd890', still ? .8 : 2) }); if (f.burn > 0 && f.mode !== 'ko') out.push({ x: s.x, y: s.y - 14, reach: 90, color: hex('#ff9a40', .7 * wave(s.slot)) }); else if (burnedOut(f) && !gone.has(s.slot) && embers(f.modeT).hot > .1) out.push({ x: s.x, y: s.y - 8, reach: 80, color: hex('#ff8a38', embers(f.modeT).fire * wave(s.slot) + .15 * embers(f.modeT).hot) }); }
   for (const s of t?.shots ?? []) if (s.kind === S_ROCKET) out.push({ x: s.x, y: s.y, reach: 110, color: hex('#ffb060', 1.6) });
   const near: Light[] = []; for (const q of t?.fires ?? []) if (!near.some(l => Math.hypot(l.x - q.x, l.y - q.y) < 26)) near.push({ x: q.x, y: q.y - 7, reach: 95, color: hex('#ff8a38', 1.05 * wave(q.x) * Math.min(1, q.t / 40)) }); out.push(...near.slice(0, 7));
   const air: Light[] = []; for (const p of fire.flying) if (air.length < 4 && !air.some(l => Math.hypot(l.x - p.x, l.y - p.y) < 45)) air.push({ x: p.x, y: p.y, reach: 100, color: hex('#ff9a40', .3 + .8 * p.heat) }); out.push(...air);
@@ -371,7 +374,7 @@ function noises(f: Fighter, m: Memory, x: number, y: number, slot: number) {
   if (f.shotN > m.shotN && f.mode !== 'attack' && (f.gun || m.gun)) say(`gun${f.gun || m.gun}` as SoundName);
   if (f.splashes > m.splashes) say('splash');
   if (began && f.mode === 'ko') say('out'); if (lost >= 3) say(lost >= 8 ? 'heavy' : 'hit'); else if (lost < -3 && m.mode !== 'ko') say('heal');
-  if (f.guarded > m.guarded) say('block'); if (f.burn && !m.burn) say('ignite');
+  if (f.guarded > m.guarded) say('block'); if (f.burn > 0 && !m.burn) say('ignite');
   if (f.mode === 'attack' && (began || f.strike !== m.strike)) say('swing');
   if (began && ['roll', 'dive', 'slide'].includes(f.mode)) say('dash'); if (began && ['hold', 'carried'].includes(f.mode)) say('grab'); if (began && m.mode === 'hold') say('throw');
   if (m.grounded && !f.grounded && f.vy < -120 && f.mode === 'move') say('jump'); if (!m.grounded && f.grounded && m.vy > 140) say('land', Math.min(1, m.vy / 380));
@@ -472,7 +475,7 @@ function render(now: number, alpha: number, dt: number) {
   heroes.forEach(h => { h.visible = false; }); guns.forEach(g => { g.visible = false; }); tags.forEach(t => { t.visible = false; });
   for (const s of shown) {
     const h = heroes[s.slot], { hurt, fired } = memory.get(s.slot)!, [anim, n] = look(s.f, fired > 0);
-    h.visible = !gone.has(s.slot); h.texture = s.f.health < BLEEDS ? bleeding(s.crew, anim, n) : (fancy() ? bareFrames : frames)[s.crew][anim][n]; h.position.set(Math.round(s.x * 4) / 4, Math.round(s.y * 4) / 4 + 1);
+    h.visible = !gone.has(s.slot); h.texture = burnedOut(s.f) ? charred(s.crew, anim, n, s.f.modeT, still) : s.f.health < BLEEDS ? bleeding(s.crew, anim, n) : (fancy() ? bareFrames : frames)[s.crew][anim][n]; h.position.set(Math.round(s.x * 4) / 4, Math.round(s.y * 4) / 4 + 1);
     h.scale.x = anim === 'climb' ? 1 : s.f.face; h.tint = hurt && Math.floor(hurt * 16) % 2 === 0 ? '#ff6b57' : '#ffffff'; h.zIndex = s.me ? 1 : 0;
     h.rotation = 0; if (s.f.mode === 'ride') { h.rotation = Math.atan2(s.f.vy, s.f.vx) + (s.f.face < 0 ? Math.PI : 0); h.position.y = s.y - 6; }
     const diver = s.f.mode === 'carried' && shown.find(o => o.f.carrying === s.slot);
@@ -528,7 +531,7 @@ function render(now: number, alpha: number, dt: number) {
   for (const b of bits) { if (b.spin) swarm.add(b.x, b.y, b.long ?? b.size, b.size, rgb(b.color), 1, turn(b.spin[0], b.life * b.spin[1])); else swarm.add(Math.round(b.x) + b.size / 2, Math.round(b.y) + b.size / 2, b.size, b.size, rgb(b.color)); }
   const alphaNow = alpha - 1, seen: Things | undefined = link ? (shown.length ? link.game.things(alpha) : undefined) : { ...world, shots: world.shots.map(s => along(s, alphaNow)), props: world.props.map(p => glide(p, alphaNow)), items: world.items.filter((q, i) => i >= map.spots.length || !q.t) };
   // Fire crackles louder the more of it is near
-  let burning = 0; if (!paused && (link || playing !== 'menu')) { for (const q of seen?.fires ?? []) burning += nearness(q.x, q.y)[0] * .07; for (const s of shown) if (s.f.burn && s.f.mode !== 'ko') burning += nearness(s.x, s.y)[0] * .2; }
+  let burning = 0; if (!paused && (link || playing !== 'menu')) { for (const q of seen?.fires ?? []) burning += nearness(q.x, q.y)[0] * .07; for (const s of shown) if (s.f.burn && (s.f.mode !== 'ko' || embers(s.f.modeT).fire > .2)) burning += nearness(s.x, s.y)[0] * .2; }
   sound.fire(burning);
   if (seen) drawThings(seen, dt, now, shown, shown.filter(s => human(s.slot)));
   ui.clear(); ui.scale.copyFrom(view.scale); ui.position.copyFrom(view.position);
