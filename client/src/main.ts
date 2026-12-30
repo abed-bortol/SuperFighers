@@ -2,7 +2,7 @@ import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import { CRANE_DECK, MAPS, RANDOM_MAP, arenaFor, randomArena, type Box } from '../../shared/map.ts';
 import { ESCAPE, STRIKES } from '../../shared/melee.ts';
-import { BLINKS, GUN_OUT, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, TAKE_REACH, itemName } from '../../shared/weapons.ts';
+import { BLINKS, GUN_OUT, FLAME, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, TAKE_REACH, itemName } from '../../shared/weapons.ts';
 import { HELD, itemNear, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
 import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type World } from '../../shared/sim.ts';
@@ -240,7 +240,7 @@ function muzzle(f: Fighter, x: number, y: number, gun: number) {
   if (!gun) return;
   const a = f.aim * Math.PI / 180, ux = Math.cos(a) * f.face, uy = -Math.sin(a), my = y + muzzleY(f) - f.y, far = AIM_HAND + barrel(gun);
   const puff = (n: number, spread: number, speed: number, colors: string[], life: number, size: number) => { for (let i = 0; i < n; i++) { const t = (Math.random() - .5) * spread, c = Math.cos(t), s = Math.sin(t), v = speed * (.4 + Math.random() * .6); bits.push({ x: x + ux * far, y: my + uy * far, vx: (ux * c - uy * s) * v, vy: (ux * s + uy * c) * v, life: life * (.5 + Math.random() * .5), color: colors[i % colors.length], size: size + i % 2, g: 0 }); } };
-  if (gun === FLAMER) { puff(9, .4, 270, ['#fff4c8', '#ffe27a', '#ff9d3b', '#ff5a2f'], .28, 3); return; }
+  if (gun === FLAMER) { puff(13, .28, FLAME.range * 3.4, ['#fff4c8', '#ffe27a', '#ff9d3b', '#ff5a2f'], .28, 3); return; }
   if (gun === SHOTGUN) { shake = Math.max(shake, .14); }
   puff(7, .7, 150, ['#fff', '#ffe27a', '#ff9d3b'], .12, 2); puff(3, 1, 45, ['#9aa7ab', '#6d7b80'], .4, 2);
   if (gun !== RPG) bits.push({ x: x + f.face * 6, y: my, vx: -f.face * (30 + Math.random() * 40), vy: -90, life: .5, color: '#ffc62e', size: 1, long: 3, spin: tumble(), g: 500 }); // empty case

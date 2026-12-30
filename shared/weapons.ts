@@ -53,7 +53,7 @@ export const RIDE = { speed: 250, turn: 4.8, life: 420, takes: 26 }; // takes: a
 export const TAR_FUSE = 90; // after it sticks
 /** `knock` pellets landing together within `within` ticks of flight knock a fighter down. */
 export const PELLETS = { count: 7, angle: 9, knock: 4, within: 10 };
-export const FLAME = { range: 64, angle: 13, damage: 1 };
+export const FLAME = { range: 110, angle: 9, damage: 1 };
 /** Fire again within this many ticks and the aim stays where it was; later it starts straight ahead. */
 export const AIM_KEEP = 30;
 /** Ticks the gun stays visible in the hand after a shot. */

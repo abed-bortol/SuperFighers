@@ -102,9 +102,9 @@ describe('guns', () => {
       expect([target, from, up, o.mode, q.mode, far.health]).toEqual([target, from, up, 'ko', 'ko', 100]);
     }
   });
-  it('the flamethrower burns in short range and uses 5 a press', () => {
+  it('the flamethrower reaches 100 steps away, not 150, and uses 5 a press', () => {
     const w = pair(40, FLAMER), [f, o] = w.fighters; tap(w, H, 60); expect(o.burn).toBeGreaterThan(0); expect(o.health).toBeLessThanOrEqual(90); expect(f.ammo).toBe(40); expect(w.fires.length).toBeGreaterThan(0);
-    const v = pair(100, FLAMER); tap(v, H, 60); expect(v.fighters[1].health).toBe(100);
+    const v = pair(100, FLAMER); tap(v, H, 60); expect(v.fighters[1].burn).toBeGreaterThan(0); const far = pair(150, FLAMER); tap(far, H, 60); expect([far.fighters[1].health, far.fighters[1].burn]).toEqual([100, 0]);
   });
   it('every gun holds what it should', () => { expect([PISTOL, SMG, RIFLE, MAGNUM, SNIPER, RPG, FLAMER].map(g => GUNS[g]!.ammo)).toEqual([15, 25, 20, 8, 5, 3, 45]); });
   it('a full flamethrower gives nine whole bursts, the last as long as the first', () => {
@@ -114,7 +114,7 @@ describe('guns', () => {
   });
   it('what the flame touches burns for five seconds: floor, wall, thin floor, crate and crane load', () => {
     const flame = (x: number, y: number, aim: number, face: 1 | -1 = 1) => { const w = pair(500, FLAMER, x), f = w.fighters[0]; w.fighters[1].x = 20; w.fighters[1].safeT = 1e6; Object.assign(f, { x, y, face, fallFrom: y }); run(w, 2, H); f.aim = aim; run(w, 42); return w; };
-    let w = flame(80, 290, 0); expect(w.fires.length).toBeGreaterThan(3); expect(w.fires.every(q => q.y === 290 && q.x > 95 && q.x < 150)).toBe(true); expect(w.fighters[0].burn).toBe(0);
+    let w = flame(80, 290, 0); expect(w.fires.length).toBeGreaterThan(3); expect(w.fires.every(q => q.y === 290 && q.x > 95 && q.x < 200)).toBe(true); expect(w.fighters[0].burn).toBe(0);
     const left = Math.max(...w.fires.map(q => q.t)); expect(left).toBeGreaterThan(285); run(w, left - 2); expect(w.fires.length).toBeGreaterThan(0); run(w, 3); expect(w.fires).toHaveLength(0);
     w = flame(640, 290, 0); expect(w.fires.some(q => q.x > 665 && q.x <= 672 && q.y < 285)).toBe(true); // the cabin wall
     w = flame(150, 235, 80); expect(w.fires.some(q => q.y === 180)).toBe(true); // the roof, from below
