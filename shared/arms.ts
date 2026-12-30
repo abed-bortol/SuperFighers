@@ -407,6 +407,10 @@ export function addFire(w: World, x: number, y: number, t: number) {
 }
 function splash(w: World, s: Shot) { for (const o of [-30, -18, -6, 6, 18, 30]) if (clear(w, s.x, s.y - 3, s.x + o, s.y - 3)) addFire(w, s.x + o, s.y - 4, W.FIRE_LIFE); }
 
+/** Body against body, or one has a grip on the other. */
+const touching = (w: World, f: Fighter, i: number, o: Fighter, j: number) => [f.carrying, f.holding].includes(j) || [o.carrying, o.holding].includes(i)
+  || Math.abs(f.x - o.x) < W.TOUCH && f.y > o.y - heightOf(o) && o.y > f.y - heightOf(f) && clear(w, f.x, f.y - 6, o.x, o.y - 6);
+
 function stepFires(w: World) {
   const fell: Fire[] = [];
   for (const q of w.fires) {
@@ -419,6 +423,9 @@ function stepFires(w: World) {
   }
   w.fires = w.fires.filter(q => q.t > 0);
   for (const q of fell) addFire(w, q.x, q.y, q.t); // its crate is gone
+  // Whoever touches a burning fighter burns too. Only those already on fire pass it on, so it goes one step a tick
+  const lit = w.fighters.map(f => f.active && f.burn > 0 && f.mode !== 'ko' && !f.safeT);
+  w.fighters.forEach((o, j) => { if (!o.burn && canHit(o) && w.fighters.some((f, i) => i !== j && lit[i] && touching(w, f, i, o, j))) o.burn = W.BURN_ROLLS; });
   for (const o of w.fighters) if (o.active && o.burn) {
     if (o.mode === 'ko') o.burn = 0;
     else if (w.tick % W.BURN_EVERY === 0) wound(w, o, 1, 0); // until they have rolled enough, see smother

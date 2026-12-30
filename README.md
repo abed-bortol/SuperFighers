@@ -66,6 +66,8 @@ the same keyboard, and has the volume and the switch for the sound. There is no 
 | S + F on an item, or F while rolling over it | Swap for it |
 | 4 6 8 5, 7 9, 1 3 | Second player, in "This computer only" |
 
+A burning fighter sets everyone they touch on fire, teammates too. Roll twice to put it out.
+
 ## Work on it
 
 `npm test` runs the tests. `npm run server` and `npm run dev` together reload on changes.

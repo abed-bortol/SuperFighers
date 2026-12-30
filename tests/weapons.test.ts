@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { itemNear, mapOf, explode } from '../shared/arms.ts';
 import { MAPS, PROPS, SPOTS, cargo } from '../shared/map.ts';
+import { FIGHT, newMatch } from '../shared/match.ts';
 import { packWorld, unpackWorld } from '../shared/protocol.ts';
 import { Btn, hurt, newFighter, newWorld, step, type World } from '../shared/sim.ts';
 import { BLINKS, LIES, NEXT, TOOL, anything, BANDAGE, FLAMER, GUNS, MAGNUM, MEDKIT, PISTOL, RIFLE, RPG, SHOTGUN, SMG, SNIPER } from '../shared/weapons.ts';
@@ -130,6 +131,17 @@ describe('guns', () => {
     const roll = (d: number) => { run(w, 40); run(w, 3, d); run(w, 3); run(w, 4, d); run(w, 2, d | D); expect(f.mode).toBe('roll'); run(w, 40); };
     roll(R); expect(f.burn).toBe(1); const now = f.health; run(w, 60); expect(f.health).toBe(now - 5); roll(L); expect(f.burn).toBe(0); const out = f.health; run(w, 120); expect(f.health).toBe(out);
     f.burn = 2; f.health = 3; run(w, 60); expect([f.mode, f.burn]).toEqual(['ko', 0]);
+  });
+  it('fire goes to whoever a burning fighter touches, teammates too, but not from a distance or while rolling', () => {
+    const after = (gap: number, set: (w: World) => void = () => {}) => { const w = pair(gap); w.fighters[0].burn = 2; set(w); step(w, [0, 0]); return w.fighters[1].burn; };
+    expect(after(8)).toBe(2); expect(after(-8)).toBe(2); expect(after(30)).toBe(0);
+    expect(after(8, w => { w.fighters[1].y -= 60; w.fighters[1].grounded = false; })).toBe(0);
+    expect(after(8, w => { w.fighters[1].mode = 'roll'; })).toBe(0); expect(after(8, w => { w.fighters[1].safeT = 60; })).toBe(0);
+    expect(after(8, w => { w.fighters[0].mode = 'ko'; w.fighters[0].health = 0; })).toBe(0);
+    expect(after(8, w => { w.fighters[1].burn = 1; })).toBe(1); // half put out already
+    const mates = pair(8); mates.match = { ...newMatch(mates.map, [1, 1], 2).match!, phase: FIGHT }; mates.fighters[0].burn = 2; run(mates, 60); expect(mates.fighters[1].burn).toBe(2); expect(mates.fighters[1].health).toBe(95);
+    const far = pair(60); far.fighters[0].burn = 2; run(far, 60); expect([far.fighters[1].burn, far.fighters[1].health]).toEqual([0, 100]); run(far, 60, R); expect(far.fighters[1].burn).toBe(2);
+    const grab = pair(14); grab.fighters[0].burn = 2; run(grab, 12, G | F); expect(['carried', 'held']).toContain(grab.fighters[1].mode); expect(grab.fighters[1].burn).toBe(2);
   });
   it('rolling dodges bullets and crouching ducks them', () => {
     let w = pair(60, SNIPER); run(w, 3, 0, D); run(w, 3, H, D); run(w, 20, 0, D); expect(w.fighters[1].health).toBe(100);

@@ -61,6 +61,8 @@ export const GUN_OUT = 13;
 /** Aiming: degrees per tick while W or S is held, and where a throw starts. */
 export const AIM_STEP = 2, AIM_MAX = 90, TOSS_ANGLE = 38;
 export const TOSS = { min: 150, max: 380, charge: 0.55 };
+/** Two fighters this close touch, and fire goes from one to the other. */
+export const TOUCH = 12;
 /** Whatever burns, burns for FIRE_LIFE. A fighter burns until they have rolled BURN_ROLLS times, losing 1 health every BURN_EVERY. */
 export const FIRE_LIFE = 300, BURN_ROLLS = 2, BURN_EVERY = 12, MAX_FIRES = 100;
 export const DRUM = { hp: 7, lit: 24, chain: 8, r: 64, damage: 48 };
