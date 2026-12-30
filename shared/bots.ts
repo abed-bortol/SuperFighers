@@ -149,9 +149,9 @@ function decide(w: World, i: number, b: Brain): number {
   const threat = bomb ?? lit ?? strike, floorAt = (x: number) => { const n = nav.near(x, f.y); return n >= 0 && Math.abs(nav.spots[n].y - f.y) < 3; };
   if (threat && f.grounded && f.mode === 'move' && b.dodge <= 0 && luck(4) < 0.2 + s.clever) b.dodge = 26;
   if (f.burn && f.grounded && f.mode === 'move' && !b.roll && luck(5) < 0.02 + s.clever * 0.06) b.roll = 1;
-  if (b.roll) { // tap, tap and hold, then down: a roll
-    const open = (s: number) => [20, 45, 70, 95].every(d => floorAt(f.x + s * d)), dir = f.face > 0 ? open(1) ? R : open(-1) ? L : 0 : open(-1) ? L : open(1) ? R : 0; b.roll++; if (b.roll > 14 || !f.grounded || !dir) { b.roll = 0; return 0; }
-    return b.roll < 5 ? dir : b.roll < 8 ? 0 : b.roll < 11 ? dir : dir | D;
+  if (b.roll) { // a few steps, then down
+    const open = (s: number) => [15, 30, 45, 60, 75].every(d => floorAt(f.x + s * d)), dir = f.face > 0 ? open(1) ? R : open(-1) ? L : 0 : open(-1) ? L : open(1) ? R : 0; b.roll++; if (b.roll > 10 || !f.grounded || !dir) { b.roll = 0; return 0; }
+    return b.roll < 7 ? dir : dir | D;
   }
   if (b.dodge > 0 && threat && f.grounded) { const run = threat.x > f.x ? -1 : 1; if (floorAt(f.x + run * 20)) return run > 0 ? R : L; if (floorAt(f.x - run * 20)) return (run > 0 ? L : R) | U; }
 
@@ -168,7 +168,7 @@ function decide(w: World, i: number, b: Brain): number {
       if (b.hit <= 0) {
         b.hit = s.punch + Math.floor(luck(7) * s.punch); const pick = luck(8);
         if (!close && (foe.mode === 'block' || pick < 0.06 + s.clever * 0.12)) return fresh(F) | G;
-        if (pick > 0.86) return D | fresh(F); return fresh(F);
+        return fresh(F);
       }
       if (f.comboT && b.hit < s.punch) return fresh(F); // the rest of the combo comes quickly
       return far > 15 ? to : 0;
@@ -215,7 +215,7 @@ function decide(w: World, i: number, b: Brain): number {
       let end = q, n = 0; for (const p of b.path) { if (p.edge.way !== 'walk') break; end = nav.spots[p.edge.to]; n++; }
       const dir = Math.sign(end.x - f.x), key = dir > 0 ? R : L, long = Math.abs(end.x - f.x);
       // A long way on one floor: sprint, and now and then dive into somebody
-      if (f.sprint) { b.sprint = 0; if (long < 24) return 0; if (foe && Math.abs(dy) < 12 && Math.sign(dx) === f.sprint && far > 40 && far < 95 && f.vx * dir > 120 && luck(18) < s.clever * 0.09) return key | fresh(U); return key | ahead(w, f, dir); }
+      if (f.sprint) { b.sprint = 0; if (long < 24) return 0; if (foe && Math.abs(dy) < 12 && Math.sign(dx) === f.sprint && far > 40 && far < 95 && f.vx * dir > 120 && luck(18) < s.clever * 0.09) return key | fresh(D); return key | ahead(w, f, dir); }
       if (long > 130 && f.energy > 35 && b.sprint <= 0 && luck(19) < 0.02 + s.clever * 0.06) b.sprint = 12;
       if (b.sprint) return b.sprint > 9 ? key : b.sprint > 6 ? 0 : key;
       return key | ahead(w, f, dir);

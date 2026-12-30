@@ -1,7 +1,7 @@
 import { FIGHT, newMatch } from '../shared/match.ts';
 import { cheat, drumNumber } from '../shared/cheats.ts';
 import { describe, expect, it } from 'vitest';
-import { HELD, RESTS } from '../shared/arms.ts';
+import { DROPPED, HELD, RESTS } from '../shared/arms.ts';
 import { MAPS, PROPS, SPOTS } from '../shared/map.ts';
 import { packWorld, unpackWorld } from '../shared/protocol.ts';
 import { Btn, hurt, newFighter, newWorld, step, type World } from '../shared/sim.ts';
@@ -44,6 +44,14 @@ describe('boxes and drums', () => {
   it('a kicked box hops, bounces and comes to rest on the floor', () => {
     const w = scene(BOX, 300), p = w.props[BOX], y = p.y; run(w, 1); Object.assign(w.fighters[0], { combo: 2, comboT: 20 }); run(w, 2, F); let top = y, ups = 0, was = 0; for (let i = 0; i < 90; i++) { step(w, [0, 0]); top = Math.min(top, p.y); if (p.vy < -20 && was >= -20) ups++; was = p.vy; }
     expect(y - top).toBeGreaterThan(8); expect(ups).toBe(2); expect([p.y, p.vx, p.vy, p.go]).toEqual([y, 0, 0, RESTS]);
+  });
+  it('a kicked crate or drum hurts the fighter it runs into, not the one who kicked; a punched one does not', () => {
+    for (const k of [BOX, DRUM]) { const w = scene(k, 60), [f, o] = w.fighters, p = w.props[k]; run(w, 1); Object.assign(f, { combo: 2, comboT: 20 }); run(w, 2, F); run(w, 40); expect([o.health, f.health], String(k)).toEqual([80, 100]); expect(o.mode).toBe('down'); if (k === DRUM) expect([p.hp, p.fuse]).toEqual([DRUMS.hp, 0]); }
+    const w = scene(DRUM, 30), [, o] = w.fighters; run(w, 1); run(w, 2, F); run(w, 40); expect(o.health).toBe(100);
+  });
+  it('a crate or drum that falls on a head hurts, once', () => {
+    for (const k of [BOX, DRUM]) { const w = scene(k, 80), [, o] = w.fighters, p = w.props[k]; Object.assign(p, { x: o.x - 7, y: 170, by: 1, go: DROPPED }); run(w, 120); expect(o.health, String(k)).toBe(80); if (k === DRUM) expect([p.hp, p.fuse]).toEqual([DRUMS.hp, 0]); }
+    const w = scene(BOX, 300), [f] = w.fighters; lift(w); hurt(w, f, 5, 1); run(w, 60); expect(f.health).toBe(95); // not when it slips out of your own hands
   });
   it('a kick pushes two drums that stand side by side, and stops at a wall', () => {
     const w = scene(DRUM, 300), d = w.props[DRUM], k = PROPS.findIndex((p, i) => p.drum && i !== DRUM), e = w.props[k]; Object.assign(e, { hp: DRUMS.hp, x: d.x + PROPS[DRUM].w, y: d.y }); const a = d.x, b = e.x; Object.assign(w.fighters[0], { combo: 2, comboT: 20 }); run(w, 2, F); run(w, 80);

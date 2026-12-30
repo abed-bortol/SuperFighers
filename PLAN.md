@@ -24,19 +24,18 @@ strikes metal, and waves wash loose objects across the deck.
 | Action | Behaviour |
 |---|---|
 | Sprint | Tap left or right twice and keep holding. Lasts 5 s, refills in 10 s, usable when part full |
-| Run / jump | Quick start and stop, variable jump height, some air control |
-| Crouch / roll | Low profile; crouch while sprinting rolls. A roll dodges shots briefly, then a short recovery |
+| Run / jump | Quick start and stop, variable jump height, some air control. A jump while sprinting goes higher |
+| Crouch / roll | Low profile, standing still. Crouch while running rolls, which dodges everything briefly; a dive ends in a small roll |
 | Climb | Ladders, ropes and ledges |
 | Drop | Tap down twice to fall through a floor you can jump up through |
-| Dive | Jump while sprinting, from the floor or in the air. A curved leap, up and then down, ending in a small roll. Takes along the first fighter it hits, who lands knocked down; rolling dodges it: knocks fighters down, breaks glass |
+| Dive | Crouch while sprinting, from the floor or in the air. A curved leap, up and then down, ending in a small roll. Takes along the first fighter it hits, who lands knocked down; rolling dodges it: knocks fighters down, breaks glass |
 | Falls | Stepping off a one-storey roof is safe, jumping off it is not. The fighter leans back and waves their arms when a fall will hurt; a clean dive landing is safe, hitting a wall mid-dive is not |
 | Knockdown | Heavy hits and blasts throw fighters; they land, slide and get up |
 
 ### Combat
-- **Melee:** two buttons. Attack: punch, punch, kick; flying kick; sweep. Block: stops hits
+- **Melee:** two buttons. Attack: punch, punch, kick; flying kick. Block: stops hits
   from the front. Both together: lift someone overhead, walk, then throw or put them down; they get
-  free by pressing 2 keys shown for one second. Punches miss crouchers, sweeps miss
-  jumpers, grabs beat blocks, rolls dodge everything. Found tools come with the weapons
+  free by pressing 2 keys shown for one second. Punches miss crouchers, grabs beat blocks, rolls dodge everything. Found tools come with the weapons
 - **Guns:** hold fire to aim, W and S move the aim smoothly, let go to shoot. Limited ammo,
   recoil and a wait between shots per weapon
 - **Throwables:** grenade (timed, everyone starts with 3), tar charge (sticky), oil bottle (fire)
@@ -66,7 +65,7 @@ strikes metal, and waves wash loose objects across the deck.
 
 ### Match feel
 - The camera follows all fighters: it zooms in for close fights and out when they spread
-- Each fighter has a health bar and a sprint bar; dives and rolls start from a sprint
+- Each fighter has a health bar and a sprint bar; dives and high jumps start from a sprint
 - Arenas are layered: rooms, rooftops, ladders and moving footholds between them
 - Glass, crates and lights break and stay broken for the round
 - Rounds are short, about one to two minutes

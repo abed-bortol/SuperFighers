@@ -6,13 +6,12 @@ export interface Strike {
   /** Speed that throws the victim to the floor. Without it they only flinch. */
   knock?: { x: number; y: number };
 }
-export const JAB = 0, CROSS = 1, KICK = 2, AIR = 3, SWEEP = 4, THROW = 5;
+export const JAB = 0, CROSS = 1, KICK = 2, AIR = 3, THROW = 4;
 export const STRIKES: Strike[] = [
   { start: 0.05, active: 0.12, end: 0.22, reach: 17, top: 23, bottom: 15, damage: 5, stun: 0.26 },
   { start: 0.06, active: 0.13, end: 0.25, reach: 19, top: 23, bottom: 15, damage: 6, stun: 0.34 },
   { start: 0.10, active: 0.18, end: 0.40, reach: 22, top: 19, bottom: 8, damage: 10, stun: 0, knock: { x: 170, y: -150 } },
   { start: 0.04, active: 0.40, end: 0.45, reach: 17, top: 14, bottom: 0, damage: 8, stun: 0, knock: { x: 150, y: -110 } },
-  { start: 0.09, active: 0.17, end: 0.36, reach: 20, top: 7, bottom: 0, damage: 6, stun: 0, knock: { x: 50, y: -120 } },
   { start: 9, active: 9, end: 0.28, reach: 0, top: 0, bottom: 0, damage: 0, stun: 0 }, // the pose after a throw
 ];
 export const COMBO_TICKS = 21; // time to continue a combo

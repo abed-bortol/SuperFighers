@@ -341,7 +341,7 @@ function stepProps(w: World, only?: Set<number>) {
     const crash = () => { if (d.drum) blowDrum(w, i, p.by - 1, full); else { if (full) damageProp(w, i, 99); p.hp = 0; p.go = RESTS; } };
     // Anything with nothing under it falls
     p.vy = Math.min(500, p.vy + 900 * DT);
-    const n = Math.max(1, Math.ceil(Math.hypot(p.vx, p.vy) * DT / 5));
+    const n = Math.max(1, Math.ceil(Math.hypot(p.vx, p.vy) * DT / 5)), fell = p.vy, bottom = p.y + d.h;
     for (let k = 0; k < n; k++) {
       if (thrown) {
         const was = p.x + d.w / 2; p.x += p.vx * DT / n;
@@ -358,7 +358,10 @@ function stepProps(w: World, only?: Set<number>) {
       if (!thrown && p.vx) { // pushed: it slides until something is in the way
         const was = p.x; p.x += p.vx * DT / n; const way = passage(w, was + d.w / 2, p.x + d.w / 2, p.y + d.h, d.w / 2); if (way) { p.x += way.dx; p.y += way.dy; p.vx *= way.turn; }
         const b = { ...crate(w, i), h: d.h - .1 }, next = m.props.findIndex((_, j) => j !== i && w.props[j].hp > 0 && w.props[j].go <= DROPPED && touch(b, crate(w, j)) && !touch({ ...b, x: was }, crate(w, j)));
-        if (!way && (b.x < 0 || b.x + b.w > m.w || [...m.solids, ...m.glass.filter((_, q) => !w.broken[q]), ...loads(w)].some(s => touch(b, s)))) { p.x = was; p.vx = 0; }
+        const o = Math.abs(p.vx) > W.SHOVE.hurts && w.fighters.find((o, j) => j !== p.by - 1 && canHit(o) && touch(b, body(o)));
+        if (o) { // kicked against somebody: like a throw, but a drum stays whole
+          if (full) hurt(w, o, W.BOX.damage, Math.sign(p.vx), { x: W.BOX.push, y: W.BOX.lift }); p.x = was; p.vx *= -.2; if (full && !d.drum) { damageProp(w, i, W.CRATE_HP / 2); if (p.hp <= 0) { p.go = RESTS; return; } }
+        } else if (!way && (b.x < 0 || b.x + b.w > m.w || [...m.solids, ...m.glass.filter((_, q) => !w.broken[q]), ...loads(w)].some(s => touch(b, s)))) { p.x = was; p.vx = 0; }
         else if (next >= 0) { const o = w.props[next]; p.x = was; if (Math.abs(o.vx) < Math.abs(p.vx) * .7) Object.assign(o, { vx: p.vx * .85, go: DROPPED, by: p.by }); p.vx *= .85; } // it pushes the one beside it along
       }
       const low = p.y + d.h, ny = p.y + p.vy * DT / n, over = (b: Box) => p.x + d.w > b.x && p.x < b.x + b.w;
@@ -374,8 +377,10 @@ function stepProps(w: World, only?: Set<number>) {
       break;
     }
     if (p.y > seaOf(w)) { p.hp = p.fuse = 0; p.go = RESTS; return; }
-    // A stack that lost its lowest crate hurts whoever is below
-    if (full && !d.drum && !p.go && p.vy > 90) for (const o of w.fighters) if (canHit(o) && Math.abs(o.x - p.x - d.w / 2) < HALF + d.w / 2 && p.y + d.h > o.y - heightOf(o) && p.y < o.y - 6) { hurt(w, o, 14, o.x < p.x + d.w / 2 ? -1 : 1, { x: 60, y: -80 }); damageProp(w, i, 99); return; }
+    // Falling on somebody's head: from a stack that lost its lowest crate, or over an edge
+    if (full && !thrown && fell > 90) for (const o of w.fighters) if (canHit(o) && Math.abs(o.x - p.x - d.w / 2) < HALF + d.w / 2 && p.y + d.h > o.y - heightOf(o) && p.y < o.y - 6 && (!p.go || bottom <= o.y - heightOf(o) + 2)) {
+      hurt(w, o, W.BOX.damage, o.x < p.x + d.w / 2 ? -1 : 1, { x: 60, y: -80 }); if (d.drum) { p.vy = -90; p.go = DROPPED; } else { damageProp(w, i, 99); p.go = RESTS; } return;
+    }
   });
 }
 

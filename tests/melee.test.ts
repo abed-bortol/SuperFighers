@@ -15,7 +15,7 @@ describe('melee', () => {
   it('one press hits once, and holding the button does not repeat', () => { const w = pair(), o = w.fighters[1]; run(w, 90, F); expect(o.health).toBe(95); });
   it('F breaks glass in front, from both sides, but not out of reach or behind', () => {
     const at = (x: number, face: 1 | -1, key: number = F) => { const w = pair(16, 700), f = w.fighters[0]; w.props.forEach(p => { p.hp = 0; }); Object.assign(f, { x, y: 290, fallFrom: 290, face }); tap(w, key); return w.broken; };
-    expect(at(490, 1)).toEqual([false, false, true]); expect(at(516, -1)[2]).toBe(true); expect(at(490, 1, D | F)[2]).toBe(true);
+    expect(at(490, 1)).toEqual([false, false, true]); expect(at(516, -1)[2]).toBe(true); expect(at(490, 1, D | F)[2]).toBe(false);
     expect(at(465, 1)[2]).toBe(false); expect(at(485, -1)[2]).toBe(false);
   });
   it('S + F on glass breaks the pane underfoot and drops you; a punch there does not', () => {
@@ -30,10 +30,9 @@ describe('melee', () => {
     let w = pair(40); tap(w, F); expect(w.fighters[1].health).toBe(100);
     w = pair(); w.fighters[0].face = -1; tap(w, F); expect(w.fighters[1].health).toBe(100);
   });
-  it('crouching ducks punches; a sweep trips; jumping clears the sweep', () => {
+  it('crouching ducks punches, and there is no kick from down there', () => {
     let w = pair(); run(w, 3, 0, D); tap(w, F, D); expect(w.fighters[1].health).toBe(100);
-    w = pair(); run(w, 3, D); tap(w, D | F); expect(w.fighters[1].mode).toBe('down');
-    w = pair(); run(w, 4, D, U); tap(w, D | F, U); expect(w.fighters[1].health).toBe(100);
+    w = pair(); run(w, 3, D); tap(w, D | F); expect([w.fighters[0].mode, w.fighters[1].mode, w.fighters[1].health]).toEqual(['move', 'move', 100]);
   });
   it('a flying kick knocks down', () => { const w = pair(30), o = w.fighters[1]; run(w, 8, U | R); run(w, 14, 0); run(w, 2, F); run(w, 25); expect([o.health, o.mode]).toEqual([92, 'down']); });
   it('blocking stops hits from the front only, and uses the sprint bar', () => {

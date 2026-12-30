@@ -3,7 +3,7 @@ import { MAPS, SPAWN, type Box } from './map.ts';
 import { gunOut, shove, chance, damageProp, freshRoom, loadAt, loads, mapOf, pickUp, ridden, shoot, stepArms, stepLoads, toss, walls, type Room, HELD, liftable, lifted, putDown, stepHeld, throwProp, lookWith, spot, type Seen } from './arms.ts';
 import { AIM_MAX, AIM_STEP, GUNS, TOSS_ANGLE, WRENCH, SHOVE } from './weapons.ts';
 import { READY, mates, seaOf, stepMatch, type Match } from './match.ts';
-import { AIR, BLOCK_COST, COMBO_TICKS, ESCAPE, GRAB, GUARD_BREAK, HOLD_SECONDS, HOLD_SPEED, HOLD_UP, KICK, SAFE_TICKS, STRIKES, SWEEP, THROW, THROWN } from './melee.ts';
+import { AIR, BLOCK_COST, COMBO_TICKS, ESCAPE, GRAB, GUARD_BREAK, HOLD_SECONDS, HOLD_SPEED, HOLD_UP, KICK, SAFE_TICKS, STRIKES, THROW, THROWN } from './melee.ts';
 
 export const DT = 1 / 60;
 export const Btn = { left: 1, right: 2, up: 4, down: 8, attack: 16, block: 32, shoot: 64, toss: 128 } as const;
@@ -13,7 +13,8 @@ export const DEFAULT_TUNING = {
   sprintSpeed: 190,
   acceleration: 1300,
   airControl: 650,
-  jumpPower: 330,
+  jumpPower: 323, // the highest step between floors is 55: lower than this it needs a sprint
+  sprintJump: 395,
   gravity: 900,
   rollSpeed: 180,
   rollTime: 0.22,
@@ -134,7 +135,7 @@ export const newWorld = (map = 0, dice = 1): World => {
 };
 
 export const heightOf = (f: Fighter) =>
-  f.mode === 'roll' || f.mode === 'dive' || f.mode === 'slide' || f.mode === 'tumble' || f.mode === 'tuck' || f.mode === 'ride' || f.mode === 'carried' || f.mode === 'held' || f.mode === 'down' || f.mode === 'ko' || (f.mode === 'attack' && f.strike === SWEEP) || f.crouch ? LOW : TALL;
+  f.mode === 'roll' || f.mode === 'dive' || f.mode === 'slide' || f.mode === 'tumble' || f.mode === 'tuck' || f.mode === 'ride' || f.mode === 'carried' || f.mode === 'held' || f.mode === 'down' || f.mode === 'ko' || f.crouch ? LOW : TALL;
 
 const hits = (x: number, y: number, h: number, b: Box) =>
   x + HALF > b.x && x - HALF < b.x + b.w && y > b.y && y - h < b.y + b.h;
@@ -187,12 +188,11 @@ function fight(w: World, runs: (f: Fighter, i: number) => boolean, full: boolean
     if (f.mode === 'attack') {
       const s = STRIKES[f.strike]; if (f.modeT < s.start || f.modeT > s.active) return;
       const reach = s.reach + (f.tool && f.strike < KICK ? WRENCH.reach : 0);
-      // Glass in reach breaks. A flying kick also reaches a pane overhead, and a leg sweep breaks the pane underfoot
+      // Glass in reach breaks. A flying kick also reaches a pane overhead
       const from = f.x + f.face * -6, to = f.x + f.face * (reach + HALF), top = f.strike === AIR ? heightOf(f) + 3 : s.top;
       mapOf(w).glass.forEach((g, k) => {
-        const ahead = (f.strike !== SWEEP || f.grounded) && Math.max(from, to) > g.x && Math.min(from, to) < g.x + g.w && f.y - top < g.y + g.h && f.y - s.bottom > g.y;
-        const under = f.strike === SWEEP && Math.abs(f.y - g.y) < 1 && f.x + HALF > g.x && f.x - HALF < g.x + g.w;
-        if (ahead || under) w.broken[k] = true;
+        const ahead = Math.max(from, to) > g.x && Math.min(from, to) < g.x + g.w && f.y - top < g.y + g.h && f.y - s.bottom > g.y;
+        if (ahead) w.broken[k] = true;
       });
       mapOf(w).props.forEach((p, k) => { if (!(f.struck & 256 << k) && inFront(f, { x: w.props[k].x + p.w / 2 }, reach + 5) && f.y - s.top < w.props[k].y + p.h && f.y - s.bottom > w.props[k].y) { f.struck |= 256 << k; shove(w, k, i, f.face, f.strike < KICK ? SHOVE.punch : SHOVE.kick); if (full && !p.drum) damageProp(w, k, s.damage); } });
       w.fighters.forEach((o, j) => {
@@ -359,16 +359,18 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
   if (f.mode === 'climb' && wantsShot) takeAim('aim', f.aimT ? f.aim : 0, 1);
   if (f.mode === 'climb') { climb(w, f, held, pressed, dir, t); f.prevInput = input; return; }
 
-  // While sprinting: jump dives (from the floor or in the air), crouch rolls
+  // While sprinting: crouch dives, from the floor or in the air. A jump goes higher, see below
   if (f.mode === 'move' && f.sprint) {
-    if (f.jumpBuf && !held(Btn.down)) {
+    if (pressed(Btn.down)) {
       const lift = f.grounded ? t.diveLift : t.diveLift * 0.6;
       setMode(f, 'dive'); f.face = f.sprint as 1 | -1;
       f.vx = f.face * t.diveSpeed; f.vy = Math.min(f.vy, -lift);
       f.jumpBuf = 0; f.coyote = 0; f.grounded = false; f.onCargo = 0; f.crouch = false;
-    } else if (pressed(Btn.down) && f.grounded) {
-      setMode(f, 'roll'); f.struck = 0; smother(f); f.face = f.sprint as 1 | -1;
     }
+  }
+  // Running and crouch rolls, once for each press. So does left or right while crouching: nobody walks that low
+  else if (f.mode === 'move' && f.grounded && dir && f.modeT > 0.08 && (pressed(Btn.down) || ((f.crouch || held(Btn.down)) && pressed(dir > 0 ? Btn.right : Btn.left)))) {
+    setMode(f, 'roll'); f.struck = 0; smother(f); f.face = dir as 1 | -1;
   }
 
   // Attack and block. Block + attack grabs, which beats a block
@@ -377,12 +379,14 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
     if (!f.attackBuf) setMode(f, 'block');
     else {
       const low = f.crouch || (f.grounded && held(Btn.down));
-      if (low && f.grounded && pickUp(w, f, full)) { /* took something instead of kicking */ }
+      if (low && f.grounded) { // low down: take what lies here, or break the glass underfoot
+        if (!pickUp(w, f, full)) mapOf(w).glass.forEach((g, k) => { if (Math.abs(f.y - g.y) < 1 && f.x + HALF > g.x && f.x - HALF < g.x + g.w) w.broken[k] = true; });
+      }
       else if (held(Btn.block) && f.grounded && !low) setMode(f, 'grab');
       else {
         setMode(f, 'attack'); f.struck = 0;
-        f.strike = !f.grounded ? AIR : low ? SWEEP : f.comboT ? f.combo : 0;
-        if (f.grounded) f.vx = low ? 0 : f.face * Math.max(50, Math.abs(f.vx) * 0.7);
+        f.strike = !f.grounded ? AIR : f.comboT ? f.combo : 0;
+        if (f.grounded) f.vx = f.face * Math.max(50, Math.abs(f.vx) * 0.7);
       }
       f.attackBuf = 0;
     }
@@ -424,7 +428,7 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
       if (f.strike !== AIR) f.vx = approach(f.vx, 0, 500 * DT);
       if (f.modeT >= s.end || (f.strike === AIR && f.grounded && f.modeT > 0.03)) {
         if (f.strike < KICK) { f.combo = f.strike + 1; f.comboT = COMBO_TICKS; } else f.comboT = 0;
-        setMode(f, 'move'); if (f.strike === SWEEP) f.crouch = true;
+        setMode(f, 'move');
       }
       break;
     }
@@ -488,11 +492,11 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
       if (pressed(Btn.down)) { if (f.downT && f.grounded && onThin) drop(); else f.downT = DOUBLE_TAP; }
       const wantsLow = f.grounded && held(Btn.down);
       f.crouch = wantsLow || (f.crouch && !roomToStand(w, f));
-      const speed = f.crouch && f.grounded ? 48 : f.sprint ? t.sprintSpeed : t.runSpeed;
+      const speed = f.crouch && f.grounded ? 0 : f.sprint ? t.sprintSpeed : t.runSpeed;
       f.vx = approach(f.vx, dir * speed, (f.grounded ? t.acceleration : t.airControl) * DT);
       if (f.jumpBuf && f.coyote) {
         if (held(Btn.down) && onThin) drop();
-        else if (roomToStand(w, f)) { f.vy = -t.jumpPower; f.crouch = false; }
+        else if (roomToStand(w, f)) { f.vy = -(f.sprint ? t.sprintJump : t.jumpPower); f.crouch = false; }
         f.jumpBuf = 0; f.coyote = 0; f.grounded = false; f.onCargo = 0;
       }
       if (!held(Btn.up) && f.vy < -120 && !f.grounded) f.vy = approach(f.vy, -120, 2600 * DT);

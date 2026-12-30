@@ -84,7 +84,7 @@ it('a dive flies on through a passage from any distance, lands on the other side
     w.props = w.props.map(() => ({ ...w.props[0], hp: 0 })); w.fighters = [newFighter(h.x + d + 45, h.y), ...(taken ? [newFighter(h.x + d - 12, h.y)] : [])];
     const [f, g] = w.fighters, seen: string[] = []; let dived = false, flewOut = false; run(w, 1, L); run(w, 2);
     for (let i = 0; i < 260; i++) {
-      step(w, [dived ? 0 : f.x > h.x + d ? L : L | U]); dived ||= f.mode === 'dive'; if (seen.at(-1) !== f.mode) seen.push(f.mode);
+      step(w, [dived ? 0 : f.x > h.x + d ? L : L | D]); dived ||= f.mode === 'dive'; if (seen.at(-1) !== f.mode) seen.push(f.mode);
       if (f.door && f.mode === 'dive' && !f.grounded) { flewOut = true; if (g) expect([f.carrying, Math.abs(g.x - f.x) < 12, g.y], what).toEqual([1, true, f.y]); }
     }
     expect(seen, what).toEqual(['move', 'dive', 'tuck', 'move']); expect([f.mode, f.y, f.health], what).toEqual(['move', o.y, 100]);

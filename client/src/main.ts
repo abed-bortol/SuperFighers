@@ -177,7 +177,7 @@ function look(f: Fighter, firing: boolean): [string, number] {
   if (f.mode === 'roll') return ['roll', Math.floor(t / DEFAULT_TUNING.rollTime * 6) % 4];
   if (f.mode === 'attack') {
     const s = STRIKES[f.strike], name = 'strike' + f.strike;
-    return [name, Math.min(ANIM[name].length - 1, t < s.start && f.strike < 5 ? 0 : t <= s.active + .04 ? 1 : 2)];
+    return [name, Math.min(ANIM[name].length - 1, t < s.start && f.strike < 4 ? 0 : t <= s.active + .04 ? 1 : 2)];
   }
   if (f.mode === 'ride') return ['dive', 5]; // lying on the rocket
   if (f.perch && (f.mode === 'aim' || (firing && f.mode === 'climb'))) return ['climbAim', Math.round((f.aim + 90) / 15)];

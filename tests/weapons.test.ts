@@ -151,7 +151,7 @@ describe('guns', () => {
   it('a burning fighter burns until they have rolled twice, even after being knocked down', () => {
     const w = pair(300), f = w.fighters[0]; f.burn = 2; run(w, 600); expect([f.health, f.burn]).toEqual([50, 2]);
     hurt(w, f, 0, 1, { x: 50, y: -100 }); run(w, 120); expect(f.burn).toBe(2);
-    const roll = (d: number) => { run(w, 40); run(w, 3, d); run(w, 3); run(w, 4, d); run(w, 2, d | D); expect(f.mode).toBe('roll'); run(w, 40); };
+    const roll = (d: number) => { run(w, 40); run(w, 8, d); run(w, 2, d | D); expect(f.mode).toBe('roll'); run(w, 40); };
     roll(R); expect(f.burn).toBe(1); const now = f.health; run(w, 60); expect(f.health).toBe(now - 5); roll(L); expect(f.burn).toBe(0); const out = f.health; run(w, 120); expect(f.health).toBe(out);
     f.burn = 2; f.health = 3; run(w, 60); expect([f.mode, f.burn]).toEqual(['ko', 0]);
   });
@@ -208,7 +208,7 @@ describe('pickups', () => {
   });
   it('rolling over a gun with attack pressed or held takes it once, and keeps rolling', () => {
     for (const late of [false, true]) {
-      const w = room(), f = w.fighters[0]; Object.assign(f, { gun: SHOTGUN, ammo: 2, x: SPOTS[0].x - 30 }); run(w, 3, R); run(w, 3); run(w, 2, R); run(w, 1, R | D); expect(f.mode).toBe('roll');
+      const w = room(), f = w.fighters[0]; Object.assign(f, { gun: SHOTGUN, ammo: 2, x: SPOTS[0].x - 30 }); run(w, 8, R); run(w, 1, R | D); expect(f.mode).toBe('roll');
       for (let i = 0; i < 12; i++) step(w, [R | D | (late && Math.abs(f.x - SPOTS[0].x) > 10 && !f.struck ? 0 : F), 0]);
       expect([f.gun, f.mode]).toEqual([RIFLE, 'roll']); expect(w.items).toHaveLength(SPOTS.length);
     }
@@ -236,9 +236,9 @@ describe('pickups', () => {
   it('firing the last bullet drops the gun, and the next one is taken by walking', () => {
     for (const gun of [PISTOL, SMG, RPG, FLAMER]) { const w = room(), f = w.fighters[0]; w.fighters[1].x = 700; Object.assign(f, { gun, ammo: 1 }); tap(w, H, 45); expect([f.gun, f.ammo, f.mode]).toEqual([0, 0, 'move']); expect(w.items).toHaveLength(SPOTS.length); tap(w, H, 5); expect(f.mode).toBe('move'); f.x = SPOTS[0].x; run(w, 1); expect(f.gun).toBe(RIFLE); }
   });
-  it('the swapped gun is gone; away from items the same keys sweep', () => {
+  it('the swapped gun is gone; away from items the same keys do nothing', () => {
     const w = room(), f = w.fighters[0]; Object.assign(f, { gun: SHOTGUN, ammo: 2, x: SPOTS[0].x }); run(w, 2, D | F); expect(f.gun).toBe(RIFLE); expect(w.items).toHaveLength(SPOTS.length);
-    f.x = 110; run(w, 10); run(w, 2, D | F); expect(f.mode).toBe('attack');
+    f.x = 110; run(w, 10); run(w, 2, D | F); expect(f.mode).toBe('move');
   });
   it('the wrench hits harder and wears out', () => { const w = pair(16), [f, o] = w.fighters; f.tool = 1; run(w, 2, F); run(w, 12); expect(o.health).toBe(89); expect(f.tool).toBe(0); });
   it('a knocked out fighter drops their gun and returns with a pistol', () => { const w = pair(16, SHOTGUN), o = w.fighters[1]; Object.assign(o, { gun: FLAMER, ammo: 40, health: 3, home: { x: 160, y: 290 } }); run(w, 2, F); run(w, 10); expect(w.items.at(-1)).toMatchObject({ kind: FLAMER, n: 40 }); run(w, 100); expect([o.gun, o.ammo]).toEqual([PISTOL, 15]); });
