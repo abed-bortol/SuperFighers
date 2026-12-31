@@ -6,7 +6,7 @@ import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
 /** How many fighters there are to pick from. */
 export const CREWS = 13;
-export const VERSION = 56;
+export const VERSION = 57;
 export const MAX_PLAYERS = 8;
 /** Ticks between two pictures of the game: 60 a second at home, 30 on the internet, where the server is small. */
 export const EVERY = { home: 1, hosted: 2 };

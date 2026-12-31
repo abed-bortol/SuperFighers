@@ -554,7 +554,8 @@ function climb(w: World, f: Fighter, held: (b: number) => boolean, pressed: (b: 
 }
 
 function move(w: World, f: Fighter) {
-  const h = heightOf(f), under = f.mode === 'ko' ? landed(w).filter(b => hits(f.x, f.y - 0.01, h, b)) : [], solid = walls(w).filter(b => !under.some(u => u.x === b.x && u.y === b.y && u.w === b.w)); // someone who is out may lie under a container
+  const h = heightOf(f), under = f.mode === 'ko' ? landed(w).filter(b => hits(f.x, f.y - 0.01, h, b)) : [], around = () => walls(w).filter(b => !under.some(u => u.x === b.x && u.y === b.y && u.w === b.w)); // someone who is out may lie under a container
+  let solid = around();
   const smashing = f.mode === 'dive' || f.mode === 'roll';
 
   // A dive that comes in a little high ducks under the top edge of a passage
@@ -566,7 +567,7 @@ function move(w: World, f: Fighter) {
   let nx = f.x + f.vx * DT;
   // Never fly past the point where a passage begins, or we would hit the back of it
   const mouth = mapOf(w).hatches.find(h => (h.x - f.x) * h.side > 0 && (nx - h.x) * h.side > 0 && f.y > h.y - 21 && f.y <= h.y + 1); if (mouth && !f.door) nx = mouth.x;
-  if (smashing) smashGlass(w, nx, f.y - 0.01, h);
+  if (smashing) { smashGlass(w, nx, f.y - 0.01, h); solid = around(); } // a broken pane stops nobody: the dive goes on
   // A hair shorter than the fighter, so that a head against a ceiling is not taken for a wall
   for (const b of solid) if (hits(nx, f.y - 0.01, h - 0.02, b)) {
     if (f.vy >= 0 && b.y > f.y - 2.5 && b.y < f.y && !solid.some(o => hits(nx, b.y - 0.01, h - 0.02, o))) { f.y = b.y; continue; } // a tiny step, as from glass onto the floor
@@ -579,7 +580,7 @@ function move(w: World, f: Fighter) {
   const oldY = f.y, falling = f.vy;
   let ny = f.y + f.vy * DT, touched = false;
   f.onCargo = 0;
-  if (f.mode === 'dive') smashGlass(w, f.x, ny, h);
+  if (f.mode === 'dive') { smashGlass(w, f.x, ny, h); solid = around(); }
   for (const b of solid) if (hits(f.x, ny, h, b)) {
     if (f.vy >= 0) { ny = b.y; touched = true; } else { ny = b.y + b.h + h; }
     f.vy = 0;
