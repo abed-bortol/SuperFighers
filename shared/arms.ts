@@ -2,6 +2,7 @@
 import { MAPS, hang, type Box } from './map.ts';
 import { Btn, DT, HALF, heightOf, hurt, setMode, wound, type Fighter, type Mode, type World } from './sim.ts';
 import { seaOf } from './match.ts';
+import { BODY } from './melee.ts';
 import * as W from './weapons.ts';
 
 export interface Shot { id: number; owner: number; kind: number; x: number; y: number; vx: number; vy: number; t: number;
@@ -76,6 +77,28 @@ export const burnedOut = (f: Fighter) => f.mode === 'ko' && f.burn !== 0 && f.bu
 /** `burn` of somebody a rocket killed: nothing but pieces is left of them. */
 const BLOWN = -2;
 export const inPieces = (w: World, slot: number) => crushed(w, slot) || (w.fighters[slot].mode === 'ko' && w.fighters[slot].burn === BLOWN);
+/** The one holding this fighter overhead, or -1. */
+export const heldBy = (w: World, slot: number) => w.fighters.findIndex(f => f.active && f.mode === 'hold' && f.holding === slot);
+/** Somebody who is out and still lies there in one piece: to kick, burn, lift and throw. */
+export const isBody = (w: World, slot: number) => { const f = w.fighters[slot]; return f.active && f.mode === 'ko' && !inPieces(w, slot) && f.y < seaOf(w) + 10; };
+/** `struck` of a body in the air: 1 + who threw it, or KICKED, which hurts nobody. 0 when it lies still. */
+export const KICKED = 256;
+/** A body on fire burns black. Only once. */
+const char = (w: World, slot: number) => { const f = w.fighters[slot]; if (!f.burn && isBody(w, slot)) { f.burn = -1; f.modeT = 0; } };
+/** Flames are on a body this long. */
+const ABLAZE = 2;
+/** A thrown body knocks down the first one it meets, and lights them while it is in flames. */
+function stepBodies(w: World, only?: Set<number>) {
+  w.fighters.forEach((f, i) => {
+    if (f.mode !== 'ko' || !f.struck || (only && !only.has(i))) return;
+    if (f.grounded || !isBody(w, i)) { f.struck = 0; return; }
+    if (f.struck === KICKED) return;
+    const by = f.struck - 1, me = body(f), j = w.fighters.findIndex((o, j) => { if (j === i || j === by || !canHit(o)) return false; const at = spot(w, by, j); return touch(me, { x: at.x - HALF, y: at.y - at.tall, w: HALF * 2, h: at.tall }); });
+    if (j < 0) return; const o = w.fighters[j], dir = Math.sign(f.vx) || 1;
+    if (!only) { hurt(w, o, BODY.damage, dir, { x: BODY.pushX, y: BODY.pushY }); if (f.burn === -1 && f.modeT < ABLAZE && (o.mode as Mode) !== 'ko') o.burn = W.BURN_ROLLS; }
+    f.vx *= -.2; f.vy = -50; f.struck = KICKED;
+  });
+}
 export const lies = (s: Hung) => !s.hp && !!s.landed;
 /** Loads that were cut loose fall, crush whoever is below and stay where they land. Browsers predict the fall, not the damage. */
 export function stepLoads(w: World, full: boolean) {
@@ -165,7 +188,7 @@ export function stepArms(w: World, only?: Set<number>) {
   const full = !only, pellets = w.fighters.map(() => 0);
   // A rocket with someone on it moves with that fighter's keys, any other shot belongs to whoever fired it
   w.shots = w.shots.filter(s => (only && !only.has(ridden(s) ? s.stuck : s.owner)) || (ridden(s) ? ride(w, s, full) : stepShot(w, s, full, pellets)));
-  stepProps(w, only);
+  stepProps(w, only); stepBodies(w, only);
   if (!full) return;
   pellets.forEach((n, i) => { const o = w.fighters[i]; if (n && Math.abs(n) >= W.PELLETS.knock && o.mode !== 'ko') hurt(w, o, 0, Math.sign(n), { x: 200, y: -150 }); });
   for (const b of w.booms) b.t--; w.booms = w.booms.filter(b => b.t > 0);
@@ -437,6 +460,7 @@ function stepFuel(w: World) {
     const { x, y } = p, landing = flyDrop(w, p), jumped = Math.hypot(p.x - x, p.y - y) > 40, r = Math.min(9, 3 + p.t * .5), x0 = Math.min(jumped ? p.x : x, p.x) - r, x1 = Math.max(jumped ? p.x : x, p.x) + r, y0 = Math.min(jumped ? p.y : y, p.y) - r, y1 = Math.max(jumped ? p.y : y, p.y) + r;
     glass.forEach((b, q) => { if (!w.broken[q] && x1 - r > b.x - 2 && x0 + r < b.x + b.w + 2 && y1 - r > b.y - 2 && y0 + r < b.y + b.h + 2) w.broken[q] = true; });
     w.fighters.forEach((o, j) => { if (j === p.owner || p.met & 1 << j || !canShoot(o)) return; const at = spot(w, p.owner, j); if (at.x + HALF < x0 || at.x - HALF > x1 || at.y < y0 || at.y - at.tall > y1) return; p.met |= 1 << j; o.burn = W.BURN_ROLLS; if (p.first) wound(w, o, W.FUEL.damage, Math.sign(p.vx) * 10); });
+    w.fighters.forEach((o, j) => { if (o.mode === 'ko' && o.x + HALF > x0 && o.x - HALF < x1 && o.y > y0 && o.y - heightOf(o) < y1) char(w, j); });
     props.forEach((d, i) => { if (d.drum && w.props[i].hp > 0 && !(p.met & 256 << i) && x1 > w.props[i].x && x0 < w.props[i].x + d.w && y1 > w.props[i].y && y0 < w.props[i].y + d.h) { p.met |= 256 << i; damageProp(w, i, 1); } });
     const thin = platforms.find(b => p.vy < 0 && !jumped && p.x > b.x && p.x < b.x + b.w && y0 + r < b.y + b.h && y1 - r > b.y); if (thin) flame(w, p.x, thin.y, W.FIRE_LIFE); // from below through a thin floor, which burns on top
     if (landing && landing.y < 9999) { if (landing.on > 0) ignite(w, landing.on - 1); else flame(w, landing.x, landing.y, W.FIRE_LIFE, landing.on); }
@@ -476,6 +500,7 @@ function stepFires(w: World) {
     if (load) { q.x += load.x - loadAt(w, -1 - q.on!, w.tick - 1)!.x; q.y += load.y - loadAt(w, -1 - q.on!, w.tick - 1)!.y; q.y = Math.min(Math.max(q.y, load.y), load.y + load.h); }
     else if (q.on && q.on > 0) { const p = w.props[q.on - 1]; if (p.hp > 0) { q.x = p.x + mapOf(w).props[q.on - 1].w / 2; q.y = p.y; } else { fell.push({ ...q }); q.t = 0; continue; } }
     for (const o of w.fighters) if (canHit(o) && Math.abs(o.x - q.x) < 9 && o.y > q.y - 10 && o.y - heightOf(o) < q.y) o.burn = W.BURN_ROLLS;
+    w.fighters.forEach((o, j) => { if (o.mode === 'ko' && Math.abs(o.x - q.x) < 11 && o.y > q.y - 10 && o.y - heightOf(o) < q.y) char(w, j); });
     if (w.tick % 10 === 0) mapOf(w).props.forEach((d, i) => { if (w.props[i].hp > 0 && Math.abs(w.props[i].x + d.w / 2 - q.x) < d.w / 2 + 6 && (q.on === i + 1 || Math.abs(w.props[i].y + d.h - q.y) < 8)) { damageProp(w, i, 2); if (!d.drum && !w.props[i].hp) addFire(w, w.props[i].x + d.w / 2, q.y - 2, W.FIRE_LIFE); } });
   }
   w.fires = w.fires.filter(q => q.t > 0);
@@ -483,6 +508,7 @@ function stepFires(w: World) {
   // Whoever touches a burning fighter burns too. Only those already on fire pass it on, so it goes one step a tick
   const lit = w.fighters.map(f => f.active && f.burn > 0 && f.mode !== 'ko' && !f.safeT);
   w.fighters.forEach((o, j) => { if (!o.burn && canHit(o) && w.fighters.some((f, i) => i !== j && lit[i] && touching(w, f, i, o, j))) o.burn = W.BURN_ROLLS; });
+  w.fighters.forEach((o, j) => { if (o.mode === 'ko' && !o.burn && w.fighters.some((f, i) => i !== j && lit[i] && touching(w, f, i, o, j))) char(w, j); });
   // and so does any crate or drum they touch or carry
   w.fighters.forEach((o, j) => { if (lit[j]) mapOf(w).props.forEach((d, i) => { const p = w.props[i]; if (p.hp > 0 && (p.go === HELD ? p.by === j + 1 : Math.abs(p.x + d.w / 2 - o.x) < HALF + d.w / 2 + 3 && o.y > p.y - 2 && o.y - heightOf(o) < p.y + d.h + 2)) ignite(w, i); }); });
   for (const o of w.fighters) if (o.active && o.burn) {

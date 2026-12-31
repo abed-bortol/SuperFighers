@@ -91,7 +91,7 @@ export class NetGame {
     step(w, inputs, DEFAULT_TUNING, only, (i, j) => { const o = then?.fighters[j]; return i === this.me && j !== this.mine && o?.active ? spotOf(o) : undefined; });
     const own = w.fighters[this.me], held = own.holding >= 0 ? own.holding : own.carrying;
     if (held >= 0) this.mine = held;
-    else if (this.mine >= 0 && !['carried', 'held', 'down'].includes(w.fighters[this.mine].mode)) this.mine = -1;
+    else if (this.mine >= 0 && !['carried', 'held', 'down'].includes(w.fighters[this.mine].mode) && !(w.fighters[this.mine].mode === 'ko' && w.fighters[this.mine].struck)) this.mine = -1;
   }
 
   /** Call 60 times a second. */
@@ -135,7 +135,7 @@ export class NetGame {
     const out: Shown[] = [];
     newest.world.fighters.forEach((n, slot) => {
       if (!n.active) { this.traces.delete(slot); return; }
-      const live = (slot === this.me || slot === this.mine) && !(slot === this.me && ['carried', 'held'].includes(w.fighters[slot].mode));
+      const live = (slot === this.me || slot === this.mine) && !(slot === this.me && (['carried', 'held'].includes(w.fighters[slot].mode) || (w.fighters[slot].mode === 'ko' && w.fighters[slot].modeT > .5))); // our own body: others move it
       let f: Fighter, x: number, y: number;
       if (live) {
         f = w.fighters[slot]; const p = this.prev[slot], jump = Math.hypot(f.x - p.x, f.y - p.y) > 40;

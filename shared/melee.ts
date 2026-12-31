@@ -21,6 +21,8 @@ export const HOLD_SECONDS = 5, HOLD_UP = 26, HOLD_SPEED = 85;
 /** To break free, press `keys` keys in the right order. They show for `show` ticks; presses in the first `wait` ticks do not count. */
 export const ESCAPE = { keys: 2, show: 60, wait: 12, damage: 8, stun: 0.5 };
 export const THROWN = { damage: 8, x: 240, y: -130, upX: 80, upY: -300 };
+/** Someone who is out: how a kick moves the body, how it is thrown, and what it does to whoever it hits. */
+export const BODY = { kickX: 200, kickY: -150, x: 330, y: -50, upX: 90, upY: -300, damage: 15, pushX: 150, pushY: -110 };
 export const BLOCK_COST = 2.5; // sprint bar used per point of damage stopped
 export const GUARD_BREAK = 0.6;
 export const SAFE_TICKS = 32; // cannot be hit just after getting up

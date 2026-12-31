@@ -87,7 +87,7 @@ describe('melee', () => {
     const w = pair(), q = w.fighters[1]; w.items = []; Object.assign(q, { gun: 5, ammo: 5, health: 4 }); run(w, 5, 0, H); run(w, 12, F, H); expect([q.mode, q.gun]).toEqual(['ko', 0]); expect(w.items).toHaveLength(0);
   });
   it('two punches at the same moment both land', () => { const w = pair(); run(w, 8, F, F); expect(w.fighters.map(f => f.health)).toEqual([95, 95]); });
-  it('knocks out at zero health and returns', () => { const w = pair(), o = w.fighters[1]; o.health = 4; tap(w, F); expect(o.mode).toBe('ko'); run(w, 120); expect([o.mode, o.health]).toEqual(['move', 100]); });
+  it('knocks out at zero health and returns', () => { const w = pair(), o = w.fighters[1]; o.health = 4; tap(w, F); expect(o.mode).toBe('ko'); run(w, 120); expect(o.mode).toBe('ko'); run(w, 390); /* lies there for a while */ expect([o.mode, o.health]).toEqual(['move', 100]); });
   it('random fighting never leaves anyone stuck, and survives the network format', () => {
     let s = 9; const rnd = () => (s = (s * 16807) % 2147483647), w = newWorld(); w.fighters = [0, 1, 2, 3].map(i => newFighter(100 + i * 25, 290));
     const stuck = [0, 0, 0, 0]; let keys = [0, 0, 0, 0], hits = 0, holds = 0, back = w;

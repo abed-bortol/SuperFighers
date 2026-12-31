@@ -45,7 +45,7 @@ describe('the Crane Deck map', () => {
   });
   it('marks who it fell on, for as long as they are out, also over the network', () => {
     const w = at([285, 430], [120, 430]); w.props.forEach(p => { p.hp = 0; }); cut(w, 0); w.loads[0].x = 262; run(w, 60); expect([crushed(w, 0), crushed(w, 1)]).toEqual([true, false]);
-    const v = unpackWorld(JSON.parse(JSON.stringify(packWorld(w)))); expect(crushed(v, 0)).toBe(true); run(w, 400); expect(w.fighters[0].mode).toBe('move'); hurt(w, w.fighters[0], 999, 1); expect([w.fighters[0].mode, crushed(w, 0)]).toEqual(['ko', false]);
+    const v = unpackWorld(JSON.parse(JSON.stringify(packWorld(w)))); expect(crushed(v, 0)).toBe(true); run(w, 500); expect(w.fighters[0].mode).toBe('move'); hurt(w, w.fighters[0], 999, 1); expect([w.fighters[0].mode, crushed(w, 0)]).toEqual(['ko', false]);
   });
   it('on every map a load can land anywhere below its swing without breaking anything', () => {
     MAPS.forEach((m, id) => m.loads.forEach((d, i) => { if (!d.rise) for (const off of [-1, -.5, 0, .5, 1]) {

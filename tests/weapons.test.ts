@@ -73,7 +73,7 @@ describe('guns', () => {
   it('an RPG rocket explodes on a wall', () => { const v = pair(30, RPG, 590); v.fighters[1].x = 520; tap(v, H, 40); expect(v.shots).toHaveLength(0); expect(v.fighters[0]).toMatchObject({ health: 100, ammo: 2 }); });
   it('a rocket carries the fighter it hits until it crashes, and then kills them', () => {
     const w = pair(50, RPG, 510), [f, o] = w.fighters; w.broken[2] = true; tap(w, H, 14); expect([o.mode, o.health]).toEqual(['ride', 100]); const x = o.x; run(w, 10); expect(o.x).toBeGreaterThan(x + 25);
-    run(w, 40); expect(o.mode).toBe('ko'); expect(f.mode).toBe('move'); run(w, 130); expect([o.mode, o.health]).toEqual(['move', 100]);
+    run(w, 40); expect(o.mode).toBe('ko'); expect(f.mode).toBe('move'); run(w, 500); expect([o.mode, o.health]).toEqual(['move', 100]);
   });
   it('the rider can turn the rocket around into the shooter, and both go down', () => {
     const w = pair(60, RPG, 230), [f, o] = w.fighters; w.props.forEach(p => { p.hp = 0; }); f.x = 330; f.y = 100; f.home = { x: 70, y: 290 }; let both = false;
@@ -104,7 +104,7 @@ describe('guns', () => {
   });
   it('a rocket leaves only pieces of whoever it kills, and nothing else does', () => {
     const w = pair(80, RPG), [, o] = w.fighters; tap(w, H, 10); let rode = false; for (let i = 0; i < 400 && o.mode !== 'ko'; i++) { run(w, 1); rode ||= o.mode === 'ride'; } expect([rode, o.mode, inPieces(w, 1), burnedOut(o)]).toEqual([true, 'ko', true, false]);
-    const q = unpackWorld(JSON.parse(JSON.stringify(packWorld(w)))); expect(inPieces(q, 1)).toBe(true); run(w, 200); expect([o.mode, o.burn]).toEqual(['move', 0]);
+    const q = unpackWorld(JSON.parse(JSON.stringify(packWorld(w)))); expect(inPieces(q, 1)).toBe(true); run(w, 500); expect([o.mode, o.burn]).toEqual(['move', 0]);
     const blast = (health: number, burn = 0) => { const v = pair(60), b = v.fighters[1]; b.health = health; b.burn = burn; v.shots = [{ id: 1, owner: 0, kind: S_ROCKET, x: b.x + 14, y: b.y - 30, vx: 0, vy: 300, t: 60, stuck: -1, ox: 0, oy: 0 }]; run(v, 20); return [b.mode === 'ko', inPieces(v, 1)]; };
     expect(blast(10)).toEqual([true, true]); expect(blast(10, 2)).toEqual([true, true]); expect(blast(100)).toEqual([false, false]);
     const g = pair(300), h = g.fighters[1]; h.health = 5; explode(g, 9, 0, h.x + 5, h.y - 10, 60, 50, true); run(g, 5); expect([h.mode, inPieces(g, 1)]).toEqual(['ko', false]); // a grenade or drum
@@ -161,7 +161,7 @@ describe('guns', () => {
     const roll = (d: number) => { run(w, 40); run(w, 8, d); run(w, 2, d | D); expect(f.mode).toBe('roll'); run(w, 40); };
     roll(R); expect(f.burn).toBe(1); const now = f.health; run(w, 60); expect(f.health).toBe(now - 5); roll(L); expect(f.burn).toBe(0); const out = f.health; run(w, 120); expect(f.health).toBe(out);
     f.burn = 2; f.health = 3; run(w, 60); expect([f.mode, burnedOut(f)]).toEqual(['ko', true]); // the burned body lights nobody, and it is over once they are back
-    const near = pair(300), [a, b] = near.fighters; Object.assign(a, { mode: 'ko', health: 0, burn: -1 }); b.x = a.x + 4; run(near, 30); expect(b.burn).toBe(0); run(near, 300); expect([a.mode, a.burn]).toEqual(['move', 0]);
+    const near = pair(300), [a, b] = near.fighters; Object.assign(a, { mode: 'ko', health: 0, burn: -1 }); b.x = a.x + 4; run(near, 30); expect(b.burn).toBe(0); run(near, 500); expect([a.mode, a.burn]).toEqual(['move', 0]);
     const cold = pair(300), c = cold.fighters[0]; hurt(cold, c, 999, 1); run(cold, 20); expect(burnedOut(c)).toBe(false);
   });
   it('fire goes to whoever a burning fighter touches, teammates too, but not from a distance or while rolling', () => {
@@ -250,7 +250,7 @@ describe('pickups', () => {
     f.x = 110; run(w, 10); run(w, 2, D | F); expect(f.mode).toBe('move');
   });
   it('the wrench hits harder and wears out', () => { const w = pair(16), [f, o] = w.fighters; f.tool = 1; run(w, 2, F); run(w, 12); expect(o.health).toBe(89); expect(f.tool).toBe(0); });
-  it('a knocked out fighter drops their gun and returns with a pistol', () => { const w = pair(16, SHOTGUN), o = w.fighters[1]; Object.assign(o, { gun: FLAMER, ammo: 40, health: 3, home: { x: 160, y: 290 } }); run(w, 2, F); run(w, 10); expect(w.items.at(-1)).toMatchObject({ kind: FLAMER, n: 40 }); run(w, 100); expect([o.gun, o.ammo]).toEqual([PISTOL, 15]); });
+  it('a knocked out fighter drops their gun and returns with a pistol', () => { const w = pair(16, SHOTGUN), o = w.fighters[1]; Object.assign(o, { gun: FLAMER, ammo: 40, health: 3, home: { x: 160, y: 290 } }); run(w, 2, F); run(w, 10); expect(w.items.at(-1)).toMatchObject({ kind: FLAMER, n: 40 }); run(w, 480); expect([o.gun, o.ammo]).toEqual([PISTOL, 15]); });
 });
 
 describe('what appears on the ground', () => {

@@ -379,7 +379,7 @@ function noises(f: Fighter, m: Memory, x: number, y: number, slot: number) {
   if (f.shotN > m.shotN && f.mode !== 'attack' && (f.gun || m.gun)) say(`gun${f.gun || m.gun}` as SoundName);
   if (f.splashes > m.splashes) say('splash');
   if (began && f.mode === 'ko') say('out'); if (lost >= 3) say(lost >= 8 ? 'heavy' : 'hit'); else if (lost < -3 && m.mode !== 'ko') say('heal');
-  if (f.guarded > m.guarded) say('block'); if (f.burn > 0 && !m.burn) say('ignite');
+  if (f.guarded > m.guarded) say('block'); if (!m.burn && (f.burn > 0 || (f.burn === -1 && m.mode === 'ko'))) say('ignite'); if (f.mode === 'ko' && m.mode === 'ko' && m.grounded && !f.grounded && f.vy < -60) say('hit');
   if (f.mode === 'attack' && (began || f.strike !== m.strike)) say('swing');
   if (began && ['roll', 'dive', 'slide'].includes(f.mode)) say('dash'); if (began && ['hold', 'carried'].includes(f.mode)) say('grab'); if (began && m.mode === 'hold') say('throw');
   if (m.grounded && !f.grounded && f.vy < -120 && f.mode === 'move') say('jump'); if (!m.grounded && f.grounded && m.vy > 140) say('land', Math.min(1, m.vy / 380));

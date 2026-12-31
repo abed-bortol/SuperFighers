@@ -1,9 +1,9 @@
 // Game rules with no drawing, so the browser and a server can run the same code.
 import { MAPS, SPAWN, type Box } from './map.ts';
-import { gunOut, landed, shove, chance, damageProp, freshRoom, loadAt, loads, mapOf, pickUp, ridden, shoot, stepArms, stepLoads, toss, walls, type Room, HELD, liftable, lifted, putDown, stepHeld, throwProp, lookWith, spot, type Seen } from './arms.ts';
+import { KICKED, heldBy, isBody, gunOut, landed, shove, chance, damageProp, freshRoom, loadAt, loads, mapOf, pickUp, ridden, shoot, stepArms, stepLoads, toss, walls, type Room, HELD, liftable, lifted, putDown, stepHeld, throwProp, lookWith, spot, type Seen } from './arms.ts';
 import { AIM_MAX, AIM_STEP, GUNS, TOSS_ANGLE, WRENCH, SHOVE } from './weapons.ts';
 import { READY, mates, seaOf, stepMatch, type Match } from './match.ts';
-import { AIR, BLOCK_COST, COMBO_TICKS, ESCAPE, GRAB, GUARD_BREAK, HOLD_SECONDS, HOLD_SPEED, HOLD_UP, KICK, SAFE_TICKS, STRIKES, THROW, THROWN } from './melee.ts';
+import { AIR, BLOCK_COST, BODY, COMBO_TICKS, ESCAPE, GRAB, GUARD_BREAK, HOLD_SECONDS, HOLD_SPEED, HOLD_UP, KICK, SAFE_TICKS, STRIKES, THROW, THROWN } from './melee.ts';
 
 export const DT = 1 / 60;
 export const Btn = { left: 1, right: 2, up: 4, down: 8, attack: 16, block: 32, shoot: 64, toss: 128 } as const;
@@ -116,7 +116,8 @@ const SAFE_FALL = 115; // stepping off a roof (110) is safe, jumping off it is n
 export const TUCK = { time: 0.13, speed: 95 };
 /** How strongly a body lying on the floor grips it: it brakes with GRIP x gravity, and hitting the floor takes GRIP x the falling speed off its sideways speed. */
 const GRIP = 0.8;
-const KO_SECONDS = 1.4;
+/** Outside a match: back after this long, or with the first key pressed after KO_SECONDS. Nobody comes back out of someone's hands. */
+const KO_SECONDS = 1.4, BODY_SECONDS = 8;
 const DOWN_SECONDS = 0.9;
 const GRAB_REACH = 8; // the top of a dive still catches a standing fighter; a crouching one ducks it
 const THROUGH: Mode[] = ['move', 'roll', 'dive', 'slide', 'tumble', 'tuck', 'hold']; // these can go through a passage by themselves
@@ -195,6 +196,10 @@ function fight(w: World, runs: (f: Fighter, i: number) => boolean, full: boolean
         if (ahead) w.broken[k] = true;
       });
       mapOf(w).props.forEach((p, k) => { if (!(f.struck & 256 << k) && inFront(f, { x: w.props[k].x + p.w / 2 }, reach + 5) && f.y - s.top < w.props[k].y + p.h && f.y - s.bottom > w.props[k].y) { f.struck |= 256 << k; shove(w, k, i, f.face, f.strike < KICK ? SHOVE.punch : SHOVE.kick); if (full && !p.drum) damageProp(w, k, s.damage); } });
+      w.fighters.forEach((o, j) => { // a kick moves whoever is out
+        if (j === i || o.mode !== 'ko' || (f.strike !== KICK && f.strike !== AIR) || f.struck & 1 << j || heldBy(w, j) >= 0 || !isBody(w, j)) return;
+        if (inFront(f, o, reach) && f.y - s.top < o.y && f.y - s.bottom > o.y - LOW) { f.struck |= 1 << j; Object.assign(o, { vx: f.face * BODY.kickX, vy: BODY.kickY, y: o.y - 1, fallFrom: o.y, grounded: false, onCargo: 0, struck: KICKED }); }
+      });
       w.fighters.forEach((o, j) => {
         if (j === i || !o.active || f.struck & 1 << j || o.safeT || mates(w, i, j) || ['roll', 'tuck', 'carried', 'down', 'held', 'ko'].includes(o.mode)) return;
         const at = spot(w, i, j); if (inFront(f, at, reach) && f.y - s.top < at.y && f.y - s.bottom > at.y - at.tall) { f.struck |= 1 << j; hitList.push([f, o]); }
@@ -202,13 +207,15 @@ function fight(w: World, runs: (f: Fighter, i: number) => boolean, full: boolean
     } else if (f.mode === 'grab' && f.modeT >= GRAB.start && f.modeT <= GRAB.active) {
       const j = w.fighters.findIndex((o, j) => j !== i && o.active && !o.safeT && ['move', 'block', 'hurt', 'aim', 'toss'].includes(o.mode)
         && o.grounded && heightOf(o) === TALL && Math.abs(o.y - f.y) < 6 && inFront(f, spot(w, i, j), GRAB.reach));
-      if (j >= 0) grabs.push([f, j]);
+      const out = j >= 0 ? -1 : w.fighters.findIndex((o, j) => j !== i && o.mode === 'ko' && o.grounded && Math.abs(o.y - f.y) < 6 && inFront(f, o, GRAB.reach) && isBody(w, j));
+      if (j >= 0 || out >= 0) grabs.push([f, Math.max(j, out)]);
       else lifts.push([f, i]);
     }
   });
   for (const [f, o] of hitList) strike(w, f, o);
   for (const [f, j] of grabs) {
-    const o = w.fighters[j]; if (f.mode !== 'grab' || o.mode === 'held' || o.mode === 'hold') continue;
+    const o = w.fighters[j]; if (f.mode !== 'grab' || o.mode === 'held' || o.mode === 'hold' || heldBy(w, j) >= 0) continue;
+    if (o.mode === 'ko') { setMode(f, 'hold'); f.holding = j; f.vx = 0; o.struck = 0; continue; }
     setMode(f, 'hold'); f.holding = j; f.vx = 0; setMode(o, 'held'); o.sprint = 0; o.crouch = false; o.code = o.codeN = o.codeT = 0;
   }
   for (const [f, i] of lifts) { // nobody there, but perhaps a crate or a drum
@@ -216,6 +223,12 @@ function fight(w: World, runs: (f: Fighter, i: number) => boolean, full: boolean
     setMode(f, 'hold'); f.vx = 0; Object.assign(w.props[k], { by: i + 1, go: HELD, vx: 0, vy: 0 });
   }
 }
+
+/** Only somebody who is out lies in front, so F kicks right away. */
+const bodyAhead = (w: World, f: Fighter, i: number) => {
+  const near = (o: Fighter, j: number, far: number) => j !== i && o.active && Math.abs(o.y - f.y) < 12 && (o.x - f.x) * f.face > -6 && (o.x - f.x) * f.face < far;
+  return w.fighters.some((o, j) => o.mode === 'ko' && near(o, j, STRIKES[KICK].reach + HALF) && isBody(w, j)) && !w.fighters.some((o, j) => o.mode !== 'ko' && near(o, j, 45));
+};
 
 function strike(w: World, f: Fighter, o: Fighter) {
   const s = { ...STRIKES[f.strike] }, facing = (f.x - o.x) * o.face >= 0;
@@ -271,7 +284,7 @@ function escape(w: World, f: Fighter, i: number, input: number, full: boolean) {
 function keepHold(w: World, f: Fighter) {
   if (f.holding < 0) return;
   const o = w.fighters[f.holding];
-  if (f.mode !== 'hold' || o.mode !== 'held') { f.holding = -1; return; } // the check above frees the other one
+  if (f.mode !== 'hold' || (o.mode !== 'held' && !isBody(w, f.holding))) { f.holding = -1; return; } // the check above frees the other one
   let up = HOLD_UP; while (up > 0 && walls(w).some(b => hits(f.x, f.y - up, LOW, b))) up -= 2; // lower under a ceiling
   o.x = f.x; o.y = f.y - up; o.vx = o.vy = 0; o.face = f.face; o.grounded = false; o.onCargo = 0; o.fallFrom = o.y;
 }
@@ -311,7 +324,7 @@ function respawn(f: Fighter, splashes = f.splashes) { Object.assign(f, newFighte
 
 const smother = (f: Fighter) => { f.burn = Math.max(0, f.burn - 1); };
 
-export function setMode(f: Fighter, m: Mode) { f.mode = m; f.modeT = 0; }
+export function setMode(f: Fighter, m: Mode) { f.mode = m; f.modeT = 0; if (m === 'ko') f.struck = 0; }
 
 function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, full: boolean) {
   if (w.match && f.mode === 'ko' && f.y > seaOf(w) + 24) { f.modeT += DT; return; } // under water
@@ -326,6 +339,7 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
   f.attackBuf = pressed(Btn.attack) ? 9 : Math.max(0, f.attackBuf - 1);
   if (f.mode === 'held') escape(w, f, i, input, full);
   if (f.mode === 'carried' || f.mode === 'held' || f.mode === 'ride') { f.prevInput = input; return; }
+  if (f.mode === 'ko' && heldBy(w, i) >= 0) { f.prevInput = input; return; } // goes where the holder goes
   f.coyote = f.grounded ? 6 : Math.max(0, f.coyote - 1);
   f.jumpBuf = pressed(Btn.up) ? 7 : Math.max(0, f.jumpBuf - 1);
   f.dropT = Math.max(0, f.dropT - 1);
@@ -385,7 +399,7 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
       else if (held(Btn.block) && f.grounded && !low) setMode(f, 'grab');
       else {
         setMode(f, 'attack'); f.struck = 0;
-        f.strike = !f.grounded ? AIR : f.comboT ? f.combo : 0;
+        f.strike = !f.grounded ? AIR : f.comboT ? f.combo : bodyAhead(w, f, i) ? KICK : 0;
         if (f.grounded) f.vx = f.face * Math.max(50, Math.abs(f.vx) * 0.7);
       }
       f.attackBuf = 0;
@@ -449,10 +463,11 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
       } else if (f.attackBuf && o) {
         const up = held(Btn.up);
         f.attackBuf = 0; setMode(f, 'attack'); f.strike = THROW; f.struck = 0;
-        o.y -= 1; hurt(w, o, THROWN.damage, f.face, { x: up ? THROWN.upX : THROWN.x, y: up ? THROWN.upY : THROWN.y });
+        if (o.mode === 'ko') { f.holding = -1; Object.assign(o, { y: o.y - 1, vx: f.face * (up ? BODY.upX : BODY.x), vy: up ? BODY.upY : BODY.y, fallFrom: o.y, grounded: false, struck: i + 1 }); }
+        else { o.y -= 1; hurt(w, o, THROWN.damage, f.face, { x: up ? THROWN.upX : THROWN.x, y: up ? THROWN.upY : THROWN.y }); }
       } else if (!o) setMode(f, 'move');
-      else if (pressed(Btn.block) || f.modeT > HOLD_SECONDS) { // put down in front
-        setMode(f, 'move'); f.holding = -1; setMode(o, 'down'); o.vx = f.face * 70; o.vy = -40;
+      else if (pressed(Btn.block) || (f.modeT > HOLD_SECONDS && o.mode !== 'ko')) { // put down in front; a body does not struggle
+        setMode(f, 'move'); f.holding = -1; if (o.mode !== 'ko') setMode(o, 'down'); o.vx = f.face * 70; o.vy = -40;
       }
       break;
     }
@@ -472,8 +487,8 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
       if (f.modeT > 0.34) { setMode(f, 'move'); f.crouch = true; }
       break;
     case 'ko':
-      f.vx = approach(f.vx, 0, (f.grounded ? GRIP * t.gravity : 500) * DT);
-      if (f.modeT > KO_SECONDS && !w.match) { respawn(f); return; }
+      if (f.grounded || !f.struck) f.vx = approach(f.vx, 0, (f.grounded ? GRIP * t.gravity : 500) * DT); // thrown or kicked it flies on
+      if (!w.match && (f.modeT > BODY_SECONDS || (f.modeT > KO_SECONDS && input & ~f.prevInput))) { respawn(f); return; }
       break;
     case 'down':
       if (f.grounded) f.vx = approach(f.vx, 0, GRIP * t.gravity * DT);
@@ -539,8 +554,8 @@ function climb(w: World, f: Fighter, held: (b: number) => boolean, pressed: (b: 
 }
 
 function move(w: World, f: Fighter) {
-  const under = f.mode === 'ko' ? landed(w).length : 0, solid = under ? walls(w).slice(0, -under) : walls(w); // someone who is out may lie under a container
-  const h = heightOf(f), smashing = f.mode === 'dive' || f.mode === 'roll';
+  const h = heightOf(f), under = f.mode === 'ko' ? landed(w).filter(b => hits(f.x, f.y - 0.01, h, b)) : [], solid = walls(w).filter(b => !under.some(u => u.x === b.x && u.y === b.y && u.w === b.w)); // someone who is out may lie under a container
+  const smashing = f.mode === 'dive' || f.mode === 'roll';
 
   // A dive that comes in a little high ducks under the top edge of a passage
   if (f.mode === 'dive' && !f.door) {

@@ -109,7 +109,7 @@ describe('movement', () => {
     const w = newWorld(), f = newFighter(480, 235); f.mode = 'dive'; f.vx = 225; f.vy = -50; w.fighters = [f]; run(w, 6); expect(f.mode).toBe('tumble');
   });
   it('is knocked out at zero health, then returns with full health', () => {
-    const w = newWorld(), f = newFighter(100, 120); f.health = 5; f.dropT = 200; w.fighters = [f]; run(w, 60); expect(f.mode).toBe('ko'); run(w, 90); expect([f.mode, f.health]).toEqual(['move', 100]);
+    const w = newWorld(), f = newFighter(100, 120); f.health = 5; f.dropT = 200; w.fighters = [f]; run(w, 60); expect(f.mode).toBe('ko'); run(w, 90); run(w, 1, Btn.right); /* back with any key */ expect([f.mode, f.health]).toEqual(['move', 100]);
   });
   it('climbs a ladder to the top and stands there', () => {
     const w = at(196, 290); const f = run(w, 150, Btn.up); expect(f.y).toBeCloseTo(180, 0);

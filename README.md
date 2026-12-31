@@ -57,6 +57,8 @@ the same keyboard, and has the volume and the switch for the sound. There is no 
 | F | Punch, punch, kick; flying kick in the air. S + F on glass breaks it under you |
 | G | Block; G + F lifts someone: walk with them, F throws, G puts them down. Carried yourself? Press the keys shown, in order |
 | G + F at a wooden box or fuel drum | Lift it: walk with it, F throws, W + F throws up, G puts it down. Drums explode where they land |
+| F at somebody who is out | Kicks the body away |
+| G + F at somebody who is out | Lift the body and carry it: F throws it at someone, W + F throws up, G puts it down. A dive cannot take it along |
 | F at a wooden box or fuel drum | Pushes it, a kick the furthest. It hurts whoever it runs into or falls on. Thrown, kicked or falling it breaks glass. Boxes break after some kicks, drums do not. You can stand on both |
 | H | Shoot: hold and move the aim with W and S, let go to fire. A quick tap fires ahead |
 | J | Throw: aim the same way, hold longer to throw further |
@@ -68,7 +70,7 @@ the same keyboard, and has the volume and the switch for the sound. There is no 
 | S + F on an item, or F while rolling over it | Swap for it |
 | 4 6 8 5, 7 9, 1 3 | Second player, in "This computer only" |
 
-A burning fighter sets everyone they touch on fire, teammates too. Crates burn, and a fuel drum explodes after a second. Roll twice to put it out; the small roll after a dive counts too.
+A burning fighter sets everyone they touch on fire, teammates too. Crates burn, and a fuel drum explodes after a second. Bodies burn too, and a burning body lights whoever it is thrown at. Roll twice to put it out; the small roll after a dive counts too.
 
 ## Work on it
 

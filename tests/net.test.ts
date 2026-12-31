@@ -68,6 +68,16 @@ describe('online', () => {
     });
     expect(seen).toBeGreaterThan(250); expect(far).toBeLessThan(3); expect(high - low).toBeGreaterThan(35); expect(a.net.fixes - from).toBeLessThan(3); expect(g.world.fighters[0].health).toBe(100);
   }, 9000);
+  it('carrying and throwing a body online looks the same on both screens, with delay', async () => {
+    const g = await serve(), a = await join(g.port, 60), b = await join(g.port, 60); await wait(400); const [f, o] = g.world.fighters, x = f.x; Object.assign(o, { x: x + 14, y: f.y, fallFrom: f.y, health: 0, mode: 'ko', modeT: 0, vx: 0, vy: 0 }); await wait(250);
+    let held = 0, off = 0, jump = 0, moved = 0; const last = [NaN, NaN];
+    await play(3600, (n, now) => {
+      a.net.tick(n < 20 ? 0 : n < 26 ? Btn.block : n < 32 ? Btn.block | Btn.attack : n < 70 ? 0 : n < 110 ? Btn.right : n < 130 ? 0 : n < 134 ? Btn.attack : 0); b.net.tick(0);
+      [a.net, b.net].forEach((net, k) => { const s = net.frame(now, 1), h = s.find(q => q.slot === 0)!, q = s.find(q => q.slot === 1)!; if (n > 25 && Number.isFinite(last[k])) jump = Math.max(jump, Math.abs(q.x - last[k])); last[k] = q.x; if (n > 75 && n < 115 && h.f.holding === 1) { held++; off = Math.max(off, Math.abs(h.x - q.x)); } });
+      if (n === 130) moved = o.x;
+    });
+    expect(held).toBeGreaterThan(50); expect(off).toBeLessThan(6); expect(jump).toBeLessThan(17); /* being lifted is one step of 14 */ expect([o.mode, f.holding]).toEqual(['ko', -1]); expect(o.x - moved).toBeGreaterThan(50); expect(Math.abs(a.net.frame(performance.now(), 1).find(q => q.slot === 1)!.x - o.x)).toBeLessThan(2);
+  }, 9000);
   it('Crane Deck online: both see the same map, places and falling loads', async () => {
     const g = await serve(CRANE_DECK), a = await join(g.port), b = await join(g.port); await wait(120); const { starts, spots } = MAPS[CRANE_DECK];
     expect([a.net.world!.map, a.net.world!.loads.length]).toEqual([CRANE_DECK, 3]); expect(g.world.fighters.slice(0, 2).map(f => f.x)).toEqual(starts.slice(0, 2).map(p => p.x));
