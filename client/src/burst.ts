@@ -2,7 +2,7 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { MAPS, type Box } from '../../shared/map.ts';
 import { DT } from '../../shared/sim.ts';
-import { ANIM, CREW, SIZE, dots, drawFrame } from './fighters.ts';
+import { ANIM, CREW, SIZE, drawFrame } from './fighters.ts';
 import type { Swarm } from './effects.ts';
 
 const INK = '#0a1519', RED = ['#dc1430', '#a81626', '#7c0f1c', '#f0344c'], FOOT_X = 24, FOOT_Y = 40, MOST = 70;
@@ -16,13 +16,13 @@ const known: Part[][] = [];
 /** The pieces of one fighter, with an outline and a red edge. x and y: from the feet to the middle of the piece. */
 function partsOf(crew: number) {
   if (known[crew]) return known[crew];
-  const look = { ...CREW[crew], glow: undefined }, z = dots(look), whole = drawFrame(look, ANIM.idle[0]), data = whole.getContext('2d')!.getImageData(0, 0, SIZE, SIZE).data, full = (x: number, y: number) => data[(y * SIZE + x) * 4 + 3] > 0, out: Part[] = [];
+  const whole = drawFrame({ ...CREW[crew], glow: undefined }, ANIM.idle[0]), data = whole.getContext('2d')!.getImageData(0, 0, SIZE, SIZE).data, full = (x: number, y: number) => data[(y * SIZE + x) * 4 + 3] > 0, out: Part[] = [];
   for (const [cx, cy, cw, ch] of CUTS) {
     let x0 = 99, y0 = 99, x1 = -1, y1 = -1; for (let y = cy; y < cy + ch; y++) for (let x = cx; x < cx + cw; x++) if (full(x, y)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     const w = x1 - x0 + 1, h = y1 - y0 + 1; if (w < 3 || h < 2) continue;
-    const cv = picture((w + 2) * z, (h + 2) * z), g = cv.getContext('2d')!; g.scale(z, z); g.fillStyle = INK; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (full(x0 + x, y0 + y)) g.fillRect(x, y, 3, 3);
-    g.drawImage(z > 1 ? drawFrame(look, ANIM.idle[0], false, false, z) : whole, x0 * z, y0 * z, w * z, h * z, 1, 1, w, h); g.globalCompositeOperation = 'source-atop'; g.fillStyle = RED[1]; g.fillRect(2, h - 1, w - 2, 2); g.fillStyle = RED[0]; g.fillRect(w >> 1, h - 1, 2, 1);
-    out.push({ texture: z > 1 ? Texture.from({ resource: cv, resolution: z }, true) : tex(cv), x: (x0 + x1 + 1) / 2 - FOOT_X, y: (y0 + y1 + 1) / 2 - FOOT_Y - 1, w: w + 2, h: h + 2 });
+    const cv = picture(w + 2, h + 2), g = cv.getContext('2d')!; g.fillStyle = INK; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (full(x0 + x, y0 + y)) g.fillRect(x, y, 3, 3);
+    g.drawImage(whole, x0, y0, w, h, 1, 1, w, h); g.globalCompositeOperation = 'source-atop'; g.fillStyle = RED[1]; g.fillRect(2, h - 1, w - 2, 2); g.fillStyle = RED[0]; g.fillRect(w >> 1, h - 1, 2, 1);
+    out.push({ texture: tex(cv), x: (x0 + x1 + 1) / 2 - FOOT_X, y: (y0 + y1 + 1) / 2 - FOOT_Y - 1, w: w + 2, h: h + 2 });
   }
   return known[crew] = out;
 }

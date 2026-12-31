@@ -1,94 +1,133 @@
-// Abed. He is not drawn in code like the others: every picture is cut out of the original drawing,
-// and movements that are not in it are put together from pieces of those pictures.
-import picture from './abed.webp?inline';
+// Abed. His 40 poses were read dot by dot from the original drawing. A letter is a color, a number before it says
+// how often it comes, a dot is empty and a slash begins the next line.
 import { ANIM } from './fighters.ts';
 
-/** For each look and picture: x, y, width and height in the file, the middle of the body, and where the head starts. */
-const META: Record<string, Record<string, number[]>> = {
-  Hero: { stand: [0, 0, 60, 107, 28, -1, 1], fight: [150, 0, 66, 103, 31, 0, 0], back: [300, 0, 56, 103, 29, 0, 0], run: [450, 0, 74, 101, 41, 14, 0], punch: [600, 0, 92, 100, 41, 11, 0], kick: [750, 0, 91, 106, 36, 2, 0], jump: [900, 0, 68, 103, 28, 0, -1], dive: [1050, 0, 108, 36, 53, 0, 0], aim: [1200, 0, 81, 102, 30, -2, 0], low: [1350, 0, 69, 97, 35, 9, 0] },
-  Dark: { stand: [0, 150, 66, 108, 33, 4, 2], fight: [150, 150, 68, 103, 32, 0, 0], back: [300, 150, 60, 108, 28, 0, 0], run: [450, 150, 77, 105, 42, 15, 1], punch: [600, 150, 93, 103, 42, 11, 0], kick: [750, 150, 93, 109, 35, 2, 0], jump: [900, 150, 70, 103, 27, -3, -2], dive: [1050, 150, 107, 40, 53, 0, 0], aim: [1200, 150, 81, 103, 31, -2, 0], low: [1350, 150, 69, 101, 35, 8, 1] },
-  Ultra: { stand: [0, 300, 64, 108, 30, -1, 2], fight: [150, 300, 67, 104, 32, 0, 0], back: [300, 300, 62, 108, 30, 0, 0], run: [450, 300, 81, 104, 46, 18, 0], punch: [600, 300, 94, 104, 43, 11, 0], kick: [750, 300, 94, 108, 37, 0, 0], jump: [900, 300, 69, 102, 29, -1, -1], dive: [1050, 300, 112, 42, 56, 0, 0], aim: [1200, 300, 81, 104, 31, -4, 0], low: [1350, 300, 69, 99, 36, 7, 2] },
-  Fire: { stand: [0, 450, 71, 109, 36, 6, 2], fight: [150, 450, 70, 104, 32, 0, 0], back: [300, 450, 67, 109, 34, 0, 0], run: [450, 450, 77, 105, 42, 14, 1], punch: [600, 450, 92, 101, 40, 8, 0], kick: [750, 450, 91, 111, 34, -3, 2], jump: [900, 450, 71, 106, 30, -3, -2], dive: [1050, 450, 107, 42, 51, 0, 0], aim: [1200, 450, 81, 102, 30, -4, -1], low: [1350, 450, 70, 101, 36, 7, 2] },
-  Ice: { stand: [0, 600, 67, 111, 31, 2, 2], fight: [150, 600, 71, 106, 33, 0, 0], back: [300, 600, 64, 110, 29, 0, 0], run: [450, 600, 78, 107, 43, 14, 1], punch: [600, 600, 94, 105, 41, 8, 0], kick: [750, 600, 92, 113, 37, 2, 1], jump: [900, 600, 68, 105, 27, -3, 0], dive: [1050, 600, 114, 41, 56, 0, 0], aim: [1200, 600, 78, 106, 30, -4, 0], low: [1350, 600, 70, 100, 36, 9, 1] },
-  Shadow: { stand: [0, 750, 66, 109, 33, 4, 1], fight: [150, 750, 70, 106, 32, 0, 0], back: [300, 750, 64, 109, 31, 0, 0], run: [450, 750, 75, 106, 41, 13, 0], punch: [600, 750, 91, 103, 40, 10, 0], kick: [750, 750, 92, 110, 35, 1, 1], jump: [900, 750, 70, 106, 29, 0, 1], dive: [1050, 750, 112, 43, 54, 0, 0], aim: [1200, 750, 81, 105, 30, -3, -1], low: [1350, 750, 70, 101, 36, 9, 0] },
+const COLORS = ['#0a0808', '#f5f3f2', '#e4a315', '#f3bf8f', '#7d7b7b', '#684d1c', '#ecc35d', '#f6e9c4', '#504d4c', '#3a2615', '#adaaa7', '#808ea7', '#a78567', '#5d6178', '#ca9a4b', '#d3941f', '#6b503e', '#f2eada', '#d1d0d3', '#f5dea2', '#e9c4a1', '#ebc87a', '#1f1106', '#e9b336', '#412a05', '#252628', '#8d651c', '#918371', '#9fa4b0', '#d2a13c', '#4f2519', '#33140e'];
+/** For each pose: the column where the fighter stands, the lower right corner of the face (0: not seen from the front), the dots. */
+const POSES: Record<string, [number, [number, number] | 0, string]> = {
+  stand: [9, [15, 15], '8.8A4./7.A6KBA4./5.2AE4BRTRB2A2./4.AcS5BT2PT2A2./2.2AN2S4BTPX2P2A2./.A2I4BS2BRd2TVRI2A/.A5B2SB2SR2BSBS2A/.A2S2BS13A/.A2SBRKA2W8A2./.7AWJAW2MW3A2./2.A2WAJUJW2A2UQ3A2./.2A2JA2DQW2A2UQ2A3./.2AJYAJD2UAJUD2UA3./2.2AWAWY4D4UA3./4.4A6DMA4./4.4AW5DQA4./2.2A3BS2W5A5./2.AI4BWJ2Y3A5./2.2A4BMTVTU2A5./2AO2PdWI3T2R4A3./2AHUTUAVGP2CX2AcZA2./2A4BA3GCXV2ANZA2./2A4BAUHTdTR2ANZA2./2A4BZ5Lc2ANZA2./.5AK5BS4A3./2.4AS5BSZ3A3./2.2A11BA4./2.2A4BE2AZS2BA4./2.2A4BA.2AS2B2A3./2.2A3BIA.2A3B2A3./2.AW3TIA.2A2TO2A3./.AJ4CYA.2A2CXGM2A./.AJCTVCYA.2APXTGD2A./.2AJ2W3A.9A./.7A3.7A2.'],
+  guard: [11, [16, 14], '9.9A7./7.2AK7SA7./6.3AS4BRTRB2A5./5.A2S6BGCGT2A5./4.2A2S5BDCXCd2A5./2.2ABK3B2S2BRO2HTBS2A3./2.2A5B2S2BSK3B2S2A3./2.2AS2B2S13A3./2.2AI2Z8AW4A5./3.6AJAWJA2D4A5./4.A2JWMDAbUA2D4A5./3.AW2JAMDJbUQ2UMW2A5./2.3A2JAJOD3U2HUH2A5./5.4AQD2U4DMA6./5.5AQ5D2A7./5.A3Z2A4QF7A2./4.2A3BEW5AZW2BbRK2A/2.2AWR3BAMGMUbAKR2BObE2A/2.2AJR3BAbTUREAKRBRaME2A/.3AZUBKWMdGCGM8A2./.A3NIBKYOXCXCY2A8./.AZ2NIS2AHVXHTJA9./.A3NZI2EcLc2LZA9./.2A2ZAL7cZA9./2.4AS7BE3A7./4.AS3B3S4BIA7./3.AI4BZ2AIK3BZA6./2.2A5B5AS2BZA6./2.AK3B2A3.AE3BZA6./2.Ad2TH2A3.2A2VTWA6./2A4CP2A3.AF2CPXV2A4./AFCGRTX2A3.2ACXT2V2A4./2AY6A3.9A4./7A5.9A4.'],
+  run0: [10, [15, 14], '8.8A4./8.AB3S2BS2A2./6.2AS4BHTR2A2./4.2A2S4BHCXG2A2./4.AZ2S4BVPXPYA2./2.2A5BS8B2A/2.AZ5B9I2A/2.AZ4BK11A/2.10AJbM3A2./3.5AQJ2AQ2D3A2./4.AJ2W2DWAQ2U3A2./3.2AW2A2DUQb3U2A2./4.A3WYMU4DU2A2./4.5AM5DA4./4.2A2EAWQ3UQA4./3.AE4B6A5./2.AI4BHPRBKA6./2.AYTHKAVXHBKA6./.AWaPFJQXCHBKA6./2AR2BAMVXCG2A7./2A3BAKRHVB2A7./2A3B2A2LcEA8./2A3B2Ac2BSA8./.6A3BS2A7./2.5AcS2BS2A6./5.2AS3BSA7./5.2A3BI2A7./5.2A2XV2A8./4.AWVHGJ2A8./4.AF3R2A9./4.AP2CPA10./4.AFXCOA10./4.AWYOJA10./4.6A10.'],
+  run1: [14, [21, 13], '14.8A4./13.AK7BA3./12.2A4BR2TR2A2./10.2A2S4BT2CP2A2./9.2AI2S4BVPXOQ2A./8.AZ5BS8BEA/8.AZ4BE11A/8.2A4BZ10A./8.10AM2D3A2./10.3AbDW2A2UD3A2./9.AWJ2W2DUAU2DW2A2./9.2AJ2WF2D2U2DU2A2./10.4AW6DM2A2./10.5A6DA4./8.2AES2BE6A5./8.AI4BMSB2S2A5./8.AY4BDR2BS2A5./6.2AdPCGXbH3BS2A5./6.2A2VTGXYA3E2A6./6.2AQ2R2HbE4A7./7.2A6L2A9./7.2AS4BS2A9./7.2A7BK2A7./6.AE9BIA7./5.2A3BS4A4BA6./2.3AK3BS3AYPR2BSA6./.AWJE3BS4APCGDUKA6./AMVX4B2A2.AdCYW2A7./ASRCRBR2A3.2Ad4A7./AMTPYW2A5.3A10./AJ2C3A19./2A2YA21./5A21.'],
+  run2: [13, [21, 14], '14.8A4./13.A4KBKBKA3./11.3A5BHRB2A2./9.2A3S4BG2CO2A2./9.2A3S4Bd2Cd2A2./8.A5B2S8B2A/8.A5B10I2A/8.A4BS12A/8.8AWA2QJ3A2./9.AW2A2Q3A2DQ3A2./9.A2JA2DJ2AU2D3A2./8.2A2JA2DUbA4U2A2./9.A3WJF4UD2U2A2./10.4AJ5DQ2A3./10.4AWMD2MUWA4./7.4AK2BS7A4./6.AWMH2BSKDBOXTBRH2A2./6.A2NERBSKDBHGRBKZ2N2A/6.A3NbEIYOBRS2BEZ2NZA/6.A3N3AGXVGVDAZI2N2A/7.5AWGCXdCd5A2./8.3AUVHRH2RK2A5./9.2A7LIA6./4.5AZcS6Bc3A4./3.A2W3A2S9BKA4./2.AF2CVB2S3B4K4BK2A2./2.AbGCDB4S5AE4BZA2./.AFPCPOB2SI2A4.2A3B2A2./2Ad2P6A6.2ABRB2A2./2AMOWA11.AP3CXFA./5A11.AYCX2HXFA./16.3AW5A./16.8A2.'],
+  run3: [12, [19, 13], '12.8A4./10.2AS5BRB2A2./9.A2I4BRGVR2A2./8.Ac2S4BO2CPYA2./7.AE3S4BU2XOI2A./6.AS4B2S4BR3B2A/6.AS4BE11A/6.AZ3BSZ10A./6.10AQ2D3A2./8.AWAQUW2AU2D3A2./7.A2WAQDUbAQ2DW2A2./7.2AWAWF2DM3DU2A2./8.4AW6DU2A2./8.5A5DUA4./7.AS3BZ6A5./6.AS3BRHR2BEA6./6.A4Bb3R2BA6./6.AMTRHY4BIA6./6.AO2PdJA2I3A6./6.A2BRTQ5A7./5.2AL3SRHU2A8./3.4A2Lc4L2A8./2.AOCTSI6BEIA7./2.AXCV4S6BZA6./.AF2PT3SK2AZE3BZA5./2A2PYJA2K4AZS2BSA5./2AFJ6A3.AS2BSA5./7A6.A3BZA5./13.AGdTZA5./13.A3CPa2A3./13.A2CV2G2A3./13.8A3./13.8A3.'],
+  run4: [8, [14, 14], '7.8A4./6.A3S4BSA3./4.3A5BVTB2A2./3.A3S4BV2CG2A2./2.2A3S3BRP2COWA2./.AS4BS4B2R3B2A/.AS4BZAW9A/.AK2B2S12A/.10A2MJ3A2./2.4AbM3A2DU3A2./2.A2WA2DW2A3U3A2./.2A3WMDUbQ4U2A2./2.A2WAWF3U3DU2A2./3.4AW5DMA4./4.4AM2DMDQA4./3.A3BM6A5./2.AK2BRM3B2A6./2.AK2BRU3BEA6./2.Aa2Pac3BR2A5./2.APVGa6A6./3AS2B2RAZIA7./2AZ3cKbAINZA6./2A6BAIN2A6./2A6B3A8./2A6BKZA8./2.4AIEBKA8./2.4AZEBSA8./5.2A2BSA8./5.AMVb2A8./4.2A2T2A9./4.AO2CYA9./4.A2XCaJA8./4.A2YaJ2A8./4.6A9.'],
+  run5: [10, [18, 13], '11.8A4./8.3A8BA3./8.2AE4BRVHB2A2./6.2A2S5BV2CO2A2./6.AZ2S4BRdGXO3A./4.2A5B2S8B2A/4.2A4BS12A/4.2A3B2S12A/4.6A3W2A2DW3A2./6.2AWA2MW2A2DQ3A2./6.A2JW2DQ2A2UQ3A2./5.2A2JAMDU2b4U2A2./6.A3WAQ7D2A2./6.5AW5DJA4./5.6AWQ3JQ2A4./2.3ADR4BW7A4./.2AIQURK3BRBR3BSR2A2./.AI2N2HI2RBRBHR2B2K2A2./.AI2N3AVOS2RMS2BKE2A2./.AI2N3ARMW8A4./2.4AMUTHRHTb2A7./4.2Ab2THRHRE2A7./4.2AL6cL3A6./4.2AS6B2SK2A5./4.2A4BS2IZ3SEA4./2.2AS5B4AMODbA4./2AOdR4B2A2.A4PA4./AWTXH4BA3.A4aA4./2ABdGTR2A4.6A4./AWVX2C2A15./2AW2FA17./6A17.'],
+  run6: [14, [21, 13], '14.8A4./13.Ac7B2A2./11.2AZ5BTHR2A2./10.AE2S4BT2Cd2A2./10.AE2S4B2OXPYA2./8.2A5BS3BRBR2B2A/8.2A4BS9I2A/8.2A3BSE11A/8.10AW2M3A2./10.A3WDJ2AM2D3A2./10.A3W2DbAJUD3A2./9.2A2WAO2DM2UDUbA2./11.3AJU3DUDUQA2./11.4AM3DUDWA3./7.4A3BAWJ4QA4./6.2AOGH3BAJ7A3./5.2A3BRBRBIMTUZ2A2ZA2./3.2ANIE4BAWAHTb3A2N2A./3.AZ2NZK2BSAdCVH2A.A3NA./3.AZ2NZ4AYU2Xd5AZA2./4.6AI2T2RHT7A2./5.4AQ2Mb3KEA8./7.2AK2B3cScA8./7.2A8B3A6./6.AK4BS5B2A6./2.4AE3BS4A2S2BS2A4./2AaF2I3B2A.2AWS4B2A4./2AOCR4B2A.2A2PR2BS2A4./2ARCV2RZ2A2.2A2CdVIA6./2AR2CbK2A3.2AaPaJ2A6./2AXCa2A6.2AaWA8./2A2aA9.3A9./5A21.'],
+  run7: [13, [20, 14], '13.8A4./11.2A8B2A2./10.2AI4BRTVR2A2./9.AE2S4BP2CP2A2./9.AE2S4BOPXPY2A./7.2A4B2S4BR3BIA/7.2A4BE7ZAZ2A/7.2A2SBS12A/7.10AQ2M3A2./8.2AW2AbW2AM2D3A2./9.AJWMDMWAUDO3A2./8.AWJWQ3DJ4UWA2./9.4AJ4D3U2A2./5.9A5DUJA3./4.AWYIQJ3ZAQ2DUDQA4./4.AJGTHaEBSM7A4./4.AJT3RSEIQUTU2AZI2A2./5.2AUR3BEAHTR2AZNZA2./6.AKR3BEJ2GAIEAN2A2./7.6AOXC5A4./8.A3UR3H2A.2A4./8.AEU4REA8./3.6ALc2Lc2L3A6./2.A2Wa3AS7BE2A5./.2AXCPB4SB2S5B2A4./.2A2CP5S4AZ3B2A4./AWP2CYI3SK4AZS2B2A4./AY2CF6A3.2A3B2A4./2AYJA9.2A3V2A4./5A9.AJ2C2PMA3./14.AYCX2VG2A2./14.9A2./14.9A2.'],
+  crouch: [11, [19, 13], '12.8A4./10.2A8B2A2./9.AEA4BR2VH2A2./8.2A2S4BG2CP2A2./8.AE2S4BOCGPJA2./6.2A4B2S3B3R2B2A/6.2A4BK2Z9A/6.2AS2BS12A/6.8AWAJ2M3A2./8.3AWDW2AM2D3A2./5.4A2WYDUbAb2U3A2./4.AI2BEI2A2DUQ4UbA2./3.2AJ2B2E2AJ3D4UJA2./2.AWQ2GR2BK2A5DU2A3./2.AcBHGPR2BKbWJ3QWA4./2.A2LEbW2B3R6A5./3Ac3BN2B3Rb3BIA5./AI6BK3SRAK3B2A4./AI2RHR2BK5AI3B2A4./AYG3CdW4AI2ZGVGOFA3./AF5C5AZAFCG3XA3./2A4YW2A3.3A2MVaFA3./9A4.8A3.'],
+  jump: [11, [17, 13], '10.8A6./8.2A3SB2SBA6./7.3A4BRV2H2A4./6.AE2S4BX2Cd2A4./5.2A2S4BRPCPd2A4./4.AI4B2S4BR3BA3./4.AI4Bc10A3./4.AZ3BS11A3./4.10AUDUW2A4./5.2AWAbM3AUDU3A4./6.AJAJDM2AU2D3A4./5.A2WAJOU2QU2DU4A2./6.3AWJ6DU2A2N2A/4.7A6DA2Z2N2A/2.2A3BHBRb5JAbHZ2N2A/2ANZERBHEHT4BKAJQ3A2./AZ3NRBbI2V5B5A3./AZ2NZ2IWAHT5B2A6./2A2NZ2Aa2CX4TOA7./2.5Ad3CG4VA7./6.Ab2H2R2BRS2A6./6.AE6L2c3A5./6.2A2c2S6BK2A3./6.2AS10B2A3./6.AZS2BS3ER3BSA3./6.AZ3BS3AOd2GaA3./6.AK2BEA2.AdCXCWA3./5.AI4BA2.2AYAJA4./5.AI3TEA2.6A4./5.AF3CFA12./5.AaXHXFA12./5.AW3a2A12./5.7A12.'],
+  fall: [13, [18, 13], '11.8A9./9.2AI7B2A7./9.2AE4B2TR2A7./7.2A2S4BHXPX2A7./7.AZ2S4BUdXdY2A6./6.A5BS3B2R3B2A5./6.A5B3Z9A4./2.2A2.AS3BS14A2./2A2N12A2Q5A3N2A/2A3N6AUJ2AQUDJ4AZ2N2A/2A3NAB4A2DbAQUDJ2AZSZ2N2A/2.3AKBSI2AMD4UDUQWSBI2A2./2.3A4B2AWM5DUJKSBK2A2./4.AWK2BI2AQ5DQb2B2A4./4.3A5BZA4QJBRK2A4./6.AS4BM7BZA6./7.AIES2R5BK2A7./8.A2HTR5BEA8./8.AP2CX3G3dA8./8.APC2X2CXGdFA8./8.A2HR2B3RHQ2A7./8.AI8LE2A7./8.AN3S6B2KA6./8.A2S10BA6./7.2AS3BS3K4BA6./5.2AaT3BS4A2RBHA6./5.AaCV3B2A.2AP2CXA6./5.Aa2CGdIA3.A4XA6./5.AW3CaA4.2AW3A6./5.2A3YA6.5A6./5.6A17.'],
+  falling: [12, [13, 13], '6.7A11./5.A7B2A4.4A./4.AE3BH2VH2A3.AZ3NA/3.AS4BT2CP2A2.2AI2NZA/2.AKS4BHV2TKS2AZBKZNIA/2A4B2S4BcBS2AI3B2A./2A4BI10AR3BA2./AZ3BS4AWJQ2AWO2XVIA2./2AEIZ5Ab2D2AI2HVYA3./.5AMQWAb2DQAI3BIA3./2.A3W2DMAU2DUQS2BIA4./2.AW2A2O5DUJ3BA5./3.4AJ5DWSBEIA5./4.3AWD2U2JW2B2A6./3.A3I2ZR6B2A6./2.A2R2BIA6BH2A6./.AE2R2BQW2B2TV2d2A6./2A3BE2AV3CXT2H2A6./AIbKBZ2AUTHR2BSL2A6./AI2NZ3ANKS4Lc3A5./.A2I2A.A2Lc5BEZA5./2.5AZ10B2A4./5.A4BSZ2AZ4BEA3./5.A4BI4AS3BK2A2./4.AF3TKA4.AE3BEA2./4.A5CA4.AbVTG2A2./4.AdCOCFA4.2AY2CXO2A/4.7A5.2AX2CXWA/17.2A2JW2A/18.6A'],
+  land: [11, [19, 12], '12.8A4./10.2AK7B2A2./10.2A5B2TB2A2./8.2A2S4BV2CPWA2./7.AIKS5BRTGTK3A/7.A4B2S8B2A/7.A4BS11A/7.A2SBSI10A./7.5A2W2AM2D3A2./6.3A3WDM2AU2D3A2./4.2AIE3AW2DUA2UDQ2A2./3.2AK2BZ3AF3D4UbA2./2.AWOdH3B3AM5DQA3./2.AKRVGM2BKIZJD2UYQA4./2.AILcMZ4Bb7A4./2AIcB2SI4BRQ3BI2A4./AZ6BE4RI4B2A4./AZBR4B6AE3B2A4./AWG2dVTK4AIAI3VaWA3./AWC2X2C8AXGXdOA3./2A2FAFJ2A4.AWVMU2MA3./8A5.8A3.'],
+  ball: [8, [15, 12], '8.8A4./6.2A8BA3./5.AIE4BH2VR2A2./4.Ac2S4BdXPO2A2./2.2A4B2S2B4TKE2A/2.AE4B3S7B2A/2.2AS3B12A/2.7AW3AJ5A./3.4A2Q2WAUDJ3A2./4.3A2DMWAUDU3A2./3.4AMDUbQUD2U2A2./2.A3B2AW7D2A2./2AMD3BEZ5DJA4./AWPXCVBIZMZWJ3A4./2ARHTGZ4B5A4./2AScRb6BEAZA4./2A2K2HS6B3A4./.2AbRHBEK4B3A4./2.AWHbS2A3TRJ3A3./3.6A4C2G2A3./8.AFCGOGD2A3./8.9A3.'],
+  punch1: [14, [18, 14], '11.8A12./9.2A8B2A10./8.3A5BRHB2A10./7.AE2S4BT2CV2A10./7.AE2S4BP2CP2A10./5.2A4BS3BR3H2B2A8./5.2A4B2S8B2A8./5.2A4BZ11A8./5.2ASBES6AW4A9./5.10AU2D3A10./6.5AUJWAU2D3A10./6.2AWAF2DQAHUDJ3A9./6.2AWAWOD6UJ9A2./7.4AW6DMAS3BRPb2N2A/7.5AU4DUAR4BHPQ2N2A/6.2A3BK5EWKR5BdQ2N2A/6.AI9B2UK3AZ6A./5.2A10B12A2./5.AW3TRBK2BIE2A12./3.2AP4Cda3O2A14./3.2ARH3RHRBHV2A14./3.2AEcRB3cBcL2A14./4.2A3L3cLcL2A14./4.2AS8BE2A13./3.2AES9BEA13./2.AK4BK3AZK3B2A12./2.AK4BK4AKS2B2A12./2.A4B3A2.AS3B2A12./.AFd3HA4.AZ3T2A12./AY4CPA4.AJ2CXaFA11./AJXGVXdA4.AJCXV2GA11./8A4.8A11./8A4.8A11.'],
+  punch2: [13, [19, 13], '12.8A11./11.AI7BA10./10.2AK4BRVBIA9./8.2A2S4BR2CXJA9./8.2A2S4BV2CPYA9./7.A5BS3BHTHBS2A7./7.A4BS2KS3KA2K2A7./7.A4BK11A7./7.AKSBS5A2MW3A8./7.6AW3A2DW2A9./8.A2WADOJAJ2UM2A4.3A2./8.AW2AOVDAQU2DQ6A2IA./8.4AQOD2U3Db3SdYI2NZA/9.4AJ5DQW2BRXFI2N2A/8.2A2EIJEME2MQ3BHGQI2N2A/7.2AE5B6R2IEF6A/7.AS6BR2BZb5A6./7.AH8BS2A11./5.2AX3Cd2aOY4A11./5.2A5GT2dQA14./5.2AKHB5SIA14./5.2A8LZA14./4.2AZ8Bc2A13./3.2A2K10B2A12./2.AK5B4AS4B2A11./2.AS5B4AZ2S2B2A11./2AH4BIA4.AK3B2A11./AWV3HEA5.2A3H2A11./AJ4CFA5.2A2CPaF2A9./AJX2GCYA5.AWCPVGX2A9./8A5.9A9./8A5.9A9.'],
+  kick0: [12, [16, 14], '9.8A6./7.2AS6BSA5./6.2AZ4BRHRB2A4./5.Ac2S4BVCXG2A4./4.AIKS5Bd2CP2A4./4.A4B2S5BR2BA3./4.A4BS2I5Z2IA3./4.AS2BSI10A3./4.9AbMQ3A4./5.3AJM3A2DQ3A4./5.AWAYDM2A2UM3A4./4.A2WAMODbQ3Ub2A4./2.6AWJ5D2U2A4./2A3N5A6DA6./AZ3NAS2BIQ3UYJA6./AZ2NZAR3Bb3KZ2A6./2A2NZJR2BRV3BEA7./2.3AJESBHG4B6A2./2.5AMRVX2RHB6A2./6.AF2CP2dXVIZK3B2A/6.2AVT2HRcLS5B2A/6.2AH3S2L2SIE3B2A/8.ANLc2BSAJ3PO2A/8.AIS3BSAYPCPF2A/8.AISBS3AYPCY2A./8.AI2BS7A3./8.AE3BA2.4A3./8.AS2BSA9./7.AQD2TVA9./7.Aa3COA9./7.AFCGXO2A8./7.4AW2A9./7.7A9.'],
+  kick: [17, [16, 14], '9.8A19./7.2AS7BA18./7.2A4BR2VR2A17./5.2A2S4BG2CdWA17./5.AE2S4BVCXdW2A16./4.A5BS8B2A15./4.A4BS3IA2IA2I2A15./4.A4SZ11A15./4.9AIUQ3A17./4.5AQW2AU2D3A17./5.AWAWDF2Ab2U3A17./5.AJ2WDUMWU2DU2A17./5.4AJD2U2D2U2A11.4A2./4.6A6DQA11.ARY2FA./2.2AS2KE2AM4DMA8.4A2BCXPWA/.2AI2R2BKQ2W2AW2A5.3AK3I2BVGPWA/2A2NI2RFK5BR10A6BP2CWA/2A3NBUFK4BTVMQ4A7BS2E3F2A/2A2NZ2AJ3BRVXVRKES10B7A/2.3A2.AERHdXTRKcS6BI2Z2A7./7.2AHVPVR2cS7B5A7./9.AWHR2c5BE4A11./9.2AKEc6B4A12./11.2Ac4B2A16./11.AZ3BS2A17./11.AZ3B2A18./11.AS3BA19./10.AJ2G2VA19./10.A5CA19./10.AXGVXCA19./10.A2W4A19./10.7A19.'],
+  fly: [15, [14, 13], '7.7A18./5.2AS6B2A16./4.2AZ4BHT2V2A15./4.A2S4BP2CP2A15./3.A3S4BT2VOAIA14./2.AE4BS8BA14./2.AE3BS10A14./2.2A3KI4A2J4A14./2.6A2WA3D3A15./3.4ADMQA3U3A15./3.2AWA2DUW3DJ2A15./3.2AWAQDU5D5A12./2.A3IQWJF4DQJE2ZA12./2.A3BRHbY4DIBRJ2NA11./2AQHRB2RKA3WZS2RW2N2A10./AW2U2B2RKI5BRbWNIA11./AW2DRBSIAS5B5A12./AW2DRBE2I2BR3B4A13./.6ABRTV3Gd2A15./2.5ADXCGV2THWA15./6.AU2TBR2ScZ2A14./6.A2RSc5L2Z4A10./7.AZ2Lc10B8A2./7.2A17BR2Xd2A/7.2ARS15BRCGd2A/8.AZI2BR2d2OZA2Z4BR3C2A/9.AZ2EOC2PY4A4EbPCP2A/10.3AJ3CYA3.10A/12.7A6.7A/13.5A14.'],
+  throw: [12, [20, 14], '13.7A7./10.3A7B2A5./10.2AK4BHVRZA5./8.2A2S4BR2CGJA5./8.2A2S4BT3CY2A4./7.A5BS4B2R2BSA3./7.A5B2SI2B2I2SZA3./7.A2S3B11A3./7.10A2MJ3A4./8.4AWQ3A2DQ2A5./8.A2WAMDJ2AUDQ2A5./8.A2WAMDU2A3UJ4A2./8.4AWM5UDU4A2./9.4AM6DWZJ2N2A/8.2A3ZI3DUDQSBQ2NZA/6.3A4BK3ERIE2BQ2NZA/6.2AR7B3RSIBW3A./6.AF3GH4BZ8A2./5.Ad4VOMDdD2A9./4.2A3RBRH4TFA9./4.2A10LN2A8./4.2Ac11B2A7./2.4A14BA6./.3A6B5AK4B2A5./AQVU4BZ7AK3B2A5./AbHTHRHK2A4.2Ad2Td2A5./AQVX2CaA7.AaC2XGFA4./AF4CaA7.AaCd2GFA4./8A7.8A4./8A7.8A4.'],
+  block: [11, [12, 13], '6.7A9./4.2A7B2A7./3.AZK4BHT2RA7./2.A2S4BH2CXJA7./2AK6BHCXCa3A5./AZ4BS5B2RBEA5./AZ3BSI11A4./AZS2BK14A2./6AW3AUDM4AZ2N2A/2.3AMDW2A2UM2AISE2N2A/2.A2WMDU2A2UM2ASBSIN2A/2.AWAM4D3UKA4B3A/3.3AW5DUbAT3BA2./4.3A5DQAHGXO2A2./4.3AZ5WI2RVFA3./3.2A3B4AE2B2RIA3./3.2A6BVD3B2A4./3.2A6BTV2BKA5./3.2ADUR3BRDE3A5./3.2AdPdDF3QWA7./3.2A3RBV2HRIA7./4.AEcK3S2LEA7./4.2A5L3cZA6./4.2A2S7B3A4./4.AZ4B2K4B2A4./3.A5B3AIS2B2A4./3.A4B4AI3B2A4./.2AM2H2RA2.AI3H2A4./.AY4CdA2.AY2CPdY2A2./.2AX2GCdA2.AYCXGXO2A2./.8A2.9A2./.8A2.9A2.'],
+  grab: [13, [18, 13], '11.8A9./9.2AK7B2A7./9.AI4BR2TR2A7./7.2A2S4BV2CPJA7./6.2AI2S4BTCXPY2A6./6.A5BS8BKA5./6.A4BS4IA4I2A5./6.A4SE11A5./6.9AWUD3A7./7.3AWUJWAU2DW2A7./7.A3WDMJAH2UW2A2.4A./7.4AODUW2UTUW3AI2N2A/8.3AWD2U4DJ3AI2N2A/9.3A6DQ2ABREZN2A/8.A3I6MAK3BRZI2A/6.2A4B7A5B2A2./6.2A9B2IKRBRK2A2./5.AQFH3BR2BRBK2I4A4./5.A3P2OM5BKI5A4./5.A5dQI4K2A9./5.A5RHZJW3A10./5.2A3c5LEA11./5.2A3cBS4cI2A9./5.2AS9B2A9./2.3AIS3B4S4BS2A7./2AFAE4BS4AES3B2A7./AWTG4BEA3.2A4B2A7./AWHXV2TK2A4.Ab2VT2A7./AWTX2CaA6.Aa3CGFA6./AW3XCaA6.AFC2GdMA6./8A6.8A6./8A6.8A6.'],
+  hold: [11, [16, 14], '2.4A11.4A./.A3ZA10.A3ZA./2A3NIA8.2A3NZA/2A4NW8AWA3NZA/2AI4Z2AS4B3R2ANZA/3A3I2AZ4BTCXJ2ANZA/.2A3BAES4BTXCd4A./.2A3BAKB2S5BR2B2A./.2A3B2ABSZ3A3Z4A./.2A3B8AWM5A./.2AO2Ga3AW2AQ2DQ4A./.2AW2XaWA2DWAQ2DF2A3./3.ATRHWA2DUJ4DJA3./3.AIHR2AW7DJA3./3.2AHUbZWM5DJ2A3./3.2AR3BbWQ3FMA5./5.AI2BHU4BZA5./5.2A2B2R4BIA5./5.2ARTHR4BIA5./5.AW3CGHG2HZA5./5.AWP6XPJA5./5.2AH5R2BWA5./5.2A8LZA5./5.2A4L4cZA5./5.2AS7BZA5./4.3AS7BIA5./3.2A5B2EK3BZA4./3.2A4BE2AES3BZA3./2.2AI3B2A2.2AS2BZA3./2.2AR3BA3.2A3BIA3./2.AF3TUA3.2A3TJA3./.Ad5CA3.2A2CPXO2A./.AdX2GPdA3.2A2C2GX2A./.8A3.9A./.8A3.9A.'],
+  toss: [14, [18, 13], '11.8A9./9.2A7BR2A7./8.AEZ4BR2TH2A7./7.2A2S4BV2CP2A7./7.Ac2S4BHVGOI2A6./6.AS4BS8B2A5./6.AS3BS11A5./6.AI3SE5AW5A5./6.9AW2DJ2A7./7.2AWADQ2AM2DJ2A7./.4A2.4AOVbAJUDM2A7./2A3N6AMO2U3DUWA7./2A3NAH2B3AM5DM2A7./2A3NAURB3AU4DV8A2./2AIAZATR4BJA2Q3Z2RVF3N2A/2.6AE3BR6B2RTaI2N2A/7.2A3BR7BRTFZ2N2A/7.3AHUT6B7A2./8.2AP2CTH2VTD2A7./9.AdPCPC3Pd2A7./9.A9R2A7./9.A2c7L2A7./9.A2LcL3cSc2A7./9.AKS7BIZ2A5./8.2A2S9BZA5./7.AI4BZ3A6B2A3./7.2A3B6AZ2S2B2A3./7.AE3BA5.A4B2A3./7.AaVHVA5.AMOTO2A3./6.A5CA5.AP2CPXM2A./5.2A2XVXCA5.APCXGXd2A./5.2AW5A6.3A2W3A./5.8A6.8A.'],
+  hurt: [14, [12, 13], '5.7A15./4.AE6B2A13./3.2A4BR2H2A13./2.A2S4BP2CW2A12./.2A2S4BT2VRSEA11./AS4BS7BIA11./A5BZ9A11./AE3BK4AQW3A12./9A3UJ2A12./5A2JWA3UF2A12./.2AWA2DUAU3DQ3A10./2.A2W2OU3DUMI2B3A8./3.AWYF3DMQK3BZ2A8./3.4A3DI7B4A5./5.5AW5BRHK3bA4./6.5ABH2RHDORH2UA4./10.AaP2C3PHUTUA4./10.AMT2H2RMHQUQA4./11.AWc7LEA4./11.2Ac3L2S3cA4./11.2AS8BA4./11.2AS2BE2IE2BZA3./11.2A3B4AS2BSA2./11.A3BSA2.AS2BSA2./10.2A2BRSA2.A4BA2./9.AWY3VdA2.AV2TO2A./9.AF4CPA2.AP2CPXWA/9.AFC2VCaA2.AdCGXCWA/9.3AW4A2.8A/9.7A3.8A'],
+  aimDown: [12, [14, 13], '7.8A5./5.2AE7B2A3./5.2AS3BRHVR2A3./4.A2S4BH2CXYA3./3.AI2S4BH2CPF2A2./2.AZ4BS8BIA./2.AS3BS2Z9A./2.AIS2BS11A./2.10A2UJ2A3./3.2AWA2b2AWUDW2A3./4.AWA2DMAWUDM2A3./4.AWAODUJQ2DUbA3./5.3AF5DUbA3./5.3AQ5DQA4./5.AZAIM4Q2A4./5.A4B5A5./4.2A4BS2b2A5./4.2A5BHU2Z3A2./4.AWdVU2TR3BZ2A2./4.Aa3POK4BZ2N2A/4.AH2RBbA4BI2N2A/4.AE5L2Z2RZ2N2A/4.AN3L4cZ6A/4.A2S7BS3A2./3.2AS9BI2A2./2.AE4BZ2AES3BSA2./2.A5B4AZS3BA2./2.AK2BS2A3.A4BA2./2AFd2TOA4.A2HVdA2./AY2CXCaA4.AP2CXG2A/AYXGVPaA4.A2PGXGWA/8A4.8A/8A4.8A'],
+  aim: [11, [15, 13], '8.8A8./6.2AK6BSA7./5.3A5B2HS2A6./4.Ac2S4BT2Cd2A6./4.A3S3BRPCXP2A6./3.A4B2S3B3R2BA5./3.A4BSE8KA5./3.A2S2BI10A5./3.9AbDM3A6./4.3AWQW2A2DQ3A6./4.3AY2DJA2UM3A6./4.3AJODMb3UH2A6./6.3A5D2U2A6./6.3AU4DY7A2./5.2AZS2b3ME2AZaWZNA./4.AK12BHdLNZA/4.AS12BHO2N2A/4.AH3R7BSBdaNI2A/4.AF3POUMaOW8A./4.AO2PdOd3OYA8./4.AbHTHR3BR2A8./4.AI8L2A8./4.AN2L2c3Sc2A8./4.AKS7BS2A7./4.AKS8BK2A6./2.2A4BE3A2S3BA6./2.AE4BI4Ac3BA6./2.AE2BS2A3.A4BA6./2AGV2TV2A3.AdH2V2A5./AFX3CPA4.Aa3CGQA4./2A2CGCdA4.AaCX2GJA4./8A4.8A4./8A4.8A4.'],
+  aimUp: [12, [13, 13], '6.8A9./4.2A7BSA8./3.A2I4BHTHKA8./2.AI2S4BX2CdA8./.AZIS5BC2XP2A7./2A4B2S4BR2BSA6./2A4BS6Z5A.2A2./2A3BSI15A./10A2DM5A3NZA/.2AWAWQW2A2DV3AZI3N2A/2.AWAMVDJAU2DJAE3BZN2A/2.AWAWODUMU2DU2A3B3A./3.3AW6DbZRHRB2A2./4.3AU4DMZBR2HA4./3.A3ZA3Q2AS3BIA4./2.2A8BK2BS2A5./2.2A8BEBRSA6./2.2A2BR5BIR2A7./2.2Ad3PR2UOPdA8./3.AP2GVUOG3VA8./3.AIRHRBRH3RA8./3.2A9LA8./3.AZ2c2S2BSBSA8./3.AIS8B2A7./2.AE4B3AS2BSKA6./2.A4BS3AKS3B2A5./2.A3BEA3.2A3B2A5./2.A3BEA3.2A2BS2A5./2AXGVTQA3.2AVGPWA5./AJ4CFA3.AY2CX2GA4./AWC2GCFA3.AWCXVGVA4./8A3.8A4./8A4.7A4.'],
+  aimLong: [12, [13, 13], '6.7A15./4.2A7B2A13./3.AZI4BHTR2A13./2.2A2S4B3CWA13./.AcS6BP2Xa2A12./.A4B2S2BR4BEA11./.AS3BKZ9A11./.A4SZ10A11./.9AUDb2A13./2.3AJDW2AUDb2A13./2.AWAJDUQA2DM2A13./2.3AJO2UM3DUA13./4.2AW6DMA13./4.3AU4Db13A2./3.A3KZMZ2MZEBKVFEB2EbaQMA./2.AI8BI3BTCT3BTCOM2A/2.2A8BS3BTCT3BTC2O2A/2.AYRBHR4BI2BKVab2EBb3F2A/2.2AP2COadP2Oa12A2./2.AYT2VHRH3THA13./2.AZ3R6BRA13./3.AE9LA13./3.AE8BSA13./3.AK9BSA12./2.AI4B3ES3BI2A10./.2A4BS3AES3B2A10./.2A3BEA3.2A3B2A10./.2A3BEA3.2A3B2A10./AWFV2TbA3.2A2TVJA10./AF2X2CaA3.2A3C2X2A8./AFXVTCaA3.2A2PT2X2A8./8A3.9A8./8A3.9A8.'],
+  aimLow: [11, [17, 11], '10.7A8./8.2A7B2A6./8.AI4BHVTI2A5./6.2A2S4BX2CF2A5./5.AE7BTG2dIZA4./5.AE4BS5BR2BA4./5.AIS2BS10A4./5.9AJ2M3A5./5.5AQF2A3D2A6./7.3AODMAU2DWA6./6.4AJD2U4D2A5./4.3A3ZAI4UMW5A2./4.A5B2S2R5BRPdO2A/2.2AOR4BSB2R5BH2CO2A/2.AY2PXPdR9BH3P2A/2.2A4BHR3KE11A/2.2AE3cLc2NEZ9A2./2.2AZ10BIA8./2ABR4BE2AS3BIA8./AWR3VTK3Ad3VPYA7./AW4CP4AO3C2X2A6./2A2W4A2.9A6./8A2.9A6.'],
+  dive: [19, 0, '2.4A6.11A16./.A3W2A4.AbF2K2MKbaKWA.A2.5A6./2A2CXH2A2.AcMdRBOUBRORK5AZE3K2A4./2AXCPHR4ABTPRBOH2BdRU3E2AcS3BZ3A2./2AWAJW5ABTCRBdTBUPXUcSB2A7BZA2./2A3a4K2SBTP2BPV2RaHR3BAWS7Bc2A/2A2XCH6BRP2BPV2R5BKAbH2BS2B2RS2A/2A2XCR6BUP2BPVR6BSQW4AIBVXd2A/2A2CPR6BTCRBPGH7BTE4AZBXCP2A/8AK3BTPRBPdO6BHdH2Bda2AW2U2A/2.7A2SZaJZSWYMUS3BRXCH2B2XZN2ZB2A/7.13AI3RV2CHBRXOZNZAS2A/19.6A2YUHVCOZN5A/20.10A2W5A2./25.11A3.'],
+  ko: [19, 0, '2.4A30./2.4A3.10A7.5A5./.AF2C4AK2O2RO2BMb3A2.3A4E2A3./.AOVCY3ASdO2BM2BMTBIA2.AWJ5B2A2./.AIRCTH2ASTP2BD2B2dRI4A2J6BA2./.AKTPTH2ABUPBHOBTPT2R3IAWAZK5BA./.3AWbI2ABUV2BdRHDR2BR2BKMD2AS4B2A/2A2W4AIBUOBHOXR4BU3BQD3A2BVR2A/AYXCH5BTPBROXR4BM2RHAW3AIT2X2A/AYGCG5BUO2ROPR4BJAK3BAZ2AIHV2A/AJdCG4BKFaSbaOT4S2AKB2RZNI2AIR2A/AYXCd4K14ASB2VZ2N3AB2A/10A11.4A2VZ2N4A2./7A15.4AW7A2./24.7A5.'],
+  held: [18, 0, '7.4A21./6.5A21./5.AWX2Gd2A19./5.AJX3CWA19./5.2AX2CP2A19./7.AMRBSZ2A6.6A5./7.AK4BA5.2AKBTX2G2A3./6.2AI4BA5.2AU2H2Cd2A3./3.6AZ3BE6ARGXHdPW2A3./2.AEBE4AE2BI4AWZBRUAW2A5./.2AK2B4AE2BKRMBHO3BK4A5./AZB2SBI2AFQIWIRMBHd3BS2A7./AZB3SBAF2ODb2HOBHd3BK5A4./2A2B2SBKW2MbAUHOBHP4B4AW2A2./2A6BI4AHROBHP8BP2X2A/2A7B4A2ROBHd8B3X2A/2A5B4S2A2RdRHPR7BXCX2A/2.AK3B3SR2ARHORTPSBS3IZIF2C2A/2.2A3BS3B2AIDYUIY2I7A2O2A/4.18A4.6A/6.5A16.5A'],
+  spin: [11, [17, 14], '10.8A4./8.2AK7B2A2./8.2AS3BRTVR2A2./6.2A2S4BV2CG2A2./6.2A2S4Bd2CP2A2./5.A5BS2B4R2B2A/5.A5BE8I2A/5.A4BS11A/5.A2IAIZW3AJU3A2./5.5A2Y2AW2D3A2./6.A2WA2DIAM2UW2A2./6.4A2DTAQ2UM2A2./5.6A5DTDMA2./4.AI5SE5DQA3./4.A6BQ5DA4./2.2AYDH4BE2AW3A4./2.2AO2PX2GK3BE2A5./2.2A2RHTVXE3BI2A5./2.2A3LcLcAEBRI2A5./.AZ7c2Z4R2A4./2A2R7BI2RBRZA4./2A2R7BIK2RBIZA3./2ABR8BSIKHENIA2./.2AW7A3BKH2E2A2./2.8AW2TH2W4A2./8.AWd3CGPCX2A2./8.2AP2CXGP2C2A2./8.5A2W4A3./8.11A3.'],
+  climb0: [13, 0, '16.3A2./15.A3IA./3.9A2.A4NZA/2.AKS6BKA.AI3NZA/.AKS8BK2AZ3N2A/.AS9BSA.6A/.AS9BSA.2A2BIA/AK11BKAZA2BIA/A2CP2C3P2CP2C3A2BZA/15AI3BIA/.Af3ef3ef2e2AK3RZA/.A2ef3ef3ef2AMXG2A./.A4ef4efe2AV2GA2./.Af2ef2ef3ef2AK2BA2./2.Af7efA.AKBRA2./2.13AS2A3./2A2BKZAW2M2QZJ2B2A3./2A3BKWAES6B2A3./2A2BRHUA8B2A3./2A3BZAI4BR2HKA4./5AK2BRDd2XCX2A4./2.3AK2BRHGH2RH2A4./3.2AZSIAN5L2A4./3.2AP2FWN3L2c2A4./3.AW3CaZ5B2A4./3.2A3Xa2AS3B2A4./4.7AS3B2A4./4.7A2S2B2A4./10.AS3B2A4./10.AV3T2A4./10.AP2CP2A4./10.AX3C2A4./10.AaXCX2A4./10.7A4./10.6A5.'],
+  climb1: [11, 0, '2.4A18./.A3ZA18./2A3NA2.9A7./2A3NA.AKS6BKA6./2AI2Z2AKS8BKA5./5A.AS9BSA5./AZ3B2AS9BSA5./2A3BAK11BKA4./2A3BA2CP2C3P2CP2CA4./2A3R15A4./.AWXC2Af3ef3ef2e5A./2.A2G2A2ef3ef3efAJ2NZA/2.A2R2A4ef4efeAJ2NZA/2.AKR2Af2ef2ef3efAJIN2A/3.AJ3Af7efAK5A/4.AS2B14A2./4.AS8BS2A7./4.AS8BKA8./5.AMTVH4BK2A7./5.2AXC4dOM3A6./6.A4HT2RS3B2A4./6.A2B2Sc2S4B2A4./6.A6LZE3B2A4./6.AcS3BE2A3H2A4./6.A2S2BE2AY3C2A4./6.A2SBS3AJ2CX2A4./6.AS2BS9A4./6.A3BSA2.4A6./6.AR2HVA12./6.AP2CdA12./6.A3CdA12./6.A3CaA12./6.6A12./6.5A13.'],
+  climbAim: [12, 0, '28./4.9A15./3.AKS6BKA14./2.AKS8BKA13./2.AS9BSA13./2.AS9BSA13./.AK11BKA12./.A2CP2C3P2CP2CA12./.15A12./2.Af3ef3ef2eA13./2.A2ef3ef3efA13./2.A4ef4efe2A2.8A2./2.Af2ef2ef3ef4A4IYJ2NA./3.Af7efAW3A3BRPF2N2A/4.10AZ6BHCF2N2A/3.4A6QI7BHdF2N2A/3.A3BSK2S2K6BI7A./3.A11BS3K4A5./3.A3B2R6B6A7./3.AEU2DHBR2H2VA12./4.AFPXGTd2PdOA12./4.2A2HRB2H2RcA12./4.2AI8LZ2A10./5.2A2c7BEA10./5.2AS9BSA9./5.2AS2BS2I5BA9./5.2AS2BI2A2S3BA9./5.AE3BI2A5BA9./5.AF3TI2AU3THA9./5.Aa3CY2A4CPA9./5.AaCXCY2A4CXA9./5.A4W3AY4aA9./5.14A9.'],
+  low: [12, [17, 15], '9.8A7./7.2AS7B2A5./7.2A5B2HR2A5./5.2A2S4BRXCVFA5./5.AK2S4BH2CPFA5./3.2A5BS2BR2THRS2A3./4.A4B2S8B2A3./4.A4BS11A3./4.A3BSK10A4./4.6A2WAJUD3A5./5.2AWA2UWAQ2D3A5./5.A3W2DMAQUDW3A4./4.A4WO2DQMUD2U4A2./5.4AWM6DMAZ2N2A/6.4AM5DW2AZ2NZA/5.A4IZ2MJ2UAWUZ2NZA/4.2A4B7AMUZNI2A/4.2A9B2A2U3A2./4.2A9B5A4./3.Ad3CUB2R2BRW3A5./3.Ad3GVbIA2EK2A7./3.ARHRB2R2OMbA9./3.AZ2L4c2LEA9./3.2A9LA9./3.2A9BS2A7./2.AIS3B4K3BIA7./.2A5B4A5B2A5./.2A3BSZA2.AZK3B2A5./.2A3BSA3.2AK3B2A5./AY2XVTZA4.Aa2VHW2A4./AYCX2CWA4.Aa2CX2G2A3./AYX2GCWA4.AY2PVXG2A3./8A4.9A3./8A4.9A3.'],
 };
-export const LOOKS = Object.keys(META);
-const sheet = typeof Image === 'function' ? new Image() : undefined as unknown as HTMLImageElement; // tests have no pictures
-if (sheet) { sheet.src = picture; await sheet.decode(); }
-/** Picture dots for each dot of the game. */
-export const FINE = 3;
-type Pose = (typeof ANIM)[string][number]; type Box4 = [number, number, number, number]; type V = [number, number];
-const names = new Map<Pose, [string, number]>(), D = Math.PI / 180;
+type Pose = (typeof ANIM)[string][number];
+/** Dots in rows. `x` is the column where the fighter stands; the last row is the floor. */
+interface Grid { w: number; h: number; x: number; c: Uint8Array }
+const BLACK = 1, GLOVE = 14, RED = 101, DARK_RED = 102, BELT = [12, 29];
+const make = (w: number, h: number, x: number): Grid => ({ w, h, x, c: new Uint8Array(w * h) });
+const at = (g: Grid, x: number, y: number) => x >= 0 && y >= 0 && x < g.w && y < g.h ? g.c[y * g.w + x] : 0;
+/** Blood, counted from the corner of the face: down over the eye, and at the mouth. */
+const BLOOD: [number, number, number][] = [[-3, -6, RED], [-3, -5, RED], [-4, -4, RED], [-3, -4, RED], [-4, -3, RED], [-4, -2, DARK_RED], [-7, -2, RED], [-7, -1, DARK_RED]];
+const known = new Map<string, Grid>();
+function pose(name: string, blood = false): Grid {
+  const key = name + blood, done = known.get(key); if (done) return done;
+  const [x, face, text] = POSES[name], rows = text.split('/').map(r => [...r.matchAll(/(\d*)(\D)/g)].flatMap(([, n, c]) => Array<number>(+n || 1).fill(c === '.' ? 0 : c.charCodeAt(0) - (c > 'Z' ? 70 : 64))));
+  const g = make(rows[0].length, rows.length, x); rows.forEach((r, y) => g.c.set(r, y * g.w));
+  if (blood && face) for (const [dx, dy, c] of BLOOD) if (at(g, face[0] + dx, face[1] + dy)) g.c[(face[1] + dy) * g.w + face[0] + dx] = c;
+  known.set(key, g); return g;
+}
+const BIG = 64, MID = 32, FLOOR = 52;
+/** Room to move parts around in: 64 x 64, standing at (32, 52). */
+const canvasOf = (g: Grid, keep: (x: number, y: number) => boolean = () => true, dx = 0, dy = 0) => { const o = make(BIG, BIG, MID); lay(o, g, keep, dx, dy); return o; };
+function lay(o: Grid, g: Grid, keep: (x: number, y: number) => boolean = () => true, dx = 0, dy = 0) {
+  for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) { const c = g.c[y * g.w + x], X = x - g.x + MID + dx, Y = y - g.h + 1 + FLOOR + dy; if (c && keep(x, y) && X >= 0 && Y >= 0 && X < BIG && Y < BIG) o.c[Y * BIG + X] = c; }
+}
+/** The black line around everything: taken off before a turn, and put back after. */
+const bare = (o: Grid) => { const r = make(o.w, o.h, o.x); for (let y = 0; y < o.h; y++) for (let x = 0; x < o.w; x++) { const c = at(o, x, y); if (c && !(c === BLACK && (!at(o, x - 1, y) || !at(o, x + 1, y) || !at(o, x, y - 1) || !at(o, x, y + 1)))) r.c[y * o.w + x] = c; } return r; };
+/** `all`: around black dots too, for something that has no line yet. */
+const lined = (o: Grid, all = false) => { const from = all ? 0 : BLACK; const r = { ...o, c: o.c.slice() }; for (let y = 0; y < o.h; y++) for (let x = 0; x < o.w; x++) if (!at(o, x, y) && (at(o, x - 1, y) > from || at(o, x + 1, y) > from || at(o, x, y - 1) > from || at(o, x, y + 1) > from)) r.c[y * o.w + x] = BLACK; return r; };
+/** Turned by `deg` around a point of the big room. */
+function turned(o: Grid, deg: number, cx: number, cy: number): Grid {
+  if (!deg) return o; const from = deg % 90 ? bare(o) : o, r = make(BIG, BIG, MID), a = deg * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
+  for (let y = 0; y < BIG; y++) for (let x = 0; x < BIG; x++) { const dx = x - cx, dy = y - cy; r.c[y * BIG + x] = at(from, Math.round(cx + dx * cos + dy * sin), Math.round(cy - dx * sin + dy * cos)); }
+  return deg % 90 ? lined(r, true) : r;
+}
+/** An aiming pose with its arm turned: `box` is the arm that is taken off, `joint` the shoulder. The arm itself always comes from the pose that aims ahead. */
+function aiming(body: string, box: [number, number, number, number], joint: [number, number], deg: number, long: boolean, blood: boolean): Grid {
+  const g = pose(body, blood), [x0, y0, x1, y1] = box, o = canvasOf(g, (x, y) => !(x >= x0 && x <= x1 && y >= y0 && y <= y1)), arm = make(BIG, BIG, MID), from = pose(long ? 'aimLong' : 'aim'), hand = pose('aim'), jx = joint[0] - g.x + MID, jy = joint[1] - g.h + 1 + FLOOR;
+  for (let y = 0; y < 4; y++) for (let x = 0; x < (long ? 14 : 10); x++) { const c = at(from, 12 + x, 14 + y); arm.c[(jy - 2 + y) * BIG + jx + 1 + x] = long && x > 10 ? at(hand, 19 + x - 11, 14 + y) || GLOVE : c === BLACK ? 0 : c; }
+  const up = -deg * Math.PI / 180, cos = Math.cos(up), sin = Math.sin(up), body2 = lined(o), out = { ...body2, c: body2.c.slice() }, spun = make(BIG, BIG, MID);
+  for (let y = 0; y < BIG; y++) for (let x = 0; x < BIG; x++) { const dx = x - jx, dy = y - jy; spun.c[y * BIG + x] = at(arm, Math.round(jx + dx * cos + dy * sin), Math.round(jy - dx * sin + dy * cos)); }
+  const edge = lined(spun); for (let i = 0; i < out.c.length; i++) if (edge.c[i]) { const x = i % BIG, y = Math.floor(i / BIG); if (edge.c[i] !== BLACK || Math.hypot(x - jx, y - jy) > 3.5 || !out.c[i]) out.c[i] = edge.c[i]; }
+  return out;
+}
+/** The row of the belt, where a body can be put on other legs. */
+function belt(g: Grid): [x: number, y: number] { let best = 0, row = g.h - 13, mid = g.x; for (let y = 10; y < g.h - 4; y++) { const xs: number[] = []; for (let x = 0; x < g.w; x++) if (BELT.includes(at(g, x, y))) xs.push(x); if (xs.length > best) { best = xs.length; row = y; mid = xs.reduce((a, b) => a + b, 0) / xs.length; } } return [Math.round(mid), row]; }
+const onLegs = (top: string, legs: string, blood: boolean) => { const a = pose(top, blood), b = pose(legs), [ax, ay] = belt(a), [bx, by] = belt(b), o = canvasOf(b, (_, y) => y > by); lay(o, a, (_, y) => y <= ay, bx - b.x - (ax - a.x), by - b.h - (ay - a.h)); return lined(o); };
+const leaning = (name: string, blood: boolean) => { const g = pose(name, blood), o = make(BIG, BIG, MID); for (const [lo, hi, dx] of [[-1, 11, 0], [12, 20, 1], [21, 99, 2]]) lay(o, g, (_, y) => { const up = g.h - 1 - y; return up >= lo && up <= hi; }, dx); return lined(o); };
 
-/** One frame, `size` game dots wide, with the feet at (fx, fy). Everything is moved or turned pieces of the drawings.
- *  Places in a drawing are counted from its head, so they mean the same in all of them. */
-export function abed(look: string, p: Pose, bleeding: boolean, size: number, fx: number, fy: number, z = 1) {
-  if (!names.size) for (const [k, ps] of Object.entries(ANIM)) ps.forEach((q, n) => { if (!names.has(q)) names.set(q, [k, n]); });
-  const [anim, n] = names.get(p) ?? ['idle', 0], M = META[look];
-  const cv = document.createElement('canvas'); cv.width = cv.height = size * z; const g = cv.getContext('2d')!; g.imageSmoothingQuality = 'high'; g.scale(z / FINE, z / FINE); g.translate(fx * FINE, fy * FINE);
-  /** A piece of drawing `pic`: the part `b`, with its point `at` put at `to`, turned by `turn` degrees. */
-  const put = (pic: string, b: Box4, at: V, to: V, turn = 0, flip = 1) => {
-    const [X, Y, w, h, , hx, hy] = M[pic], x0 = Math.max(0, b[0] + hx), y0 = Math.max(0, b[1] + hy), x1 = Math.min(w, b[2] + hx), y1 = Math.min(h, b[3] + hy); if (x1 <= x0 || y1 <= y0) return;
-    g.save(); g.translate(to[0], to[1]); g.rotate(turn * D); g.scale(flip, 1); g.drawImage(sheet, X + x0, Y + y0, x1 - x0, y1 - y0, x0 - hx - at[0], y0 - hy - at[1], x1 - x0, y1 - y0); g.restore();
-  };
-  const around = (x: number, y: number, turn: number, f: () => void) => { g.save(); g.translate(x, y); g.rotate(turn * D); g.translate(-x, -y); f(); g.restore(); };
-  /** A whole drawing, as it is. */
-  const whole = (pic: string, dy = 0, flip = 1) => { const [X, Y, w, h, mid, hx, hy] = M[pic]; g.save(); g.scale(flip, 1); g.drawImage(sheet, X, Y, w, h, -mid, dy - h, w, h); if (bleeding && pic !== 'low' && pic !== 'back' && pic !== 'dive') put('low', [6, 24, 52, 46], [0, 0], [hx - mid, dy - h + hy]); g.restore(); };
-
-  const LEGS = { low: { b: [-14, 71, 48, 120], at: [21, 71] }, aim: { b: [-3, 69, 51, 120], at: [27, 69] }, run: { b: [-18, 69, 50, 120], at: [25, 69] }, jump: { b: [9, 67, 46, 120], at: [26, 67] } } as unknown as Record<string, { b: Box4; at: V }>;
-  const hip = (l: string) => { const [, , , h, , , hy] = M[l]; return -(h - hy - LEGS[l].at[1]); };
-  const legs = (l: string, x = 0, y = 0) => put(l, LEGS[l].b, LEGS[l].at, [x, hip(l) + y]);
-  const head = (x: number, y: number, turn = 0) => { const pic = bleeding ? 'low' : 'fight'; put(pic, [-3, 43, 49, 48], [28, 47], [x, y], turn); put(pic, [-3, -4, 63, 43], [28, 47], [x, y], turn); };
-  /** The body without its front arm, and the front arm: straight ahead at 0 degrees, up at 90. `far`: how much of the sleeve shows. */
-  const core = (x: number, y: number, low = false) => { if (!low) put('punch', [-6, 70, 15, 79], [27, 69], [x, y]); put('punch', [low ? 9 : -6, 45, 43, 70], [27, 69], [x, y]); };
-  const arm = (x: number, y: number, up: number, from = 45) => put('punch', [from, 36, 90, 62], [from + 2, 49], [x, y], -up);
-  const chest = (pic: string, x: number, y: number) => put(pic, [pic === 'run' ? 6 : -16, 45, 72, 70], [pic === 'run' ? 24 : 27, 69], [x, y]);
-
-  /** Legs, body and head, one on the other. `lean` turns everything above the hips. */
-  const stand = (l: string, up: () => void, lean = 0, dy = 0) => { legs(l, 0, dy); g.save(); g.translate(0, hip(l) + dy); g.rotate(lean * D); up(); g.restore(); };
-  const upper = (a?: number, b?: number, from = 45) => () => { if (b !== undefined) arm(-6, -19, b, from); core(0, 1); head(1, -21); if (a !== undefined) arm(11, -19, a, from); };
-  /** Both arms overhead, behind the head. */
-  const raised = () => { arm(-11, -36, 96); arm(19, -36, 84); core(0, 1); head(1, -21); };
-  const steps = (k: number, lean: number, up: (k: number) => void) => { const l = ['low', 'aim', 'jump', 'run'][k % 4], dy = [0, 0, -2, -3][k % 4]; stand(l, () => up(k), lean, dy); };
-  const running = (k: number) => { if (k < 4) { chest('run', 0, 1); head(1, -21); } else { chest('fight', 0, 1); head(1, -21); } };
-  /** Knees bent: feet and shins, the body pushed down on them. */
-  const crouch = (l: string, a?: number, b?: number, from = 45) => { put(l, [LEGS[l].b[0], 82, LEGS[l].b[2], 120], [LEGS[l].at[0], 82], [-2, -(M[l][3] - M[l][6] - 82)]); if (b !== undefined) arm(-4, -30, b, from); core(-2, -9, true); head(1, -27); if (a !== undefined) arm(9, -28, a, from); };
-  const ball = (turn: number) => around(0, -29, turn, () => { put('low', [-14, 80, 48, 120], [21, 80], [-1, -(M.low[3] - M.low[6] - 80)]); core(-3, -8, true); head(-2, -13); });
-  const flat = (turn = 0, lift = 0, flip = 1) => around(0, -20, turn, () => whole('dive', lift, flip));
-
-  const deg = (n: number) => n * 15 - 90, long = anim.endsWith('Long'); // aiming goes from straight down to straight up
+function frame(anim: string, n: number, blood: boolean): Grid {
+  const whole = (name: string, dy = 0) => canvasOf(pose(name, blood), undefined, 0, dy), deg = n * 15 - 90;
   switch (anim) {
-    case 'idle': if (n < 2) whole('stand'); else { const [X, Y, w, h, mid] = M.stand; g.drawImage(sheet, X, Y + 74, w, h - 74, -mid, 74 - h, w, h - 74); g.drawImage(sheet, X, Y, w, 74, -mid, 2.6 - h, w, 74); if (bleeding) put('low', [6, 24, 52, 46], [0, 0], [M.stand[5] - mid, 2.6 - h + M.stand[6]]); } break;
-    case 'guard': whole('fight'); break;
-    case 'run': if (n === 3) whole('run'); else steps(n, 0, running); break;
-    case 'sprint': steps(n, 9, running); break;
-    case 'jump': whole('jump'); break;
-    case 'fall': stand('jump', upper(62, 118)); break;
-    case 'falling': { const [t, a, b] = [[-12, 50, 150], [-17, 80, 110], [-21, 25, 165], [-17, 65, 130]][n]; around(0, -40, t, () => stand(n % 2 ? 'run' : 'jump', upper(a, b))); break; }
-    case 'crouch': crouch('low', -14); break;
-    case 'sneak': crouch(n ? 'aim' : 'low', -14); break;
-    case 'strike0': if (n === 1) whole('punch'); else whole('fight'); break;
-    case 'strike1': if (n === 1) around(0, 0, 4, () => whole('punch')); else if (n) stand('low', upper(-10)); else whole('fight'); break;
-    case 'strike2': if (n === 1) whole('kick'); else stand(n ? 'aim' : 'jump', () => { chest('fight', 0, 1); head(1, -21); }, n ? 0 : -6); break;
-    case 'strike3': if (n) around(0, -45, -14, () => whole('kick', -6)); else whole('jump'); break;
-    case 'strike4': stand('low', upper(8, 24), 12); break;
-    case 'grab': stand('low', upper(4, 22), 6); break;
-    case 'block': stand('aim', upper(66, 48, 56), -4); break;
-    case 'hold': stand('aim', raised); break;
-    case 'holdWalk': steps(n, 0, raised); break;
-    case 'toss': stand('aim', upper(-8, 146), -6); break;
-    case 'hurt': stand('low', upper(-38, 200, 52), -14); break;
-    case 'stagger': crouch('low', -62, 236); break;
-    case 'aim': case 'aimLong': stand('aim', () => { if (long) arm(3, -14, deg(n)); core(0, 1); head(1, -21, n > 9 ? -7 : n < 3 ? 6 : 0); arm(long ? 4 : 5, -14, deg(n), 56); }); break;
-    case 'aimLow': case 'aimLowLong': crouch('low'); if (long) arm(3, -25, deg(n)); arm(5, -25, deg(n), 56); break;
-    case 'roll': case 'tumble': ball(n * 90); break;
-    case 'spin': around(0, -30, -45 * n, () => { legs('jump', -2, -4); upper(-30, 214, 54); g.translate(0, hip('jump') - 4); upper(-30, 214, 54)(); }); break;
-    case 'dive': flat(-35 + n * 7.5); break;
-    case 'held': flat(0, 0, n ? -1 : 1); break;
-    case 'carried': case 'down': case 'ko': case 'slide': flat(); break;
-    case 'climb': whole('back', 0, n ? -1 : 1); break;
-    case 'climbAim': whole('back'); arm(12, -47, deg(n), 56); break;
-    default: whole('fight');
+    case 'idle': { if (n < 2) return whole('stand'); const g = pose('stand', blood), o = canvasOf(g, (_, y) => y > g.h - 10); lay(o, g, (_, y) => y <= g.h - 11, 0, 1); return o; } // breathing: the body sinks a little
+    case 'guard': return whole(blood ? 'low' : 'guard');
+    case 'run': return whole('run' + n);
+    case 'sprint': return leaning('run' + n, blood);
+    case 'crouch': case 'sneak': return whole('crouch');
+    case 'stagger': return whole('land');
+    case 'jump': case 'fall': case 'toss': case 'block': case 'grab': case 'hold': case 'hurt': case 'ko': return whole(anim);
+    case 'falling': return turned(whole(n % 2 ? 'fall' : 'falling'), [-6, -12, 4, -8][n], MID, FLOOR - 16);
+    case 'strike0': return whole(n === 1 ? 'punch1' : 'guard');
+    case 'strike1': return whole(n === 1 ? 'punch2' : 'guard');
+    case 'strike2': return whole(n === 1 ? 'kick' : 'kick0');
+    case 'strike3': return whole(n ? 'fly' : 'jump');
+    case 'strike4': return whole('throw');
+    case 'holdWalk': return onLegs('hold', 'run' + n, blood);
+    case 'held': return whole('held', -n);
+    case 'carried': case 'down': return whole('ko');
+    case 'slide': return whole('dive');
+    case 'dive': return turned(whole('dive'), -35 + n * 7.5, MID, FLOOR - 7);
+    case 'roll': case 'tumble': return turned(whole('ball'), n * 90, MID, FLOOR - 10);
+    case 'spin': return turned(whole('spin'), -45 * n, MID, FLOOR - 11);
+    case 'aim': return n === 6 ? whole('aim') : aiming('aim', [14, 13, 40, 18], [11, 16], deg, false, blood);
+    case 'aimLong': return aiming('aimLong', [14, 13, 40, 18], [11, 16], deg, true, blood);
+    case 'aimLow': case 'aimLowLong': return aiming('aimLow', [13, 11, 40, 16], [10, 14], deg, anim === 'aimLowLong', blood);
+    case 'climb': return whole('climb' + n);
+    case 'climbAim': return aiming('climbAim', [15, 11, 40, 19], [12, 17], deg, false, blood);
+    default: return whole('guard');
   }
+}
+const names = new Map<Pose, [string, number]>();
+/** One picture of him, `size` dots wide, standing at (fx, fy). */
+export function abed(p: Pose, bleeding: boolean, size: number, fx: number, fy: number) {
+  if (!names.size) for (const [k, ps] of Object.entries(ANIM)) ps.forEach((q, n) => { if (!names.has(q)) names.set(q, [k, n]); });
+  const [anim, n] = names.get(p) ?? ['idle', 0], g = frame(anim, n, bleeding), cv = document.createElement('canvas'); cv.width = cv.height = size; const c = cv.getContext('2d')!;
+  for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) { const v = g.c[y * g.w + x]; if (v) { c.fillStyle = v === RED ? '#dc1430' : v === DARK_RED ? '#960c1e' : COLORS[v - 1]; c.fillRect(x - MID + fx, y - FLOOR + fy, 1, 1); } }
   return cv;
 }

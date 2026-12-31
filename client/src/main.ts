@@ -10,7 +10,7 @@ import { charred, embers } from './char.ts';
 import { Flames } from './fire.ts';
 import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type World } from '../../shared/sim.ts';
-import { LOOSE, SHOULDER, AIM_HAND, ANIM, BLEEDS, CREW, DIVE_TILTS, FOOT, PERCH, SIZE, type Crew, dots, drawFrame, facePicture, isTall } from './fighters.ts';
+import { LOOSE, SHOULDER, AIM_HAND, ANIM, BLEEDS, CREW, DIVE_TILTS, FOOT, PERCH, SIZE, drawFrame, facePicture, isTall } from './fighters.ts';
 import { Cloak, Gulls, Post, Swarm, rgb, type Light, type Look } from './effects.ts';
 import { turn, type V3 } from './optics.ts';
 import * as art from './scene.ts';
@@ -163,16 +163,14 @@ function showMap(i: number) {
   $('place').textContent = m.name;
 }
 
-/** One picture of a fighter for the screen. */
-const pose = (c: Crew, p: Parameters<typeof drawFrame>[1], bare = false, blood = false) => { const z = dots(c), cv = drawFrame(c, p, bare, blood, z); if (z === 1) return tex(cv); const t = Texture.from({ resource: cv, resolution: z }, true); t.source.scaleMode = 'linear'; return t; };
 /** Painted when first needed, so that the game starts quickly. */
 const later = <T>(n: number, make: (i: number) => T): T[] => { const out: T[] = []; for (let i = 0; i < n; i++) Object.defineProperty(out, i, { configurable: true, enumerable: true, get: () => { const value = make(i); Object.defineProperty(out, i, { value, enumerable: true }); return value; } }); return out; };
-const frames = CREW.map(c => Object.fromEntries(Object.entries(ANIM).map(([k, ps]) => [k, later(ps.length, n => pose(c, ps[n]))])));
+const frames = CREW.map(c => Object.fromEntries(Object.entries(ANIM).map(([k, ps]) => [k, later(ps.length, n => tex(drawFrame(c, ps[n])))])));
 /** The same without a cloak, for fighters whose cloak is moving cloth. */
 const bareFrames = CREW.map((c, i) => c.colors.r && c.name === 'Thor Wissam' ? Object.fromEntries(Object.entries(ANIM).map(([k, ps]) => [k, later(ps.length, n => LOOSE(ps[n]) ? tex(drawFrame(c, ps[n], true)) : frames[i][k][n])])) : frames[i]);
 /** The same picture with a little blood on the face, painted when first needed. */
 const bloody = new Map<Texture, Texture>();
-function bleeding(crew: number, anim: string, n: number) { const clean = (fancy() ? bareFrames : frames)[crew][anim][n]; let t = bloody.get(clean); if (!t) bloody.set(clean, t = pose(CREW[crew], ANIM[anim][n], clean !== frames[crew][anim][n], true)); return t; }
+function bleeding(crew: number, anim: string, n: number) { const clean = (fancy() ? bareFrames : frames)[crew][anim][n]; let t = bloody.get(clean); if (!t) bloody.set(clean, t = tex(drawFrame(CREW[crew], ANIM[anim][n], clean !== frames[crew][anim][n], true))); return t; }
 interface Bit { /** Turns in 3D while it flies: the axis and how fast. */ spin?: [V3, number]; long?: number; x: number; y: number; vx: number; vy: number; life: number; color: string; size: number; g: number }
 let bits: Bit[] = [];
 const spray = (n: number, x: number, y: number, color: string[], speed: number, g = 500, w = 8, chips = false) => {

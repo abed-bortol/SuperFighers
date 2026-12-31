@@ -1,6 +1,6 @@
 // Pixel fighters, drawn in code. Every frame is built from a small skeleton,
 // so all crew members share one set of animations.
-import { FINE, abed } from './abed.ts';
+import { abed } from './abed.ts';
 import { joint } from './optics.ts';
 export interface Crew { name: string; role: string; colors: Record<string, string>; coat: 'long' | 'short' | 'cape'; head: string[]; back: string[];
   /** Where the top left of the two heads goes, for heads wider or taller than usual. */
@@ -9,14 +9,11 @@ export interface Crew { name: string; role: string; colors: Record<string, strin
   /** With a tuft of mane at the end; out of sight when lying on it. */ tail?: boolean;
   /** A long cape with a torn, bright hem. */ torn?: boolean;
   /** The color of the light around the fighter, and of the line a kick leaves. */ glow?: string;
-  /** Comes from pictures instead: which look (see abed.ts). */ art?: string }
+  /** Has his own poses instead, see abed.ts. */ art?: boolean }
 /** Heads that stand out above the usual height. */
 export const isTall = (c: Crew) => !!c.art || (c.headAt?.[1] ?? 0) <= -12;
-/** How many picture dots a fighter has for each dot of the game, along one side. */
-export const dots = (c: Crew) => c.art ? FINE : 1;
 /** A small picture of the face. */
 export function facePicture(c: Crew, p: Pose, bleeding = false) {
-  if (c.art) return abed(c.art, ANIM.idle[0], bleeding, 24, 10.5, 36, FINE).toDataURL();
   const [x, y, size] = isTall(c) ? [14, 4, 22] : [14, p === ANIM.guard[0] ? 10 : 12, 20], cv = document.createElement('canvas'); cv.width = cv.height = size;
   cv.getContext('2d')!.drawImage(drawFrame(c, p, false, bleeding), -x, -y); return cv.toDataURL();
 }
@@ -78,7 +75,7 @@ export const CREW: Crew[] = [
     colors: { s: '#3a4166', d: '#0d0f1c', h: '#2f3a70', H: '#1f264c', j: '#47549a', g: '#d9a45c', k: '#0d0f1c', e: '#ffffff', m: '#3d3672', M: '#292450', u: '#533a88', U: '#38265f', i: '#6f52ae', c: '#3a4368', C: '#272d4a', t: '#e0a34a', T: '#fff0c8', b: '#c98a6a', a: '#39426c', A: '#272d4c', w: '#949db2', W: '#6b7389', v: '#343c5e', V: '#262c47', p: '#414b74', P: '#2d3454', n: '#66708f', N: '#4a526d', x: '#574c5e', X: '#40384a', z: '#231f2c', r: '#30356f', R: '#20244f' },
     head: ['.hh......hh..', '.hgh....hgh..', '.hgghhhhggh..', '..hjjhhhhggg.', '..hjhhhhggkkg', '.hhjhhhggkkkk', '.hhhhhhgkkkkk', '.hhhhhhgeekee', '.HhhhhhgmmmmM', '.HHhhhHggmmmM', '..HHHHHhgmmM.', '.uuiiiuuuuuu.', 'uuuuuiiiuuuuU', '.UUuuuuuuUUU.', '......UuuU...'],
     back: ['.hh.......hh.', '.hhh.....hhh.', '.hhhhhhhhhhh.', '..hhhjjhhhh..', '.hhhjhhhhhhh.', '.hhhjhhhhhhh.', '.hhhhhhhhhhh.', '.hhhhhhhhhHh.', '.HhhhhhhhhHh.', '.HHhhhhhhHHh.', '..HHHHHHHHH..', '.uuiiiuuuuuu.', 'uuuuuiiuuuuuu', 'UuuuuuuuuuuuU', '.UUuuuuuuuUU.'] },
-  ...['Hero', 'Dark', 'Ultra', 'Fire', 'Ice', 'Shadow'].map((art): Crew => ({ name: 'Abed ' + art, role: 'Captain', coat: 'short', colors: {}, head: [], back: [], art })),
+  { name: 'Abed Hero', role: 'Captain', coat: 'short', colors: {}, head: [], back: [], art: true },
 ];
 
 /** Below this much health a fighter bleeds a little from the face. */
@@ -215,9 +212,8 @@ function shine(g: CanvasRenderingContext2D, color: string, p: Pose) {
   if (p === ANIM.strike0[1] || p === ANIM.strike1[1]) for (const [x, y, w] of [[43, 13, 2], [44, 16, 1], [43, 23, 2], [41, 11, 1], [45, 21, 1]]) g.fillRect(x, y, w, 1);
   g.globalAlpha = 1;
 }
-/** `fine`: more dots, only for fighters who have them, see dots(). */
-export function drawFrame(c: Crew, p: Pose, bare = false, bleeding = false, fine = 1): HTMLCanvasElement {
-  if (c.art) return abed(c.art, p, bleeding, SIZE, OX, OY + 1, fine);
+export function drawFrame(c: Crew, p: Pose, bare = false, bleeding = false): HTMLCanvasElement {
+  if (c.art) return abed(p, bleeding, SIZE, OX, OY);
   const whole: (string | undefined)[] = new Array(SIZE * SIZE); let grid = whole;
   /** Draw one part of the body, then light its front and top edge and darken the back and bottom one. */
   const part = (draw: () => void) => {
