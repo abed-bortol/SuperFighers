@@ -5,8 +5,8 @@ import { mapOf, type Room } from './arms.ts';
 import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
 /** How many fighters there are to pick from. */
-export const CREWS = 16;
-export const VERSION = 61;
+export const CREWS = 17;
+export const VERSION = 62;
 export const MAX_PLAYERS = 8;
 /** Ticks between two pictures of the game: 60 a second at home, 30 on the internet, where the server is small. */
 export const EVERY = { home: 1, hosted: 2 };
