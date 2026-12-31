@@ -75,7 +75,7 @@ export const CREW: Crew[] = [
     colors: { s: '#3a4166', d: '#0d0f1c', h: '#2f3a70', H: '#1f264c', j: '#47549a', g: '#d9a45c', k: '#0d0f1c', e: '#ffffff', m: '#3d3672', M: '#292450', u: '#533a88', U: '#38265f', i: '#6f52ae', c: '#3a4368', C: '#272d4a', t: '#e0a34a', T: '#fff0c8', b: '#c98a6a', a: '#39426c', A: '#272d4c', w: '#949db2', W: '#6b7389', v: '#343c5e', V: '#262c47', p: '#414b74', P: '#2d3454', n: '#66708f', N: '#4a526d', x: '#574c5e', X: '#40384a', z: '#231f2c', r: '#30356f', R: '#20244f' },
     head: ['.hh......hh..', '.hgh....hgh..', '.hgghhhhggh..', '..hjjhhhhggg.', '..hjhhhhggkkg', '.hhjhhhggkkkk', '.hhhhhhgkkkkk', '.hhhhhhgeekee', '.HhhhhhgmmmmM', '.HHhhhHggmmmM', '..HHHHHhgmmM.', '.uuiiiuuuuuu.', 'uuuuuiiiuuuuU', '.UUuuuuuuUUU.', '......UuuU...'],
     back: ['.hh.......hh.', '.hhh.....hhh.', '.hhhhhhhhhhh.', '..hhhjjhhhh..', '.hhhjhhhhhhh.', '.hhhjhhhhhhh.', '.hhhhhhhhhhh.', '.hhhhhhhhhHh.', '.HhhhhhhhhHh.', '.HHhhhhhhHHh.', '..HHHHHHHHH..', '.uuiiiuuuuuu.', 'uuuuuiiuuuuuu', 'UuuuuuuuuuuuU', '.UUuuuuuuuUU.'] },
-  ...['Hero', 'Dark'].map((art): Crew => ({ name: 'Abed ' + art, role: 'Captain', coat: 'short', colors: {}, head: [], back: [], art })),
+  ...['Hero', 'Dark', 'Fire'].map((art): Crew => ({ name: 'Abed ' + art, role: 'Captain', coat: 'short', colors: {}, head: [], back: [], art })),
 ];
 
 /** Below this much health a fighter bleeds a little from the face. */
