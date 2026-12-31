@@ -9,7 +9,7 @@ export interface Crew { name: string; role: string; colors: Record<string, strin
   /** With a tuft of mane at the end; out of sight when lying on it. */ tail?: boolean;
   /** A long cape with a torn, bright hem. */ torn?: boolean;
   /** The color of the light around the fighter, and of the line a kick leaves. */ glow?: string;
-  /** Has his own poses instead, see abed.ts. */ art?: boolean }
+  /** Has his own poses instead: which look, see abed.ts. */ art?: string }
 /** Heads that stand out above the usual height. */
 export const isTall = (c: Crew) => !!c.art || (c.headAt?.[1] ?? 0) <= -12;
 /** A small picture of the face. */
@@ -75,7 +75,7 @@ export const CREW: Crew[] = [
     colors: { s: '#3a4166', d: '#0d0f1c', h: '#2f3a70', H: '#1f264c', j: '#47549a', g: '#d9a45c', k: '#0d0f1c', e: '#ffffff', m: '#3d3672', M: '#292450', u: '#533a88', U: '#38265f', i: '#6f52ae', c: '#3a4368', C: '#272d4a', t: '#e0a34a', T: '#fff0c8', b: '#c98a6a', a: '#39426c', A: '#272d4c', w: '#949db2', W: '#6b7389', v: '#343c5e', V: '#262c47', p: '#414b74', P: '#2d3454', n: '#66708f', N: '#4a526d', x: '#574c5e', X: '#40384a', z: '#231f2c', r: '#30356f', R: '#20244f' },
     head: ['.hh......hh..', '.hgh....hgh..', '.hgghhhhggh..', '..hjjhhhhggg.', '..hjhhhhggkkg', '.hhjhhhggkkkk', '.hhhhhhgkkkkk', '.hhhhhhgeekee', '.HhhhhhgmmmmM', '.HHhhhHggmmmM', '..HHHHHhgmmM.', '.uuiiiuuuuuu.', 'uuuuuiiiuuuuU', '.UUuuuuuuUUU.', '......UuuU...'],
     back: ['.hh.......hh.', '.hhh.....hhh.', '.hhhhhhhhhhh.', '..hhhjjhhhh..', '.hhhjhhhhhhh.', '.hhhjhhhhhhh.', '.hhhhhhhhhhh.', '.hhhhhhhhhHh.', '.HhhhhhhhhHh.', '.HHhhhhhhHHh.', '..HHHHHHHHH..', '.uuiiiuuuuuu.', 'uuuuuiiuuuuuu', 'UuuuuuuuuuuuU', '.UUuuuuuuuUU.'] },
-  { name: 'Abed Hero', role: 'Captain', coat: 'short', colors: {}, head: [], back: [], art: true },
+  ...['Hero', 'Dark'].map((art): Crew => ({ name: 'Abed ' + art, role: 'Captain', coat: 'short', colors: {}, head: [], back: [], art })),
 ];
 
 /** Below this much health a fighter bleeds a little from the face. */
@@ -213,7 +213,7 @@ function shine(g: CanvasRenderingContext2D, color: string, p: Pose) {
   g.globalAlpha = 1;
 }
 export function drawFrame(c: Crew, p: Pose, bare = false, bleeding = false): HTMLCanvasElement {
-  if (c.art) return abed(p, bleeding, SIZE, OX, OY);
+  if (c.art) return abed(c.art, p, bleeding, SIZE, OX, OY);
   const whole: (string | undefined)[] = new Array(SIZE * SIZE); let grid = whole;
   /** Draw one part of the body, then light its front and top edge and darken the back and bottom one. */
   const part = (draw: () => void) => {
