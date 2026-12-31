@@ -1,3 +1,4 @@
+import { LOOKS } from '../client/src/abed.ts';
 import { CREW, CUTS } from '../client/src/fighters.ts';
 import { describe, expect, it } from 'vitest';
 import { explode, loadAt, walls } from '../shared/arms.ts';
@@ -135,7 +136,7 @@ describe('thrown and pushed through a passage', () => {
 });
 
 it('the blood of a badly hurt fighter is small and on the head, for every fighter', () => {
-  for (const c of CREW) { const cut = CUTS[c.name], solid = c.head.join('').replaceAll('.', '').length; expect(cut.length, c.name).toBeGreaterThan(3); expect(cut.length / solid, c.name).toBeLessThan(.12); for (const [x, y] of cut) { expect(c.head[y]?.[x] ?? '.', `${c.name} ${x} ${y}`).not.toBe('.'); expect('ek'.includes(c.head[y][x]) && c.name !== 'Wissam' && c.name !== 'Boris', `${c.name}'s eye`).toBe(false); } }
+  for (const c of CREW) { if (c.art) { expect(LOOKS).toContain(c.art); continue; } const cut = CUTS[c.name], solid = c.head.join('').replaceAll('.', '').length; expect(cut.length, c.name).toBeGreaterThan(3); expect(cut.length / solid, c.name).toBeLessThan(.12); for (const [x, y] of cut) { expect(c.head[y]?.[x] ?? '.', `${c.name} ${x} ${y}`).not.toBe('.'); expect('ek'.includes(c.head[y][x]) && c.name !== 'Wissam' && c.name !== 'Boris', `${c.name}'s eye`).toBe(false); } }
 });
 
 it('a fighter dropped by a box beside a passage never stays stuck in it', () => {
