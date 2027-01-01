@@ -91,6 +91,7 @@ export class NetGame {
     step(w, inputs, DEFAULT_TUNING, only, (i, j) => { const o = then?.fighters[j]; return i === this.me && j !== this.mine && o?.active ? spotOf(o) : undefined; });
     const own = w.fighters[this.me], held = own.holding >= 0 ? own.holding : own.carrying;
     if (held >= 0) this.mine = held;
+    else if (this.mine >= 0 && !w.fighters[this.mine]) this.mine = -1;
     else if (this.mine >= 0 && !['carried', 'held', 'down'].includes(w.fighters[this.mine].mode) && !(w.fighters[this.mine].mode === 'ko' && w.fighters[this.mine].struck)) this.mine = -1;
   }
 
@@ -135,13 +136,13 @@ export class NetGame {
     const out: Shown[] = [];
     newest.world.fighters.forEach((n, slot) => {
       if (!n.active) { this.traces.delete(slot); return; }
-      const live = (slot === this.me || slot === this.mine) && !(slot === this.me && (['carried', 'held'].includes(w.fighters[slot].mode) || (w.fighters[slot].mode === 'ko' && w.fighters[slot].modeT > .5))); // our own body: others move it
+      const live = !!w.fighters[slot] && (slot === this.me || slot === this.mine) && !(slot === this.me && (['carried', 'held'].includes(w.fighters[slot].mode) || (w.fighters[slot].mode === 'ko' && w.fighters[slot].modeT > .5))); // our own body: others move it
       let f: Fighter, x: number, y: number;
       if (live) {
-        f = w.fighters[slot]; const p = this.prev[slot], jump = Math.hypot(f.x - p.x, f.y - p.y) > 40;
+        f = w.fighters[slot]; const p = this.prev[slot] ?? f, jump = Math.hypot(f.x - p.x, f.y - p.y) > 40;
         x = jump ? f.x : mix(p.x, f.x, alpha); y = jump ? f.y : mix(p.y, f.y, alpha);
       } else {
-        const p = a.fighters[slot].active ? a.fighters[slot] : n, q = b.fighters[slot].active ? b.fighters[slot] : p;
+        const p = a.fighters[slot]?.active ? a.fighters[slot] : n, q = b.fighters[slot]?.active ? b.fighters[slot] : p;
         const jump = Math.hypot(q.x - p.x, q.y - p.y) > 60;
         f = { ...p, modeT: p.modeT + t * (b.tick - a.tick) / 60 };
         x = jump ? p.x : mix(p.x, q.x, t); y = jump ? p.y : mix(p.y, q.y, t);
@@ -150,7 +151,7 @@ export class NetGame {
         }
       }
       // One view of everyone's health, also when a grab switches them between predicted and past: or the same hit would show twice
-      const health = slot === this.me ? w.fighters[slot].health : (a.fighters[slot].active ? a.fighters[slot] : n).health; if (f.health !== health) f = { ...f, health };
+      const health = slot === this.me ? w.fighters[slot].health : (a.fighters[slot]?.active ? a.fighters[slot] : n).health; if (f.health !== health) f = { ...f, health };
       let tr = this.traces.get(slot);
       if (!tr) this.traces.set(slot, tr = { x, y, ox: 0, oy: 0, live });
       if (tr.live !== live) { // switching between predicted and past: glide over
@@ -159,7 +160,7 @@ export class NetGame {
       // Corrections fade out, but never faster than GLIDE, so a big one is a short glide and not a jerk
       const off = Math.hypot(tr.ox, tr.oy), keep = off ? Math.max(fade, 1 - GLIDE * dt / off) : 0;
       tr.ox *= keep; tr.oy *= keep; tr.x = x + tr.ox; tr.y = y + tr.oy;
-      out.push({ slot, f, x: tr.x, y: tr.y, crew: this.seats[slot]?.crew ?? 0, me: slot === this.me });
+      out.push({ slot, f, x: tr.x, y: tr.y, crew: this.seats[n.of < 0 ? slot : n.of]?.crew ?? 0, me: slot === this.me });
     });
     return out;
   }

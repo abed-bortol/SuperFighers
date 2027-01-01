@@ -99,6 +99,8 @@ export interface Fighter {
   calm: number;
   /** Keys to press to break free, 3 bits each (1 left, 2 right, 3 up, 4 down, 5 attack, 6 block), how many are done, and ticks since they appeared. */
   code: number; codeN: number; codeT: number;
+  /** The place of the player whose earlier body this is, -1 for a player. Bodies come after all the places for players. */
+  of: number;
   home: { x: number; y: number };
 }
 /** `broken` marks smashed panes. They stay broken for the whole round. */
@@ -128,7 +130,7 @@ const DOUBLE_TAP = 16; // ticks allowed between two taps
 
 export const newFighter = (x = SPAWN.x, y = SPAWN.y): Fighter => ({
   active: true, x, y, vx: 0, vy: 0, face: 1, mode: 'move', modeT: 0, grounded: false, onCargo: 0, crouch: false,
-  energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, soft: 0, holding: -1, strike: 0, struck: 0, combo: 0, comboT: 0, attackBuf: 0, stun: 0, safeT: 0, guarded: 0, gun: 1, ammo: 15, can: 1, cans: 3, tool: 0, aim: 0, aimLock: 0, burst: 0, coolT: 0, shotN: 0, burn: 0, calm: 0, code: 0, codeN: 0, codeT: 0, aimT: 0, perch: 0, door: 0, home: { x, y },
+  of: -1, energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, soft: 0, holding: -1, strike: 0, struck: 0, combo: 0, comboT: 0, attackBuf: 0, stun: 0, safeT: 0, guarded: 0, gun: 1, ammo: 15, can: 1, cans: 3, tool: 0, aim: 0, aimLock: 0, burst: 0, coolT: 0, shotN: 0, burn: 0, calm: 0, code: 0, codeN: 0, codeT: 0, aimT: 0, perch: 0, door: 0, home: { x, y },
 });
 export const newWorld = (map = 0, dice = 1): World => {
   const { starts: [a], partner: b } = MAPS[map];
@@ -197,8 +199,8 @@ function fight(w: World, runs: (f: Fighter, i: number) => boolean, full: boolean
       });
       mapOf(w).props.forEach((p, k) => { if (!(f.struck & 256 << k) && inFront(f, { x: w.props[k].x + p.w / 2 }, reach + 5) && f.y - s.top < w.props[k].y + p.h && f.y - s.bottom > w.props[k].y) { f.struck |= 256 << k; shove(w, k, i, f.face, f.strike < KICK ? SHOVE.punch : SHOVE.kick); if (full && !p.drum) damageProp(w, k, s.damage); } });
       w.fighters.forEach((o, j) => { // a kick moves whoever is out
-        if (j === i || o.mode !== 'ko' || (f.strike !== KICK && f.strike !== AIR) || f.struck & 1 << j || heldBy(w, j) >= 0 || !isBody(w, j)) return;
-        if (inFront(f, o, reach) && f.y - s.top < o.y && f.y - s.bottom > o.y - LOW) { f.struck |= 1 << j; Object.assign(o, { vx: f.face * BODY.kickX, vy: BODY.kickY, y: o.y - 1, fallFrom: o.y, grounded: false, onCargo: 0, struck: KICKED }); }
+        if (j === i || o.mode !== 'ko' || (f.strike !== KICK && f.strike !== AIR) || (o.of < 0 ? f.struck & 1 << j : o.struck) || heldBy(w, j) >= 0 || !isBody(w, j)) return;
+        if (inFront(f, o, reach) && f.y - s.top < o.y && f.y - s.bottom > o.y - LOW) { if (o.of < 0) f.struck |= 1 << j; Object.assign(o, { vx: f.face * BODY.kickX, vy: BODY.kickY, y: o.y - 1, fallFrom: o.y, grounded: false, onCargo: 0, struck: KICKED }); }
       });
       w.fighters.forEach((o, j) => {
         if (j === i || !o.active || f.struck & 1 << j || o.safeT || mates(w, i, j) || ['roll', 'tuck', 'carried', 'down', 'held', 'ko'].includes(o.mode)) return;
@@ -317,6 +319,24 @@ export function leave(w: World, i: number) {
   if (f.carrying >= 0) { const o = w.fighters[f.carrying]; setMode(o, 'down'); o.vy = -60; }
   for (const o of w.fighters) { if (o.carrying === i) o.carrying = -1; if (o.holding === i) { o.holding = -1; setMode(o, 'move'); } }
   w.fighters[i] = { ...newFighter(f.home.x, f.home.y), active: false };
+  for (const o of w.fighters) if (o.of === i) o.active = false;
+}
+
+/** Players have the first places; earlier bodies of theirs come after them, and when there are too many the oldest one goes. */
+export const FIRST_BODY = 8, MOST_BODIES = 12;
+/** Somebody who is out comes back with a new body, far from everyone else. The old one stays as it is. */
+export function revive(w: World, i: number) {
+  const f = w.fighters[i];
+  if (isBody(w, i)) { // pieces, and what has sunk, are left alone
+    while (w.fighters.length < FIRST_BODY) w.fighters.push({ ...newFighter(), active: false });
+    const old = { ...f, home: { ...f.home }, of: i, gun: 0, ammo: 0, holding: -1, carrying: -1, prevInput: 0 }, places = Array.from({ length: MOST_BODIES }, (_, k) => FIRST_BODY + k);
+    const age = (k: number) => w.fighters[k].modeT, at = places.find(k => !w.fighters[k]?.active) ?? places.filter(k => heldBy(w, k) < 0).sort((a, b) => age(b) - age(a))[0] ?? FIRST_BODY;
+    for (const o of w.fighters) if (o.active && o.mode === 'hold' && o.holding === i) o.holding = at; // still in those hands
+    w.fighters[at] = old;
+  }
+  const others = w.fighters.filter((o, j) => j !== i && o.active && o.mode !== 'ko'), far = (p: { x: number; y: number }) => Math.min(9999, ...others.map(o => Math.hypot(o.x - p.x, o.y - p.y)));
+  const dry = mapOf(w).starts.filter(p => p.y < seaOf(w) - 12), at = [...(dry.length ? dry : mapOf(w).starts)].sort((a, b) => far(b) - far(a))[0] ?? f.home;
+  Object.assign(f, newFighter(at.x, at.y), { home: f.home, face: at.face ?? 1, splashes: f.splashes, shotN: f.shotN, guarded: f.guarded, safeT: 90 });
 }
 
 /** Back to the starting place with full health. */
@@ -488,7 +508,7 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
       break;
     case 'ko':
       if (f.grounded || !f.struck) f.vx = approach(f.vx, 0, (f.grounded ? GRIP * t.gravity : 500) * DT); // thrown or kicked it flies on
-      if (!w.match && (f.modeT > BODY_SECONDS || (f.modeT > KO_SECONDS && input & ~f.prevInput))) { respawn(f); return; }
+      if (!w.match && f.of < 0 && (f.modeT > BODY_SECONDS || (f.modeT > KO_SECONDS && input & ~f.prevInput))) { respawn(f); return; }
       break;
     case 'down':
       if (f.grounded) f.vx = approach(f.vx, 0, GRIP * t.gravity * DT);
@@ -610,7 +630,8 @@ function move(w: World, f: Fighter) {
   f.fallFrom = touched ? f.y : Math.min(f.fallFrom, f.y);
 
   if (f.y > seaOf(w) + 24) {
-    if (!w.match) respawn(f, f.splashes + 1);
+    if (f.of >= 0) { f.active = false; f.vx = f.vy = 0; } // an earlier body sinks
+    else if (!w.match) respawn(f, f.splashes + 1);
     else { if (f.mode !== 'ko') f.splashes++; f.health = f.burn = 0; f.vx = f.vy = 0; if (f.mode !== 'ko') setMode(f, 'ko'); } // out for this round
   }
 }

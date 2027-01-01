@@ -9,7 +9,7 @@ import { Bursts } from './burst.ts';
 import { charred, embers } from './char.ts';
 import { Flames } from './fire.ts';
 import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
-import { Btn, DEFAULT_TUNING, DT, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type World } from '../../shared/sim.ts';
+import { Btn, DEFAULT_TUNING, DT, FIRST_BODY, MOST_BODIES, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type World } from '../../shared/sim.ts';
 import { LOOSE, SHOULDER, AIM_HAND, ANIM, BLEEDS, CREW, DIVE_TILTS, FOOT, PERCH, SIZE, drawFrame, facePicture, isTall } from './fighters.ts';
 import { Cloak, Gulls, Post, Swarm, rgb, type Light, type Look } from './effects.ts';
 import { turn, type V3 } from './optics.ts';
@@ -121,7 +121,7 @@ const rigs = new TilingSprite({ texture: Texture.EMPTY, width: 10, height: 380 }
 const flash = new Graphics(), view = new Container(), backSea = new TilingSprite({ texture: Texture.EMPTY, width: 2600, height: 90 });
 const frontSea = new TilingSprite({ texture: Texture.EMPTY, width: 2600, height: 90 }), deep = new Graphics();
 const whole = new Container(), ui = new Graphics(); whole.addChild(sky, rigs, flash, view); app.stage.addChild(whole, ui); // `ui`: bars and aim dots, never lit
-const cable = new Graphics(), roomArt = new Sprite(), wall = new Sprite(), moving = new Container(), hung = new Container(), lights = new Container(), panes = new Graphics(), fx = new Graphics(), heroes = Array.from({ length: MAX_PLAYERS }, () => new Sprite());
+const cable = new Graphics(), roomArt = new Sprite(), wall = new Sprite(), moving = new Container(), hung = new Container(), lights = new Container(), panes = new Graphics(), fx = new Graphics(), heroes = Array.from({ length: FIRST_BODY + MOST_BODIES }, () => new Sprite());
 for (const h of heroes) h.anchor.set(FOOT.x, FOOT.y);
 view.addChild(backSea, wall, moving, roomArt, cable, hung, panes, lights);
 const glowTex = tex(art.glow());
@@ -132,7 +132,7 @@ const propBox = new Container(), things = new Container(), guns = heroes.map(() 
 const pool: Sprite[] = []; let used = 0;
 const place = (t: Texture, x: number, y: number, ax: number, ay: number, turn = 0) => { const s = pool[used++] ??= things.addChild(new Sprite()); s.visible = true; s.texture = t; s.anchor.set(ax, ay); s.position.set(x, y); s.rotation = turn; s.scale.set(1); s.alpha = 1; return s; };
 guns.forEach(g => { g.visible = false; }); crowd.addChild(...guns);
-const flames = new Graphics(), fire = new Flames(MAX_PLAYERS, app.renderer), bursts = new Bursts(), gone = new Set<number>(), sooted = new Set<number>(), swarm = new Swarm(2600), cloth = new Swarm(6000), birds = new Swarm(1200), smears = new Container();
+const flames = new Graphics(), fire = new Flames(heroes.length, app.renderer), bursts = new Bursts(), gone = new Set<number>(), sooted = new Set<number>(), swarm = new Swarm(2600), cloth = new Swarm(6000), birds = new Swarm(1200), smears = new Container();
 view.addChildAt(birds.mesh, 1); view.addChild(propBox, smears, things, bursts.view, fire.back, cloth.mesh, crowd, fire.front, flames, fx, frontSea, deep, swarm.mesh);
 
 /** What a map looks like: painted the first time it is shown. */
@@ -238,8 +238,8 @@ function everyone(now: number, alpha: number): Shown[] {
   if (link) return link.game.frame(now, alpha);
   return world.fighters.flatMap((f, i) => {
     if (!f.active) return [];
-    const p = Math.hypot(f.x - prev[i].x, f.y - prev[i].y) > 40 ? f : prev[i];
-    return { slot: i, f, x: p.x + (f.x - p.x) * alpha, y: p.y + (f.y - p.y) * alpha, crew: world.match || (i === 1 && seats[1].kind) ? seats[i].crew : (crew + i) % CREW.length, me: i === 0 };
+    const was = prev[i] ?? f, p = Math.hypot(f.x - was.x, f.y - was.y) > 40 ? f : was, who = f.of < 0 ? i : f.of;
+    return { slot: i, f, x: p.x + (f.x - p.x) * alpha, y: p.y + (f.y - p.y) * alpha, crew: world.match || (who === 1 && seats[1].kind) ? seats[who].crew : (crew + who) % CREW.length, me: i === 0 };
   });
 }
 
@@ -433,7 +433,7 @@ function effects(shown: Shown[], dt: number) {
 // One small card for each player, above the map
 const [faces, hurtFaces] = [false, true].map(blood => CREW.map(c => facePicture(c, ANIM.idle[0], blood)));
 const icons = GEAR.map(a => a && a.cv.toDataURL());
-const cards = heroes.map((_, slot) => {
+const cards = heroes.slice(0, MAX_PLAYERS).map((_, slot) => {
   const el = document.createElement('div'); el.className = 'card'; el.hidden = true;
   el.innerHTML = '<img class="face" alt=""><div class="info"><div class="top"><b></b><span class="wins"></span><span class="gear tool"><img alt=""><i></i></span></div><div class="held"><span class="gear gun"><img alt=""><i></i></span><span class="gear can"><img alt=""><i></i></span></div></div><div class="bars"><div class="bar"><i></i></div><div class="bar run"><i></i></div></div>';
   const q = <T extends HTMLElement = HTMLElement>(s: string) => el.querySelector<T>(s)!, was: Record<string, unknown> = {}; $('hud').append(el);
@@ -557,7 +557,7 @@ function render(now: number, alpha: number, dt: number) {
   for (const s of shown) {
     if (gone.has(s.slot)) continue;
     const up = ['move', 'climb', 'aim', 'toss', 'attack', 'block', 'grab', 'hurt'].includes(s.f.mode) ? isTall(CREW[s.crew]) ? 41 : 36 : s.f.mode === 'hold' ? 60 : 24, mx = Math.round(s.x) - 9, my = Math.round(s.y) - up;
-    if (s.f.mode === 'ko' && world.match) continue;
+    if (s.f.mode === 'ko' && (world.match || s.f.of >= 0)) continue;
     if (!s.me) {
       ui.rect(mx - 1, my - 1, 20, 4).fill('#0a1519').rect(mx, my, 18 * s.f.health / 100, 2).fill(s.f.health > 35 ? '#5fd38a' : '#ff6b57');
       if (two && !link) ui.rect(mx - 1, my + 2, 20, 3).fill('#0a1519').rect(mx, my + 3, 18 * s.f.energy / 100, 1).fill('#ffa24a');

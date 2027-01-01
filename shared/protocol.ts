@@ -6,7 +6,7 @@ import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
 /** How many fighters there are to pick from. */
 export const CREWS = 20;
-export const VERSION = 64;
+export const VERSION = 65;
 export const MAX_PLAYERS = 8;
 /** Ticks between two pictures of the game: 60 a second at home, 30 on the internet, where the server is small. */
 export const EVERY = { home: 1, hosted: 2 };
@@ -71,7 +71,7 @@ export const asPacked = ([k, m, b, g, f, r]: unknown[]) => ({ k, m, b, g, f, r }
 const MODES: Mode[] = ['move', 'roll', 'dive', 'slide', 'climb', 'stagger', 'tumble', 'tuck', 'carried', 'down', 'ko', 'attack', 'block', 'grab', 'hold', 'held', 'hurt', 'aim', 'toss', 'ride'];
 const NUMS = ['x', 'y', 'vx', 'vy', 'face', 'modeT', 'energy', 'health', 'fallFrom', 'coyote', 'jumpBuf', 'dropT', 'climbLock', 'prevInput', 'sprint', 'tapDir', 'tapT', 'downT', 'splashes', 'carrying', 'soft',
   'holding', 'strike', 'struck', 'combo', 'comboT', 'attackBuf', 'stun', 'safeT', 'guarded',
-  'gun', 'ammo', 'can', 'cans', 'tool', 'aim', 'aimLock', 'burst', 'coolT', 'shotN', 'burn', 'calm', 'code', 'codeN', 'codeT', 'aimT', 'perch', 'door'] as const;
+  'gun', 'ammo', 'can', 'cans', 'tool', 'aim', 'aimLock', 'burst', 'coolT', 'shotN', 'burn', 'calm', 'code', 'codeN', 'codeT', 'aimT', 'perch', 'door', 'of'] as const;
 const round = (n: number) => Math.round(n * 1e4) / 1e4;
 
 const pack = (f: Fighter, slot: number) =>
@@ -108,6 +108,6 @@ const unpackRoom = ([shots, fires, items, props, booms, loads]: number[][][]): O
 });
 export function unpackWorld(m: { k: number; m: number; b?: PackedMatch | 0; g: number; f: number[][]; r: number[][][] }): World {
   const fighters: Fighter[] = Array.from({ length: MAX_PLAYERS }, () => ({ ...newFighter(), active: false }));
-  for (const a of m.f) fighters[a[0]] = unpack(a);
+  for (const a of m.f) { while (fighters.length < a[0]) fighters.push({ ...newFighter(), active: false }); fighters[a[0]] = unpack(a); }
   return { match: unpackMatch(m.b), tick: m.k, map: m.m, fighters, broken: MAPS[m.m].glass.map((_, i) => !!(m.g >> i & 1)), ...unpackRoom(m.r) };
 }

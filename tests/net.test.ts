@@ -10,7 +10,7 @@ import { loadAt } from '../shared/arms.ts';
 import { CREW } from '../client/src/fighters.ts';
 import { BOT, CREWS, PERSON, VERSION, change, changes, packWorld, unpackWorld } from '../shared/protocol.ts';
 import { FIGHT, MATCH_OVER, READY, ROUND_OVER } from '../shared/match.ts';
-import { Btn, escapeKeys, newWorld, step } from '../shared/sim.ts';
+import { Btn, escapeKeys, hurt, newWorld, step } from '../shared/sim.ts';
 
 let closers: (() => unknown)[] = [];
 afterEach(async () => { for (const c of closers.reverse()) await c(); closers = []; opened.clear(); });
@@ -67,6 +67,12 @@ describe('online', () => {
       a.net.tick(0); b.net.tick(0); for (const net of [a.net, b.net]) { const f = net.frame(now, 1).find(s => s.slot === 0)!; if (n < 20 || !f.f.onCargo) continue; seen++; far = Math.max(far, Math.abs(f.y - loadAt(net.world!, 0)!.y)); low = Math.min(low, f.y); high = Math.max(high, f.y); }
     });
     expect(seen).toBeGreaterThan(250); expect(far).toBeLessThan(3); expect(high - low).toBeGreaterThan(35); expect(a.net.fixes - from).toBeLessThan(3); expect(g.world.fighters[0].health).toBe(100);
+  }, 9000);
+  it('coming back online: both see the old body with the same look and the new fighter, with delay', async () => {
+    const g = await serve(1), a = await join(g.port, 60), b = await join(g.port, 60), c = await join(g.port, 60); await wait(400); b.ws.send(JSON.stringify({ t: 'crew', c: 4 })); await wait(150); a.ws.send(JSON.stringify({ t: 'start' })); await wait(300); g.world.match!.phase = 1; g.world.match!.t = 0;
+    const o = g.world.fighters[1]; hurt(g.world, o, 999, 1); await wait(900); const x = o.x, before = b.net.fixes; b.ws.send(JSON.stringify({ t: 'cheat', c: 'revive' })); let n = 0, both = 0, off = 0;
+    await play(2200, (_, now) => { for (const net of [a.net, b.net, c.net]) { net.tick(0); const s = net.frame(now, 1); n++; if (n < 180) continue; const old = s.find(q => q.f.of === 1), me = s.find(q => q.slot === 1)!; if (!old || me.f.mode === 'ko') continue; both++; off = Math.max(off, Math.abs(old.x - x)); expect([old.f.mode, old.crew, me.crew, old.me]).toEqual(['ko', 4, 4, false]); expect(Math.abs(me.x - o.x)).toBeLessThan(3); } });
+    expect(both).toBeGreaterThan(150); expect(off).toBeLessThan(2); expect(b.net.fixes - before).toBeLessThan(4); expect([o.mode, o.health]).toEqual(['move', 100]); expect(b.said.some(m => m.t === 'said' && m.text.includes('back'))).toBe(true);
   }, 9000);
   it('carrying and throwing a body online looks the same on both screens, with delay', async () => {
     const g = await serve(), a = await join(g.port, 60), b = await join(g.port, 60); await wait(400); const [f, o] = g.world.fighters, x = f.x; Object.assign(o, { x: x + 14, y: f.y, fallFrom: f.y, health: 0, mode: 'ko', modeT: 0, vx: 0, vy: 0 }); await wait(250);
