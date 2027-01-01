@@ -3,10 +3,10 @@ import { at, crate, drum, floor, ladder, thin } from './arenas.ts';
 import type { GameMap, Load } from './map.ts';
 
 /** An elevator: a thin floor on a cable that goes up and down by itself between two heights. Jump on from below, tap down twice to drop through. */
-const lift = (x: number, w: number, top: number, high: number, low: number, phase: number, speed = .45): Load => ({ x, y: high, w, h: 10, top, swing: 0, rise: low - high, speed, phase });
+export const lift = (x: number, w: number, top: number, high: number, low: number, phase: number, speed = .45): Load => ({ x, y: high, w, h: 10, top, swing: 0, rise: low - high, speed, phase });
 
 /** Where a ladder comes up through a floor there is an opening with a thin floor in it. */
-function opened(m: GameMap): GameMap {
+export function opened(m: GameMap): GameMap {
   for (const l of m.ladders) {
     const a = l.x - 6, b = l.x + 28;
     m.solids = m.solids.flatMap(s => {

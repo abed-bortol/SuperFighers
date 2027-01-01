@@ -1,6 +1,7 @@
 // Looks for the maps after Crane Deck: skies, building materials and what stands behind the fighters.
 import type { Box, GameMap, Solid } from '../../shared/map.ts';
 import { DEEP_LAMPS, DEEP_THEMES } from './depths.ts';
+import { SOFT_LAMPS, SOFT_THEMES } from './soft.ts';
 import { R, canvas, rail, stripes, windowAt } from './brush.ts';
 
 type G = CanvasRenderingContext2D;
@@ -61,7 +62,7 @@ export const THEMES: Record<Exclude<Name, 'storm'>, Theme> = {
   neon: { sky: ['#12061f', '#1b0a2e', '#280f40', '#3a1552', '#521b62', '#6d2470'], weather: 'rain', drop: '#ff9ce0', glow: '#ff9ce8',
     far: g => { skyline(g, 230, '#241040', ['#8f4bc0', '#c05ab0'], 60, 190); skyline(g, 300, '#170a2b', ['#ff6fcf', '#5fe6ff', '#ffe27a'], 70, 190, 50); for (const [x, y, c] of [[60, 120, '#ff4fb8'], [214, 90, '#3fe0ff'], [390, 130, '#ffd24a']] as const) { R(g, x, y, 12, 54, '#0c0518'); R(g, x + 1, y + 1, 10, 52, c); for (let k = 5; k < 50; k += 11) { R(g, x + 3, y + k, 6, 6, '#0c0518'); R(g, x + 5, y + k + 2, 2, 2, c); } } },
     slab: { main: '#5d4a78', hi: '#b79be0', lo: '#34274a', line: '#4a3a62' }, thin: ['#7ff0ff', '#3a3560'], ground: ['#6a5a86', '#a88fd0', '#3a2f55', '#231b38'] },
-  ...DEEP_THEMES,
+  ...DEEP_THEMES, ...SOFT_THEMES,
 };
 
 // ---------- letters, 5 high ----------
@@ -204,7 +205,7 @@ export const MAP_LAMPS: Record<string, [number, number][]> = {
   'Wreck Reef': [[100, 352], [200, 352], [300, 352], [640, 352], [760, 352], [880, 352], [120, 247], [640, 240]],
   'Frost Station': [[110, 387], [220, 387], [120, 282], [525, 380], [640, 380], [545, 275], [870, 380]],
   'Red Canyon': [[60, 400], [130, 400], [200, 400], [940, 407], [1000, 407], [1080, 407], [980, 302], [1050, 302], [520, 400], [610, 400]],
-  ...DEEP_LAMPS,
+  ...DEEP_LAMPS, ...SOFT_LAMPS,
   'Neon Market': [[60, 307], [140, 307], [660, 307], [750, 307], [270, 362], [545, 362], [60, 195], [740, 195]],
 };
 /** Turning wheels: middle and size. */

@@ -137,7 +137,7 @@ export function freight(g: CanvasRenderingContext2D, x: number, y: number, w: nu
 export const room = (map: number) => canvas(MAPS[map].w, MAPS[map].h, g => {
   const m = MAPS[map], t = themeOf(map); if (t) BACKS[m.name]?.(g, m); else if (map === PRACTICE) practiceBack(g); else craneBack(g, m);
   for (const b of m.ladders) { R(g, b.x, b.y - 8, 2, b.h + 8, '#ffc62e'); R(g, b.x + b.w - 2, b.y - 8, 2, b.h + 8, '#d08a14'); for (let y = b.y + 2; y < b.y + b.h; y += 6) { R(g, b.x + 2, y, b.w - 4, 2, '#ffc62e'); R(g, b.x + 2, y + 2, b.w - 4, 1, '#7a4f0a'); } }
-  if (t) { for (const b of m.solids) drawSolid(g, b, m, t); for (const b of m.platforms) thinFloor(g, b, t); drawHatches(g, m); DECOR[m.name]?.(g); for (const [x, y] of LAMPS[map]) lamp(g, x, y); return; }
+  if (t) { for (const b of m.solids) drawSolid(g, b, m, t); for (const b of m.platforms) thinFloor(g, b, t); drawHatches(g, m); DECOR[m.name]?.(g, m); for (const [x, y] of LAMPS[map]) lamp(g, x, y); return; }
   for (const b of m.platforms) { R(g, b.x, b.y, b.w, b.h, '#6f7f7d'); R(g, b.x, b.y, b.w, 2, '#e9e6da'); for (let x = b.x + 4; x < b.x + b.w; x += 6) R(g, x, b.y + 3, 3, 1, '#0a1519'); }
   for (const b of m.solids) {
     if (b.look === 'deck') { deck(g, b); if (map !== PRACTICE) for (const x of [b.x, b.x + b.w - 22]) stripes(g, x, b.y + 4, 22, 5); }

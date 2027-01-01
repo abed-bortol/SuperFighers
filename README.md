@@ -1,7 +1,7 @@
 # Stormdock
 
 A fast 2D arena brawler on storm-battered sea platforms. Work in progress: right now it is
-thirteen maps and a practice room, with melee, weapons,
+eighteen maps and a practice room, with melee, weapons,
 computer fighters, teams and rounds, for up to 8 players on the same network or over the internet. See `PLAN.md` for the full plan.
 
 ## Play

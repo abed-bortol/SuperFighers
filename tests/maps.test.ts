@@ -83,7 +83,7 @@ it('elevators go up and down by themselves: jump on from below, ride, drop throu
     for (let t = 0; t < 1000; t++) { run(w, 1); expect([f.onCargo, f.mode, f.health], what).toEqual([i + 1, 'move', 100]); expect(Math.abs(f.y - loadAt(w, i)!.y)).toBeLessThan(.6); }
     const y = f.y; run(w, 2, D); run(w, 3); run(w, 2, D); run(w, 14); expect(f.onCargo === i + 1 && Math.abs(f.y - loadAt(w, i)!.y) < 1, what + ' dropped').toBe(false); expect(f.y).toBeGreaterThan(y - 30);
     explode(w, 1, -1, mid, loadAt(w, i)!.y - 10, 60, 0, true); run(w, 3); expect(w.loads[i].hp, what).toBeGreaterThan(0);
-  })); expect(n).toBe(9);
+  })); expect(n).toBe(16);
 });
 it('rolling through a passage keeps the roll, and someone held overhead comes along', () => {
   const id = MAPS.findIndex(m => m.name === 'Wind Yard'), w = at(id, 60, 560), f = w.fighters[0]; run(w, 3, L); run(w, 3); run(w, 4, L); run(w, 30, L | D); expect(f.y).toBe(350); expect(f.x).toBeLessThan(120);

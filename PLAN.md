@@ -84,6 +84,11 @@ strikes metal, and waves wash loose objects across the deck.
 11. **Midnight Clock:** inside a giant clock; its weights are the elevators
 12. **Abyss Station:** glass domes on the sea floor around one long elevator
 13. **Ember Foundry:** a foundry over a river of lava, elevators on chains
+14. **Server Room:** server cabinets with blinking lights over a pool of cooling water
+15. **Dark Mode:** inside a code editor, every floor is a line of code
+16. **Motherboard:** chips around a big processor with a turning fan
+17. **Merge Conflict:** the floors are branches, yours on the left and theirs on the right
+18. **Night Deploy:** an office of programmers at night around a glass elevator
 
 Maps 2 to 8 have wall passages: walk into one opening, come out of its partner.
 

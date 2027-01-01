@@ -1,6 +1,7 @@
 // Looks for the five arenas with elevators. All drawn here, like the rest of the game.
 import type { GameMap, Load } from '../../shared/map.ts';
 import { R, canvas, rail, stripes, windowAt } from './brush.ts';
+import { SOFT_BEHIND, SOFT_DECOR, SOFT_LIGHTS, SOFT_LOOKS, SOFT_MOVERS } from './soft.ts';
 import type { Theme } from './themes.ts';
 
 type G = CanvasRenderingContext2D; type P = [number, number];
@@ -113,7 +114,7 @@ export const BEHIND: Record<string, (g: G, m: GameMap) => void> = {
   },
 };
 /** Small things on top of the floors. */
-export const DECOR: Record<string, (g: G) => void> = {
+export const DECOR: Record<string, (g: G, m: GameMap) => void> = {
   'Crystal Deep': g => { for (const [x, y, s, c, f, u] of CRYSTALS) crystal(g, x, y, s, c, f, u); R(g, 700, 466, 160, 2, '#8d93a6'); for (let x = 700; x < 860; x += 10) R(g, x, 468, 6, 2, '#4d2f1a'); R(g, 805, 444, 44, 18, INK); R(g, 806, 445, 42, 16, '#6b7080'); R(g, 806, 445, 42, 3, '#a9adb8'); for (const x of [814, 838]) { disc(g, x, 463, 4, INK); disc(g, x, 463, 2, '#a9adb8'); } crystal(g, 820, 446, .45, BLUE); crystal(g, 836, 446, .4, GREEN, -1); },
   'Cloud Harbor': g => { rail(g, 24, 420, 40); rail(g, 806, 440, 70); rail(g, 90, 205, 60); },
   'Abyss Station': g => { for (const [x, c] of [[330, '#ff7a6b'], [574, '#ff9ce0'], [16, '#ffb05c'], [874, '#ff7a6b']] as const) for (let k = 0; k < 5; k++) { line(g, x, 480, x + (k - 2) * 7, 466 - (k % 2) * 8, c, 3); disc(g, x + (k - 2) * 7 + 1, 465 - (k % 2) * 8, 2, '#ffe8d8'); } },
@@ -143,5 +144,6 @@ interface Looks { main: string; hi: string; lo: string; rope: string; two?: bool
 const LOOKS: Record<DeepName, Looks> = {
   mine: { main: '#8a5a34', hi: '#e0b070', lo: '#4d2f1a', rope: '#c9b08a' }, sky: { main: '#b8433a', hi: '#ffb08a', lo: '#6e2420', rope: '#5a3a2a' }, clock: { main: '#c98a2c', hi: '#ffe090', lo: '#7a4f12', rope: '#e8c070', chain: true }, abyss: { main: '#d98a2c', hi: '#ffe0a0', lo: '#7a4a12', rope: '#dfe8ea' }, forge: { main: '#5a5460', hi: '#c8c0c8', lo: '#2f2a34', rope: '#a8a0a8', two: true, chain: true },
 };
+Object.assign(BEHIND, SOFT_BEHIND); Object.assign(DECOR, SOFT_DECOR); Object.assign(PLACE_LIGHTS, SOFT_LIGHTS); Object.assign(MOVERS, SOFT_MOVERS); Object.assign(LOOKS, SOFT_LOOKS);
 export const liftLooks = (m: GameMap) => LOOKS[m.theme as DeepName] ?? LOOKS.forge;
 export const liftArt = (m: GameMap, d: Load) => canvas(d.w + 2, 12, g => { const c = liftLooks(m); R(g, 0, 0, d.w + 2, 12, INK); R(g, 1, 1, d.w, 10, c.main); R(g, 1, 1, d.w, 2, c.hi); R(g, 1, 9, d.w, 2, c.lo); stripes(g, 3, 4, d.w - 4, 4); });

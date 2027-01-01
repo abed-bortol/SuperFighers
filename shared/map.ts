@@ -1,3 +1,4 @@
+import { darkMode, mergeConflict, motherboard, nightDeploy, serverRoom } from './soft.ts';
 // The arenas. Units are art pixels; y grows downwards.
 import { billboard, frostStation, neonMarket, pumpHall, redCanyon, windYard, wreckReef } from './arenas.ts';
 import { abyssStation, cloudHarbor, crystalDeep, emberFoundry, midnightClock } from './depths.ts';
@@ -13,7 +14,7 @@ export type Load = Box & { top: number; swing: number; speed: number; phase?: nu
 export type Breakable = Box & { drum?: boolean; loot?: number };
 export interface Start { x: number; y: number; face?: 1 | -1 }
 export interface GameMap {
-  name: string; theme: 'storm' | 'yard' | 'city' | 'pump' | 'reef' | 'frost' | 'canyon' | 'neon' | 'mine' | 'sky' | 'clock' | 'abyss' | 'forge'; w: number; h: number; sea: number;
+  name: string; theme: 'storm' | 'yard' | 'city' | 'pump' | 'reef' | 'frost' | 'canyon' | 'neon' | 'mine' | 'sky' | 'clock' | 'abyss' | 'forge' | 'rack' | 'code' | 'chip' | 'branch' | 'office'; w: number; h: number; sea: number;
   /** Online places, one for each of the 8 players. */
   starts: Start[];
   /** Where the second fighter stands when playing on one computer. */
@@ -124,7 +125,7 @@ const craneDeck: GameMap = {
 /** The practice room is only for trying things out: matches need a map where everyone can reach everyone. */
 export const arenaFor = (map: number) => map === PRACTICE ? CRANE_DECK : map;
 export const PRACTICE = 0, CRANE_DECK = 1;
-export const MAPS: GameMap[] = [practice, craneDeck, windYard, billboard, pumpHall, wreckReef, frostStation, redCanyon, neonMarket, crystalDeep, cloudHarbor, midnightClock, abyssStation, emberFoundry];
+export const MAPS: GameMap[] = [practice, craneDeck, windYard, billboard, pumpHall, wreckReef, frostStation, redCanyon, neonMarket, crystalDeep, cloudHarbor, midnightClock, abyssStation, emberFoundry, serverRoom, darkMode, motherboard, mergeConflict, nightDeploy];
 /** Instead of a map number: another map for every round. */
 export const RANDOM_MAP = -1;
 /** Any map for a round, but not the one just played. */
