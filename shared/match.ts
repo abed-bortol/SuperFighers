@@ -22,7 +22,7 @@ export interface Match {
   /** Chosen before the match: does the water rise after a minute? */
   rise: boolean;
   /** Another map every round. Only known where the real match runs. */
-  random?: boolean;
+  random?: boolean; /** Only these maps, or all when it is empty. */ pool?: number[];
   /** Lightning: where, and the ticks until it strikes. Below 0 it has just struck. */
   bolt?: { x: number; y: number; t: number };
 }
@@ -39,14 +39,14 @@ export const seaOf = (w: World) => mapOf(w).sea - (w.match?.tide ?? 0);
 export const standing = (f: Fighter) => f.active && f.mode !== 'ko' && f.health > 0;
 
 /** `teams` as in Match, one entry for each place. */
-export function newMatch(map: number, teams: number[], goal: number, rise = false, dice = 1, random = false): World {
+export function newMatch(map: number, teams: number[], goal: number, rise = false, dice = 1, random = false, pool: number[] = []): World {
   const w: World = { tick: 0, fighters: [], ...freshRoom(map, dice) };
-  w.match = { phase: READY, t: 0, round: 0, goal, teams, wins: teams.map(() => 0), winner: 0, tide: 0, rise, random };
+  w.match = { phase: READY, t: 0, round: 0, goal, teams, wins: teams.map(() => 0), winner: 0, tide: 0, rise, random, pool };
   nextRound(w); return w;
 }
 /** Everyone back in, spread over the map, team mates close to each other. */
 export function nextRound(w: World) {
-  const m = w.match!, id = m.random && m.round ? randomArena(w.map, chance(w.dice, 31)) : w.map, map = MAPS[id], tick = w.tick; Object.assign(w, freshRoom(id, w.dice), { tick });
+  const m = w.match!, id = m.random && m.round ? randomArena(w.map, chance(w.dice, 31), m.pool) : w.map, map = MAPS[id], tick = w.tick; Object.assign(w, freshRoom(id, w.dice), { tick });
   Object.assign(m, { phase: READY, t: 0, round: m.round + 1, winner: 0, tide: 0, bolt: undefined });
   const inside = m.teams.map((t, i) => ({ t, i })).filter(p => p.t >= 0).sort((a, b) => sideOf(m, a.i) - sideOf(m, b.i)), starts = [...map.starts].sort((a, b) => a.x - b.x);
   w.fighters = m.teams.map(() => ({ ...newFighter(starts[0].x, starts[0].y), active: false }));

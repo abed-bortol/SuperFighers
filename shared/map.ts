@@ -129,4 +129,8 @@ export const MAPS: GameMap[] = [practice, craneDeck, windYard, billboard, pumpHa
 /** Instead of a map number: another map for every round. */
 export const RANDOM_MAP = -1;
 /** Any map for a round, but not the one just played. */
-export const randomArena = (last: number, roll = Math.random()) => { const all = MAPS.map((_, i) => i).filter(i => i !== PRACTICE && i !== last); return all[Math.floor(roll * all.length)]; };
+export const randomArena = (last: number, roll = Math.random(), pool: number[] = []) => { const all = pool.length ? pool : MAPS.map((_, i) => i).filter(i => i !== PRACTICE), others = all.filter(i => i !== last), from = others.length ? others : all; return from[Math.floor(roll * from.length)]; };
+/** The fewest maps somebody can select to draw from. */
+export const FEWEST = 2;
+/** A list of selected maps from a browser or its memory, cleaned up. Empty means all maps. */
+export const poolOf = (list: unknown): number[] => { const all = Array.isArray(list) ? MAPS.map((_, i) => i).filter(i => i !== PRACTICE && list.slice(0, 99).includes(i)) : []; return all.length < FEWEST ? [] : all; };

@@ -205,6 +205,12 @@ describe('online', () => {
     });
     expect(f.health).toBeGreaterThan(42); expect(wrong).toBe(0); expect(hits).toBe(2); expect(most).toBeLessThan(.45); // a flash would start at .5
   }, 12000);
+  it('random from selected maps: the room maker selects, everyone sees it, and every round is on one of them', async () => {
+    const g = await serve(1), a = await join(g.port), b = await join(g.port), say = (n: typeof a, m: unknown) => n.ws.send(JSON.stringify(m)), pool = [2, 14, 17]; await wait(60);
+    say(b, { t: 'map', m: RANDOM_MAP, pool }); await wait(60); expect([a.net.random, a.net.pool]).toEqual([false, []]); say(a, { t: 'map', m: RANDOM_MAP, pool: [17, 2, 14, 0, 'x', 500] }); await wait(60); expect([a.net.pool, b.net.pool, b.net.random]).toEqual([pool, pool, true]);
+    say(a, { t: 'start' }); await wait(80); const w = g.world, seen = new Set([w.map]); for (let i = 0; i < 6; i++) { const last = w.map; Object.assign(w.match!, { phase: ROUND_OVER, t: 9999, wins: w.match!.wins.map(() => 0) }); await wait(90); expect(pool).toContain(w.map); expect(w.map).not.toBe(last); expect(b.net.world!.map).toBe(w.map); seen.add(w.map); } expect(seen.size).toBeGreaterThan(1);
+    say(a, { t: 'stop' }); await wait(60); say(a, { t: 'map', m: RANDOM_MAP }); await wait(60); expect([b.net.random, b.net.pool]).toEqual([true, []]); say(a, { t: 'map', m: RANDOM_MAP, pool }); say(a, { t: 'map', m: 5 }); await wait(60); expect([b.net.random, b.net.pool, g.world.map]).toEqual([false, [], 5]);
+  });
   it('with a random map every match and round is on another map, until the room maker picks one', async () => {
     const g = await serve(), a = await join(g.port), b = await join(g.port), say = (p: typeof a, m: object) => p.ws.send(JSON.stringify(m)); await wait(80);
     say(b, { t: 'map', m: RANDOM_MAP }); await wait(60); expect(a.net.random).toBe(false); say(a, { t: 'map', m: RANDOM_MAP }); await wait(60); expect([a.net.random, b.net.random]).toEqual([true, true]);

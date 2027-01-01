@@ -6,7 +6,7 @@ import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
 /** How many fighters there are to pick from. */
 export const CREWS = 20;
-export const VERSION = 66;
+export const VERSION = 67;
 export const MAX_PLAYERS = 8;
 /** Ticks between two pictures of the game: 60 a second at home, 30 on the internet, where the server is small. */
 export const EVERY = { home: 1, hosted: 2 };
@@ -31,7 +31,7 @@ export type ToServer =
   | { t: 'join'; v: number; crew: number; room: string; key: string } // no room: open a new one. The key gets you your own place back
   | { t: 'in'; s: number; b: number[]; v: number } // inputs for ticks s, s+1, ..., and which tick the others were drawn at
   | { t: 'crew'; c: number }
-  | { t: 'map'; m: number } // play on another map, for everyone, or RANDOM_MAP
+  | { t: 'map'; m: number; pool?: number[] } // play on another map, for everyone, or RANDOM_MAP, and then from which maps
   | { t: 'seat'; i: number; s: Partial<Seat> } // your own team, or a computer fighter in a free place
   | { t: 'goal'; n: number }
   | { t: 'rise'; on: boolean } // rising water
@@ -41,7 +41,7 @@ export type ToServer =
 export type ToClient =
   | { t: 'hi'; i: number; room: string }
   | { t: 'no'; why: 'full' | 'version' | 'room' | 'busy' | 'moved' | 'slow' }
-  | { t: 'who'; p: Seat[]; goal: number; rise: boolean; host: number; random: boolean } // one seat for each place, which one made the room, and if every round gets another map
+  | { t: 'who'; p: Seat[]; goal: number; rise: boolean; host: number; random: boolean; pool: number[] } // one seat for each place, which one made the room, if every round gets another map, and from which ones
   | { t: 's'; k: number; m: number; a: number; b: PackedMatch | 0; g: number; f: number[][]; r: number[][][] } // tick, map, last input used, broken glass bits, fighters, the rest of the room
   | { t: 'd'; a: number; d: Change } // the same as 's', but only what changed since the one before
   | { t: 'said'; text: string } // the answer to a command

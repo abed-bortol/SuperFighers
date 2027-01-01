@@ -1,6 +1,6 @@
 import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
-import { CRANE_DECK, MAPS, RANDOM_MAP, arenaFor, randomArena, type Box } from '../../shared/map.ts';
+import { CRANE_DECK, MAPS, RANDOM_MAP, arenaFor, poolOf, randomArena, type Box } from '../../shared/map.ts';
 import { ESCAPE, STRIKES } from '../../shared/melee.ts';
 import { BLINKS, GUN_OUT, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, TAKE_REACH, itemName } from '../../shared/weapons.ts';
 import { type Prop, FLIES, HELD, burnedOut, inPieces, itemNear, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
@@ -107,6 +107,9 @@ const readInput = (p: 0 | 1) => { let b = tapped[p]; tapped[p] = 0; if (!p || se
 // ---------- drawing ----------
 const wanted = store.get('stormdock-map');
 let played = -1; // the map of the last match
+const maps = (name: string) => { try { return poolOf(JSON.parse(store.get(name) ?? '[]')); } catch { return []; } };
+/** The selected maps a random one is drawn from, empty for all; and the last selection, to begin with the next time. */
+let drawn = maps('stormdock-pool'), selected = maps('stormdock-selected');
 let random = wanted === String(RANDOM_MAP), arena = wanted !== null && MAPS[+wanted] ? +wanted : CRANE_DECK; // the map to use on this computer
 /** Other weapons every time. */
 const luck = () => Math.floor(Math.random() * 1e9);
@@ -589,11 +592,11 @@ function render(now: number, alpha: number, dt: number) {
 }
 
 // ---------- menu, results and calls ----------
-const state = (): MenuState => link ? { seats: link.game.seats, goal: link.game.goal, rise: link.game.rise, map: link.game.random ? RANDOM_MAP : arenaFor(world.map), me: link.game.me, online: true, running: !!world.match, room: link.room, host: link.game.host } : { seats, goal, rise, map: random ? RANDOM_MAP : arenaFor(arena), me: 0, online: false, running: playing === 'match', host: 0 };
-function chooseMap(i: number) { if (link) { if (isBoss(state()) && (link.game.random || world.map !== i)) link.say({ t: 'map', m: i }); } else { store.set('stormdock-map', String(i)); random = i === RANDOM_MAP; if (random) { menuKey = ''; return; } arena = i; const was = playing; goLocal(); playing = was === 'practice' ? was : 'menu'; } }
+const state = (): MenuState => link ? { seats: link.game.seats, goal: link.game.goal, rise: link.game.rise, map: link.game.random ? RANDOM_MAP : arenaFor(world.map), pool: link.game.pool, me: link.game.me, online: true, running: !!world.match, room: link.room, host: link.game.host } : { seats, goal, rise, map: random ? RANDOM_MAP : arenaFor(arena), pool: drawn, me: 0, online: false, running: playing === 'match', host: 0 };
+function chooseMap(i: number, from: number[] = []) { if (from.length) { selected = from; store.set('stormdock-selected', JSON.stringify(from)); } if (link) { if (isBoss(state()) && (link.game.random || world.map !== i)) link.say({ t: 'map', m: i, pool: from }); } else { drawn = from; store.set('stormdock-pool', JSON.stringify(from)); store.set('stormdock-map', String(i)); random = i === RANDOM_MAP; if (random) { menuKey = ''; return; } arena = i; const was = playing; goLocal(); playing = was === 'practice' ? was : 'menu'; } }
 function startMatch() {
   if (link) { link.say({ t: 'start' }); return; } if (notReady(seats)) return;
-  arena = random ? randomArena(played) : arenaFor(arena); played = arena; world = newMatch(arena, seats.map(s => s.kind ? s.team : -1), goal, rise, luck(), random); here = -1; seenRound = 0; playing = 'match'; paused = false; two = false; menuKey = ''; down.clear();
+  arena = random ? randomArena(played, undefined, drawn) : arenaFor(arena); played = arena; world = newMatch(arena, seats.map(s => s.kind ? s.team : -1), goal, rise, luck(), random, drawn); here = -1; seenRound = 0; playing = 'match'; paused = false; two = false; menuKey = ''; down.clear();
   brains.clear(); seats.forEach((s, i) => { if (s.kind >= BOT) brains.set(i, newBrain(s.kind - BOT)); }); $('hint').hidden = true;
 }
 function toMenu() { if (link) { if (world.match && !isBoss(state())) return; if (world.match) link.say({ t: 'stop' }); lobby = true; } else { goLocal(); playing = 'menu'; } menuKey = ''; }
@@ -602,21 +605,21 @@ const openKeys = () => { sheet = 'keys'; keyNote = ''; waiting = undefined; };
 function overlay() {
   const box = $('menu'), m = world.match, st = state(), open = link ? lobby && !m : playing === 'menu', ready = !link || (link.game.me >= 0 && st.seats.length > 0);
   const boss = isBoss(st); $('fresh').hidden = !!link || playing !== 'practice'; $('to-menu').hidden = !boss && !!m; // it would end the match for everyone
-  const base = m?.phase === MATCH_OVER ? 'over' + m.winner + st.host + JSON.stringify(st.seats) : paused ? 'pause' : entry && !link && playing === 'menu' ? 'entry' + said : open && ready && link && invite ? 'invite' + link.room + lanPick + st.me + JSON.stringify(st.seats) : open && ready ? 'menu' + st.map + st.goal + st.rise + st.online + st.me + '/' + st.host + JSON.stringify(st.seats) : 'none';
+  const base = m?.phase === MATCH_OVER ? 'over' + m.winner + st.host + JSON.stringify(st.seats) : paused ? 'pause' : entry && !link && playing === 'menu' ? 'entry' + said : open && ready && link && invite ? 'invite' + link.room + lanPick + st.me + JSON.stringify(st.seats) : open && ready ? 'menu' + st.map + '/' + st.pool + '/' + st.goal + st.rise + st.online + st.me + '/' + st.host + JSON.stringify(st.seats) : 'none';
   if (base === 'none' || base.startsWith('over') || (sheet === 'maps' && !boss)) { sheet = ''; waiting = undefined; }
   const key = sheet ? `sheet ${sheet} ${st.map} ${keyTurn}` : base;
   if (key !== menuKey) {
     menuKey = key;
     if (key === 'none') { box.hidden = true; box.replaceChildren(); }
     else if (sheet === 'keys') drawKeys(box, book, waiting, keyNote, sound, { on: fancy(), can: !!post, slow: tooSlow && !choice, set: v => { choice = v ? 'on' : 'off'; store.set('stormdock-effects', choice); keyTurn++; } }, { pick: w => { waiting = w; keyNote = ''; keyTurn++; }, reset: () => { book.reset(); waiting = undefined; keyNote = 'The standard keys are back.'; keyTurn++; tellKeys(); }, done: () => { sheet = ''; waiting = undefined; } });
-    else if (sheet === 'maps') drawMaps(box, st.map, i => { sheet = ''; chooseMap(i); if (!i) { if (link) lobby = false; else playing = 'practice'; menuKey = ''; } }, () => { sheet = ''; });
+    else if (sheet === 'maps') drawMaps(box, st, selected, (i, from) => { sheet = ''; chooseMap(i, from); if (!i) { if (link) lobby = false; else playing = 'practice'; menuKey = ''; } }, () => { sheet = ''; });
     else if (key.startsWith('entry')) drawEntry(box, said, { create: () => goOnline(), join: goOnline, alone: () => { entry = false; menuKey = ''; showMode(); }, keys: openKeys });
     else if (key.startsWith('invite')) drawInvite(box, link!.room, inviteLinks(link!.room, lan), lanPick, st.seats, st.me, { pick: i => { lanPick = i; }, done: () => { invite = false; } });
     else if (key === 'pause') drawPause(box, () => { paused = false; menuKey = ''; }, startMatch, openKeys, toMenu);
     else if (m?.phase === MATCH_OVER) drawResults(box, m, st, startMatch, toMenu);
     else drawMenu(box, st, {
       seat: (i, s) => { if (link) { link.say({ t: 'seat', i, s }); if (i === link.game.me && s.crew !== undefined) pickCrew(s.crew); return; } Object.assign(seats[i], s); saveSeats(); if (!i && s.crew !== undefined) pickCrew(s.crew); menuKey = ''; },
-      goal: n => { if (link) link.say({ t: 'goal', n }); else { goal = n; saveSeats(); menuKey = ''; } }, rise: on => { if (link) link.say({ t: 'rise', on }); else { rise = on; saveSeats(); menuKey = ''; } }, map: chooseMap, start: startMatch,
+      goal: n => { if (link) link.say({ t: 'goal', n }); else { goal = n; saveSeats(); menuKey = ''; } }, rise: on => { if (link) link.say({ t: 'rise', on }); else { rise = on; saveSeats(); menuKey = ''; } }, map: i => chooseMap(i), start: startMatch,
       walk: () => { if (link) lobby = false; else { goLocal(); playing = 'practice'; } menuKey = ''; $('hint').hidden = false; }, leave: toMenu, invite: () => { invite = true; }, maps: () => { sheet = 'maps'; }, keys: openKeys,
     });
   }

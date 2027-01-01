@@ -1,7 +1,7 @@
 import { CREW, CUTS } from '../client/src/fighters.ts';
 import { describe, expect, it } from 'vitest';
 import { explode, loadAt, walls } from '../shared/arms.ts';
-import { type Hatch, MAPS, type Box, type GameMap, PRACTICE, randomArena } from '../shared/map.ts';
+import { type Hatch, MAPS, type Box, type GameMap, PRACTICE, poolOf, randomArena } from '../shared/map.ts';
 import { hurt, Btn, newFighter, newWorld, step, type World } from '../shared/sim.ts';
 
 const { left: L, right: R, up: U, down: D } = Btn;
@@ -145,6 +145,10 @@ it('a fighter dropped by a box beside a passage never stays stuck in it', () => 
   }
 });
 
+it('random from selected maps: only those, never the same twice in a row, and a broken list means all maps', () => {
+  const pool = [3, 9, 15]; for (const last of [-1, 2, ...pool]) { const got = new Set(Array.from({ length: 100 }, (_, i) => randomArena(last, i / 100, pool))); expect([...got].sort((a, b) => a - b)).toEqual(pool.filter(i => i !== last)); }
+  expect(poolOf([15, 3, 3, 0, -1, 99, 2.5, '4', null])).toEqual([3, 15]); for (const bad of [undefined, null, 'x', 7, {}, [], [3], [0, 3], [99, 98]]) expect(poolOf(bad)).toEqual([]);
+});
 it('a random map is never the practice room or the map just played, and every other map comes up', () => {
   for (const last of [-1, ...MAPS.keys()]) {
     const got = new Set(Array.from({ length: 200 }, (_, i) => randomArena(last, i / 200))); expect(got.has(PRACTICE)).toBe(false); expect(got.has(last)).toBe(false);

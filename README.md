@@ -35,7 +35,7 @@ Hits count where the target was on the screen of the attacker, up to a quarter o
 
 ## Matches
 
-In the lobby, use the arrows beside a fighter to change it and click the map picture to see all maps. **Random map** gives every round another map.
+In the lobby, use the arrows beside a fighter to change it and click the map picture to see all maps. **Random map** gives every round another map. With **Select maps** you tick the maps you like, and the random ones come only from those.
 Choose who takes each place (you, a second player on this keyboard, or a computer
 fighter), the teams, the map and how many rounds win. Online, the person who made the room
 sets the map, the rounds, the water and the computer fighters, and starts the match; everyone picks
