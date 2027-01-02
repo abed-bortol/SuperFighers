@@ -68,6 +68,18 @@ describe('online', () => {
     });
     expect(seen).toBeGreaterThan(250); expect(far).toBeLessThan(3); expect(high - low).toBeGreaterThan(35); expect(a.net.fixes - from).toBeLessThan(3); expect(g.world.fighters[0].health).toBe(100);
   }, 9000);
+  it('powers online: the room maker switches them on, and with delay both see the same dash, ice and hack', async () => {
+    const g = await serve(MAPS.findIndex(m => m.name === 'Night Deploy')), a = await join(g.port, 60), b = await join(g.port, 60), say = (n: typeof a, m: unknown) => n.ws.send(JSON.stringify(m)); await wait(400);
+    say(b, { t: 'powers', on: true }); await wait(150); expect(a.net.powers).toBe(false); say(a, { t: 'crew', c: 21 }); say(b, { t: 'crew', c: 16 }); say(a, { t: 'powers', on: true }); await wait(200); expect([a.net.powers, b.net.powers]).toEqual([true, true]);
+    say(a, { t: 'start' }); await wait(300); const w = g.world, [f, o] = w.fighters; w.match!.phase = 1; w.match!.t = 0; w.items = []; expect([f.power, o.power]).toEqual([1, 3]);
+    const fl = { x: 130, y: 480 }; w.props.forEach(p => { p.hp = 0; });
+    Object.assign(f, { x: fl.x + 20, y: fl.y, face: 1, charge: 100, vx: 0, vy: 0, grounded: true }); Object.assign(o, { x: fl.x + 90, y: fl.y, face: -1, charge: 100, vx: 0, vy: 0, grounded: true }); await wait(350);
+    const G = Btn.block, tap = (i: number) => i < 3 || (i > 5 && i < 9) ? G : 0, seen = { dash: 0, zap: 0, ice: 0, mine: 0 }; await play(500, (_, now) => { for (const n of [a, b]) { n.net.tick(0); n.net.frame(now, 1); } }); const before = a.net.fixes; Object.assign(f, { charge: 100 }); Object.assign(o, { charge: 100 });
+    await play(1500, (i, now) => { a.net.tick(tap(i)); b.net.tick(0); const sa = a.net.frame(now, 1), sb = b.net.frame(now, 1); if (sa.find(q => q.slot === 0)?.f.mode === 'power') seen.mine++; const q = sb.find(q => q.slot === 0); if (q?.f.mode === 'power' && q.f.power === 1) seen.dash++; if (sb.find(q => q.slot === 1)?.f.zap) seen.zap++; });
+    expect(f.x).toBeGreaterThan(fl.x + 150); expect(o.health).toBe(84); expect(Math.min(seen.mine, seen.dash, seen.zap)).toBeGreaterThan(8); expect(a.net.fixes - before).toBeLessThan(4);
+    Object.assign(f, { x: fl.x + 90, vx: 0, vy: 0, mode: 'move' }); Object.assign(o, { x: fl.x + 20, face: 1, charge: 100, vx: 0, vy: 0, mode: 'move', stun: 0 }); await wait(300); b.net.tick(0);
+    await play(1300, (i, now) => { b.net.tick(tap(i)); a.net.tick(Btn.left); const q = a.net.frame(now, 1).find(q => q.slot === 0); b.net.frame(now, 1); if (q?.f.mode === 'ice') seen.ice++; }); expect(seen.ice).toBeGreaterThan(25);
+  }, 12000);
   it('coming back online: both see the old body with the same look and the new fighter, with delay', async () => {
     const g = await serve(1), a = await join(g.port, 60), b = await join(g.port, 60), c = await join(g.port, 60); await wait(400); b.ws.send(JSON.stringify({ t: 'crew', c: 4 })); await wait(150); a.ws.send(JSON.stringify({ t: 'start' })); await wait(300); g.world.match!.phase = 1; g.world.match!.t = 0;
     const o = g.world.fighters[1]; hurt(g.world, o, 999, 1); await wait(900); const x = o.x, before = b.net.fixes; b.ws.send(JSON.stringify({ t: 'cheat', c: 'revive' })); let n = 0, both = 0, off = 0;

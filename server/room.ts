@@ -4,6 +4,7 @@ import { freshRoom, spotOf, type Spot } from '../shared/arms.ts';
 import { MAPS, RANDOM_MAP, arenaFor, poolOf, randomArena } from '../shared/map.ts';
 import { DEFAULT_TUNING, leave, newFighter, step, type World } from '../shared/sim.ts';
 import { botInput, newBrain, type Brain } from '../shared/bots.ts';
+import { powerOf } from '../shared/powers.ts';
 import { cheat } from '../shared/cheats.ts';
 import { MATCH_OVER, newMatch, sideOf } from '../shared/match.ts';
 import { BOT, CREWS, EMPTY, GOALS, MAX_PLAYERS, PERSON, asList, changes, notReady, packWorld, type Seat, type ToClient } from '../shared/protocol.ts';
@@ -27,12 +28,14 @@ const luck = () => Math.floor(Math.random() * 1e9);
 export type Room = ReturnType<typeof newRoom>;
 export function newRoom(code: string, map: number, every = 1) {
   const WAIT_FOR = every + 1; // inputs kept in hand to hide small delivery gaps
-  let { starts } = MAPS[map], changed = 0, played = -1, goal = 2, rise = false, random = false, pool: number[] = [], host = -1, emptySince = Date.now();
+  let { starts } = MAPS[map], changed = 0, played = -1, goal = 2, rise = false, random = false, pool: number[] = [], powers = false, host = -1, emptySince = Date.now();
   const players = new Map<number, Player>(), brains = new Map<number, Brain>();
   const nobody = (i: number): Seat => ({ kind: EMPTY, crew: i % CREWS, team: 0 }), seats = Array.from({ length: MAX_PLAYERS }, (_, i) => nobody(i));
   const world: World = { tick: 0, ...freshRoom(map, luck()), fighters: starts.map(p => ({ ...newFighter(p.x, p.y), active: false })) };
   const here = () => [...players.values()].filter(p => !p.lost);
-  const who = () => { for (const p of here()) send(p.ws, { t: 'who', p: seats, goal, rise, host, random, pool }); };
+  const who = () => { for (const p of here()) send(p.ws, { t: 'who', p: seats, goal, rise, host, random, pool, powers }); };
+  /** What each place can do, and in a match only when powers are on. */
+  const able = () => seats.map(s => powers && s.kind ? powerOf(s.crew) : 0);
   /** Back to walking around freely, without a match. */
   const free = () => { brains.clear(); Object.assign(world, freshRoom(map, luck()), { match: undefined, fighters: starts.map((p, i) => ({ ...newFighter(p.x, p.y), face: p.face ?? 1, active: players.has(i) })) }); };
 
@@ -49,6 +52,7 @@ export function newRoom(code: string, map: number, every = 1) {
     seats[slot] = { kind: PERSON, crew: crewId(crew), team: seats[slot].team }; brains.delete(slot);
     if (!world.match) world.fighters[slot] = { ...newFighter(starts[slot].x, starts[slot].y), face: starts[slot].face ?? 1 };
     else if (taken) { if (!world.match.teams[slot]) world.match.wins[slot] = 0; } else world.match.teams[slot] = 0; // in from the next round
+    if (world.match) world.match.powers = able();
     send(ws, { t: 'hi', i: slot, room: code }); who(); return me;
   }
 
@@ -61,7 +65,7 @@ export function newRoom(code: string, map: number, every = 1) {
       if (!m.goal && new Set(m.teams.flatMap((t, i) => t < 0 ? [] : [sideOf(m, i)])).size < 2) free(); // nobody left to play against, and it would never end
     }
     who();
-    if (!players.size) { free(); seats.forEach((_, i) => { seats[i] = nobody(i); }); goal = 2; rise = false; random = false; pool = []; emptySince = Date.now(); } // an empty room is a fresh room
+    if (!players.size) { free(); seats.forEach((_, i) => { seats[i] = nobody(i); }); goal = 2; rise = false; random = false; pool = []; powers = false; emptySince = Date.now(); } // an empty room is a fresh room
   }
   /** The connection broke: the fighter stands still and the place waits. */
   function lose(me: Player) { me.lost = Date.now(); me.held = 0; me.queue = []; seats[me.slot].away = true; who(); }
@@ -70,7 +74,7 @@ export function newRoom(code: string, map: number, every = 1) {
 
   function message(me: Player, m: any) {
     const boss = me.slot === host; // only who made the room changes the settings and the computer fighters
-    if (m.t === 'crew') { seats[me.slot].crew = crewId(m.c); who(); }
+    if (m.t === 'crew') { seats[me.slot].crew = crewId(m.c); if (world.match) world.match.powers = able(); who(); }
     else if (m.t === 'seat' && !world.match && range(m.i, MAX_PLAYERS - 1) && m.s && typeof m.s === 'object') {
       const s = seats[m.i], own = m.i === me.slot; if (!own && (!boss || s.kind === PERSON)) return; // people choose their own fighter and team
       if (range(m.s.team, 4)) s.team = m.s.team; if (range(m.s.crew, CREWS - 1)) s.crew = m.s.crew;
@@ -79,9 +83,10 @@ export function newRoom(code: string, map: number, every = 1) {
     } else if (m.t === 'cheat' && typeof m.c === 'string') send(me.ws, { t: 'said', text: cheat(world, m.c, me.slot) });
     else if (m.t === 'goal' && boss && !world.match && GOALS.includes(m.n)) { goal = m.n; who(); }
     else if (m.t === 'rise' && boss && !world.match && typeof m.on === 'boolean') { rise = m.on; who(); }
+    else if (m.t === 'powers' && boss && !world.match && typeof m.on === 'boolean') { powers = m.on; who(); }
     else if (m.t === 'start' && boss && (!world.match || world.match.phase === MATCH_OVER)) {
       if (notReady(seats, 2)) return; brains.clear(); seats.forEach((s, i) => { if (s.kind >= BOT) brains.set(i, newBrain(s.kind - BOT)); });
-      map = random ? randomArena(played, undefined, pool) : arenaFor(map); played = map; starts = MAPS[map].starts; const { tick } = world; Object.assign(world, newMatch(map, seats.map(s => s.kind ? s.team : -1), goal, rise, luck(), random, pool), { tick }); who();
+      map = random ? randomArena(played, undefined, pool) : arenaFor(map); played = map; starts = MAPS[map].starts; const { tick } = world; Object.assign(world, newMatch(map, seats.map(s => s.kind ? s.team : -1), goal, rise, luck(), random, pool, able()), { tick }); who();
     } else if (m.t === 'stop' && boss && world.match) { free(); who(); }
     else if (m.t === 'map' && boss && (!world.match || world.match.phase === MATCH_OVER) && (m.m === RANDOM_MAP || Number.isInteger(m.m) && MAPS[m.m])) {
       if (m.m === RANDOM_MAP || m.m === map) { random = m.m === RANDOM_MAP; pool = random ? poolOf(m.pool) : []; who(); return; }
@@ -121,6 +126,7 @@ export function newRoom(code: string, map: number, every = 1) {
     const inputs = world.fighters.map(() => 0);
     for (const p of now) inputs[p.slot] = nextInput(p);
     for (const [i, b] of brains) inputs[i] = botInput(world, i, b);
+    if (!world.match) for (const p of now) world.fighters[p.slot].power = powerOf(seats[p.slot].crew); // warming up: everyone can try theirs
     step(world, inputs, DEFAULT_TUNING, undefined, (i, j) => {
       const v = players.get(i)?.sees; if (!v || v >= world.tick - 1) return; // computers see everyone where they are
       return past.find(p => p.tick >= Math.max(v, world.tick - LOOK_BACK))?.at[j];

@@ -41,8 +41,25 @@ fighter), the teams, the map and how many rounds win. Online, the person who mad
 sets the map, the rounds, the water and the computer fighters, and starts the match; everyone picks
 their own fighter and team. When that person leaves, the next one takes over. A match needs at least two people;
 computer fighters can fill the other places. The last fighter or team standing wins the round.
-With "Rising water" on, the water comes up after a minute. "Endless rounds" goes on until you leave through the menu. Hold Tab for
+With "Powers" on, some fighters have a special power, see below. With "Rising water" on, the water comes up after a minute. "Endless rounds" goes on until you leave through the menu. Hold Tab for
 the leaderboard: every round won is a point. Esc pauses when you play on one computer.
+
+## Special powers
+
+Switch them on in the lobby, or try them in Practice. The thin third bar on your card fills up in 25 seconds, and faster when you
+hit or get hit. When it is full, **press block twice quickly**. Without an enemy it could reach, the bar is kept. No power
+kills from full health, a raised guard or a good roll stops most of them, and team mates are left alone (but fire burns everyone).
+
+| Fighter | Power |
+|---|---|
+| Ultimate Hadi | Lightning dash: flies through everyone in the way |
+| Hadi | Hack: the gun of the nearest enemy stops for 3 seconds |
+| Abed Ice | Freeze: the enemy ahead turns to ice for a second and a half |
+| Abed Fire | Fire wave: fire runs along the floor |
+| Abed Dark | Shadow step: comes out behind the nearest enemy and hits |
+| Boris | Ground slam: everyone near falls |
+
+The other fighters get theirs later.
 
 ## Controls
 
@@ -56,6 +73,7 @@ the same keyboard, and has the volume and the switch for the sound. There is no 
 | S | Crouch and stand still; while running, roll; while sprinting, dive, also in the air. Guns cannot hit you in a dive. Tap twice to drop through a thin floor |
 | F | Punch, punch, kick; flying kick in the air. S + F on glass breaks it under you |
 | G | Block; G + F lifts someone: walk with them, F throws, G puts them down. Carried yourself? Press the keys shown, in order |
+| G, G | Special power, when its bar is full (see below) |
 | G + F at a wooden box or fuel drum | Lift it: walk with it, F throws, W + F throws up, G puts it down. Drums explode where they land |
 | F at somebody who is out | Kicks the body away |
 | G + F at somebody who is out | Lift the body and carry it: F throws it at someone, W + F throws up, G puts it down. A dive cannot take it along |

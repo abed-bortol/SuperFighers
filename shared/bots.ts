@@ -4,6 +4,7 @@ import { seaOf, mates, standing, FIGHT, TIDE_AT } from './match.ts';
 import { navOf, routes, type Edge, type Spot } from './nav.ts';
 import { ESCAPE, STRIKES } from './melee.ts';
 import { Btn, HALF, heightOf, type Fighter, type World } from './sim.ts';
+import { DASH, FREEZE, FULL, HACK, SLAM, STEP, WAVE, dashLength, ready } from './powers.ts';
 import * as W from './weapons.ts';
 
 export const LEVELS = ['Easy', 'Normal', 'Hard'];
@@ -23,10 +24,12 @@ export interface Brain {
   skip: number; bad: number; sulk: number; same: number; at: number;
   /** Stepping back for a run-up. */
   back: boolean;
+  /** Pressing block twice for the special power: ticks left of it, which way to look, and the wait before thinking about it again. */
+  tap: number; side: number; rest: number;
   /** Ticks left of simply walking away from where we are stuck, to the right or (below 0) to the left. */
   off: number;
 }
-export const newBrain = (level: number): Brain => ({ map: -1, level, path: [], think: 0, foe: -1, fire: 40, hit: 0, aim: 0, low: 0, sprint: 0, roll: 0, stuck: 0, x: 0, y: 0, dodge: 0, key: 0, pause: 0, begun: -1, want: -1, skip: -1, bad: -1, sulk: 0, same: 0, at: -1, back: false, off: 0 });
+export const newBrain = (level: number): Brain => ({ map: -1, level, path: [], think: 0, foe: -1, fire: 40, hit: 0, aim: 0, low: 0, sprint: 0, roll: 0, stuck: 0, x: 0, y: 0, dodge: 0, key: 0, pause: 0, begun: -1, want: -1, skip: -1, bad: -1, sulk: 0, same: 0, at: -1, back: false, off: 0, tap: 0, side: 0, rest: 60 });
 const RANGE = [0, 260, 210, 280, 105, 460, 300, 170, 280]; // from how far each gun is worth firing
 const { left: L, right: R, up: U, down: D, attack: F, block: G, shoot: H, toss: J } = Btn;
 const middle = (o: Fighter) => o.y - heightOf(o) / 2;
@@ -49,6 +52,7 @@ const support = (w: World, x: number, y: number) => { const sea = seaOf(w); retu
 /** The keys this fighter holds this tick. The last check keeps them from stepping into nothing. */
 export function botInput(w: World, i: number, b: Brain): number {
   if (b.map !== w.map) Object.assign(b, newBrain(b.level), { map: w.map }); // another map: the old ways and places mean nothing here
+  const special = usePower(w, i, b); if (special >= 0) return special;
   const f = w.fighters[i], k = decide(w, i, b), way = b.path[0]?.edge.way; if (!f?.active || f.mode !== 'move') return k;
   const dir = k & R ? 1 : k & L ? -1 : 0;
   if (f.grounded) {
@@ -61,6 +65,28 @@ export function botInput(w: World, i: number, b: Brain): number {
     if (d < 1e9) return x > f.x ? R : L;
   }
   return k;
+}
+/** Is now a good moment for the special power? Returns the side to look at, 0 for no. */
+function goodMoment(w: World, i: number, f: Fighter): number {
+  const foes = w.fighters.filter((o, j) => j !== i && standing(o) && !mates(w, i, j) && !o.safeT && o.mode !== 'down' && o.mode !== 'ice').map(o => ({ o, dx: o.x - f.x, far: Math.abs(o.x - f.x), dy: Math.abs(o.y - f.y) })).sort((a, c) => a.far - c.far), side = (q?: { dx: number }) => q ? Math.sign(q.dx) || 1 : 0;
+  switch (f.power) {
+    case DASH: { const q = foes.find(q => q.far > 28 && q.far < dashLength - 20 && q.dy < 14), s = side(q); return s && [.5, .75, 1, 1.1].every(k => support(w, f.x + s * dashLength * k, f.y)) ? s : 0; }
+    case HACK: return side(foes.find(q => q.o.gun > 0 && q.far > 90 && q.far < 330));
+    case FREEZE: return side(foes.find(q => q.far > 20 && q.far < 120 && q.dy < 12 && sees(w, f.x, f.y - 14, q.o.x, middle(q.o))));
+    case WAVE: return side(foes.find(q => q.far > 24 && q.far < 105 && q.dy < 4 && sees(w, f.x, f.y - 6, q.o.x, q.o.y - 6)));
+    case STEP: return side(foes.find(q => q.far > 45 && Math.hypot(q.dx, q.dy) < 220));
+    case SLAM: return side(foes.find(q => q.far < 55 && q.dy < 8));
+  }
+  return 0;
+}
+/** The keys for the special power, or -1 to go on as usual. */
+function usePower(w: World, i: number, b: Brain): number {
+  const f = w.fighters[i]; if (!f?.active || !f.power || (w.match && w.match.phase !== FIGHT)) { b.tap = 0; return -1; }
+  if (b.tap > 0) { if (!['move', 'block'].includes(f.mode)) { b.tap = 0; return -1; } b.tap--; return (b.tap > 5 || b.tap < 3 && b.tap > 0 ? G : 0) | (b.tap < 3 ? b.side > 0 ? R : L : 0); }
+  if (--b.rest > 0 || f.charge < FULL || f.mode !== 'move' || !f.grounded || f.crouch) return -1;
+  b.rest = 12; const side = goodMoment(w, i, f); if (!side || chance(w.tick, i + 77) > (SKILL[b.level] ?? SKILL[1]).clever + .1) return -1;
+  const face = f.face; f.face = side as 1 | -1; const can = ready(w, f, i); f.face = face; if (!can) return -1;
+  b.tap = 9; b.side = side; return 0;
 }
 function decide(w: World, i: number, b: Brain): number {
   const f = w.fighters[i], s = SKILL[b.level] ?? SKILL[1], luck = (n: number) => chance(w.tick * 13 + n, i + 31), was = f.prevInput;
@@ -173,7 +199,7 @@ function decide(w: World, i: number, b: Brain): number {
       if (f.comboT && b.hit < s.punch) return fresh(F); // the rest of the combo comes quickly
       return far > 15 ? to : 0;
     }
-    const range = f.gun && f.ammo ? RANGE[f.gun] : 0, dist = Math.hypot(dx, dy), gunY = muzzleY(f);
+    const range = f.gun && f.ammo && !f.jam ? RANGE[f.gun] : 0, dist = Math.hypot(dx, dy), gunY = muzzleY(f);
     if (b.fire <= 0 && foe.mode !== 'down' && !foe.safeT) {
       const safe = f.gun !== W.RPG || dist > 90;
       if (range && dist < range && dist > 26 && safe && !inWay(boom) && sees(w, f.x, gunY, foe.x, middle(foe))) { b.aim = (luck(9) + luck(10) - 1) * s.miss; b.begun = w.tick; return fresh(H); }

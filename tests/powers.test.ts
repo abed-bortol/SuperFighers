@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { CREW } from '../client/src/fighters.ts';
+import { botInput, newBrain } from '../shared/bots.ts';
+import { MAPS } from '../shared/map.ts';
+import { FIGHT, MATCH_OVER, newMatch } from '../shared/match.ts';
+import { DASH, FREEZE, FULL, HACK, HACKING, POWERS, SLAM, STEP, WAVE, powerOf } from '../shared/powers.ts';
+import { packWorld, unpackWorld } from '../shared/protocol.ts';
+import { Btn, HALF, hurt, newFighter, newWorld, step, type World } from '../shared/sim.ts';
+
+const { left: L, right: R, down: D, attack: F, block: G, shoot: H } = Btn, ALL = [DASH, HACK, FREEZE, WAVE, STEP, SLAM];
+const run = (w: World, n: number, ...k: number[]) => { for (let i = 0; i < n; i++) step(w, k); };
+/** Block twice. */
+const twice = (w: World, k = 0) => { run(w, 2, G); run(w, 3, 0); run(w, 1, G | k); };
+const id = MAPS.findIndex(m => m.solids.some(b => b.w > 560)), floor = MAPS[id].solids.find(b => b.w > 560)!, X = floor.x + 120;
+/** Player 0 with a full bar, the others at these distances, on an empty floor. */
+function scene(power: number, at: number[], teams = at.map(() => 0)) {
+  const w = newMatch(id, [teams.some(t => t) ? 1 : 0, ...teams], 2); w.match!.phase = FIGHT; w.items = []; w.props.forEach(p => { p.hp = 0; });
+  [0, ...at].forEach((dx, i) => { w.fighters[i] = { ...newFighter(X + dx, floor.y), grounded: true, cans: 0, face: i && dx > 0 ? -1 : 1 }; }); Object.assign(w.fighters[0], { power, charge: FULL }); return w;
+}
+
+describe('the bar and the double block', () => {
+  it('belongs to the right fighters', () => { expect(CREW.flatMap((c, i) => powerOf(i) ? [[c.name, POWERS[powerOf(i)].name]] : [])).toEqual([['Boris', 'Ground slam'], ['Abed Dark', 'Shadow step'], ['Abed Fire', 'Fire wave'], ['Abed Ice', 'Freeze'], ['Hadi', 'Hack'], ['Ultimate Hadi', 'Lightning dash']]); });
+  it('fills in 25 seconds, faster with hits given and taken, and only with a power', () => {
+    const w = scene(DASH, [300]); w.fighters[0].charge = 0; run(w, 60 * 12); expect(w.fighters[0].charge).toBeGreaterThan(45); expect(w.fighters[0].charge).toBeLessThan(51); run(w, 60 * 14); expect(w.fighters[0].charge).toBe(FULL); expect(w.fighters[1].charge).toBe(0);
+    const v = scene(DASH, [16]); v.fighters[0].charge = 0; v.fighters[1].power = SLAM; run(v, 1, F); run(v, 20); expect(v.fighters[0].charge).toBeGreaterThan(3); expect(v.fighters[1].charge).toBeGreaterThan(1); hurt(v, v.fighters[0], 20, 1); expect(v.fighters[0].charge).toBeGreaterThan(10);
+  });
+  it('needs block twice, quickly, and a full bar. Blocking and grabbing still work', () => {
+    let w = scene(DASH, [300]); run(w, 20, G); expect(w.fighters[0].mode).toBe('block'); run(w, 20); run(w, 3, G); expect(w.fighters[0].mode).toBe('block'); expect(w.fighters[0].charge).toBe(FULL);
+    w = scene(DASH, [300]); w.fighters[0].charge = FULL - 2; twice(w); expect(w.fighters[0].mode).toBe('block');
+    w = scene(DASH, [300]); twice(w); expect([w.fighters[0].mode, w.fighters[0].charge]).toEqual(['power', 0]); run(w, 60); expect(w.fighters[0].mode).toBe('move'); twice(w); expect(w.fighters[0].mode).toBe('block');
+    w = scene(DASH, [14]); run(w, 2, G); run(w, 1, G | F); run(w, 12, G); expect(w.fighters[0].mode).toBe('hold'); w = scene(0, [300]); w.fighters[0].charge = FULL; twice(w); expect(w.fighters[0].mode).toBe('block');
+  });
+  it('is kept when there is nothing to use it on', () => { for (const [p, at] of [[FREEZE, [-60]], [FREEZE, [260]], [STEP, [400]], [HACK, [500]]] as const) { const w = scene(p, [...at]); twice(w); expect([w.fighters[0].mode, w.fighters[0].charge], POWERS[p].name).toEqual(['block', FULL]); } });
+  it('a hit stops it before it works', () => { const w = scene(HACK, [100]); twice(w); run(w, 20); hurt(w, w.fighters[0], 5, 1, undefined, .3); run(w, 80); expect(w.fighters[1].jam).toBe(0); });
+  it('stays off in a match unless it was switched on, and starts empty in every round', () => {
+    expect(newMatch(1, [0, 0], 1).fighters.map(f => f.power)).toEqual([0, 0]); const w = newMatch(1, [0, 0], 2, false, 1, false, [], [DASH, SLAM]); expect(w.fighters.map(f => [f.power, f.charge])).toEqual([[DASH, 0], [SLAM, 0]]);
+    w.match!.phase = FIGHT; w.fighters[0].charge = 80; hurt(w, w.fighters[1], 999, 1); for (let i = 0; i < 600 && w.match!.round < 2; i++) step(w, []); expect(w.fighters.map(f => [f.power, f.charge])).toEqual([[DASH, 0], [SLAM, 0]]);
+  });
+});
+
+describe('each power', () => {
+  it('lightning dash: through everyone once, safe meanwhile, but not through walls or rollers', () => {
+    const w = scene(DASH, [50, 100, 140]); w.fighters[3].mode = 'down'; twice(w); run(w, 20); expect(w.fighters[0].safeT).toBeGreaterThan(0); expect([w.fighters[1].mode, w.fighters[1].zap > 0]).toEqual(["hurt", true]); run(w, 25); const [f, a, b, c] = w.fighters; expect(f.x - X).toBeGreaterThan(160); expect(f.x - X).toBeLessThan(215); expect([a.health, b.health, c.health]).toEqual([84, 84, 100]);
+    const v = scene(DASH, [-80]); const wall = MAPS[id].solids.find(s => s.y < floor.y - 20 && s.y + s.h > floor.y - 12 && s.x > floor.x + 40 && s.w < 60); if (wall) { v.fighters[0].x = wall.x - 60; twice(v); run(v, 60); expect(v.fighters[0].x).toBeLessThanOrEqual(wall.x - HALF); }
+    const u = scene(DASH, [60]); for (const o of u.fighters) o.x += 200; twice(u, L); run(u, 40); expect(u.fighters[0].x).toBeLessThan(X + 60); expect(u.fighters[1].health).toBe(100);
+  });
+  it('hack: the nearest gun stops for 3 seconds, hands still work', () => {
+    const w = scene(HACK, [90, 200]); run(w, 30, 0, H); expect(w.fighters[1].mode).toBe('aim'); for (const k of [G, G, 0, 0, 0, G]) step(w, [k, H]); run(w, 62, 0, H); const [f, a, b] = w.fighters; expect([f.mode, a.mode, b.jam]).toEqual(['move', 'move', 0]); expect(a.jam).toBeGreaterThan(HACKING.jam - 5);
+    const n = a.ammo; for (let i = 0; i < 5; i++) { run(w, 10, 0, H); run(w, 10); } expect(a.ammo).toBe(n); run(w, 1, 0, F); run(w, 3); expect(a.mode).toBe('attack'); run(w, 120); expect(a.jam).toBe(0); run(w, 20, 0, H); run(w, 10); expect(a.ammo).toBe(n - 1);
+  });
+  it('freeze: ice for a second and a half, a hit breaks it, a raised guard stops it', () => {
+    const w = scene(FREEZE, [90]), o = w.fighters[1]; twice(w); run(w, 20, 0, L); expect(o.mode).toBe('ice'); const x = o.x; run(w, 80, 0, L | F); expect(o.mode).toBe('ice'); expect(Math.abs(o.x - x)).toBeLessThan(12); run(w, 30, 0, L); expect(o.mode).toBe('move'); expect(o.health).toBe(100);
+    const v = scene(FREEZE, [40]); twice(v); run(v, 30); v.fighters[0].x = v.fighters[1].x - 15; run(v, 1, F); run(v, 12); expect(v.fighters[1].mode).toBe('hurt');
+    const u = scene(FREEZE, [90]); run(u, 5, 0, G); for (const k of [G, G, 0, 0, 0, G]) step(u, [k, G]); run(u, 25, 0, G); expect(u.fighters[1].mode).toBe('block'); expect(u.fighters[1].energy).toBeLessThan(60);
+  });
+  it('fire wave: along this floor, lights and knocks down, and not over an edge', () => {
+    const w = scene(WAVE, [70, 130]); twice(w); run(w, 60); expect(w.fires.length).toBeGreaterThan(10); expect(w.fires.every(q => Math.abs(q.y - floor.y) < 1 && q.x > X + 10)).toBe(true); for (const o of w.fighters.slice(1)) { expect(o.health).toBeLessThan(95); expect(o.burn).toBeGreaterThan(0); } expect(w.fighters[0].burn).toBe(0);
+    const v = scene(WAVE, [300]); v.fighters[0].x = floor.x + floor.w - 40; twice(v); run(v, 60); expect(v.fires.length).toBeLessThan(6);
+  });
+  it('shadow step: out behind the enemy, and hits from there', () => {
+    const w = scene(STEP, [120]), [f, o] = w.fighters; twice(w); run(w, 16); expect(f.x).toBeGreaterThan(o.x + 10); expect(f.face).toBe(-1); run(w, 12); expect([o.health, o.mode]).toEqual([82, 'down']); run(w, 30); expect(f.mode).toBe('move');
+  });
+  it('ground slam: everyone near on the floor falls, whoever jumps or blocks does not', () => {
+    const w = scene(SLAM, [-50, 50, 60, 70, 120]), v = (i: number) => w.fighters[i]; for (const k of [G, G, 0, 0, 0, G]) step(w, [k, 0, 0, 0, 0, 0]); let air = 0; for (let i = 0; i < 60; i++) { step(w, [0, 0, 0, i === 14 ? Btn.up : i < 30 && i > 14 ? Btn.up : 0, G, 0]); air = Math.max(air, floor.y - v(0).y); }
+    expect(air).toBeGreaterThan(25); expect(v(1).health).toBe(86); expect(v(2).health).toBe(86); expect(v(3).health).toBe(100); expect(v(4).health).toBe(100); expect(v(5).health).toBe(100); expect(v(1).x).toBeLessThan(X - 55); expect(v(0).mode).toBe('move'); expect(v(0).grounded).toBe(true);
+  });
+  it('ground slam comes back down through a thin floor above, but not through the one it began on', () => {
+    for (const [m, map] of MAPS.entries()) { if (!m) continue; for (const low of map.platforms) { const under = [...map.solids, ...map.platforms].find(b => b !== low && b.y - low.y > 15 && b.y - low.y < 42 && low.x + 12 > b.x && low.x + 30 < b.x + b.w);
+      for (const y of under ? [low.y, under.y] : [low.y]) { const w = newMatch(m, [0, 0], 2); w.match!.phase = FIGHT; w.items = []; w.props.forEach(p => { p.hp = 0; }); const f = w.fighters[0] = { ...newFighter(low.x + 20, y), grounded: true, power: SLAM, charge: FULL }; w.fighters[1].y = -999; w.fighters[1].active = false; w.match!.teams[1] = -1;
+        if (map.solids.some(b => f.x + 5 > b.x && f.x - 5 < b.x + b.w && y > b.y && y - 90 < b.y + b.h) || map.loads.some(l => Math.abs(l.x + l.w / 2 - f.x) < l.w)) continue; twice(w); if (f.mode !== 'power') continue; run(w, 70); expect([Math.round(f.y), f.mode], `${map.name} ${low.x} ${y}`).toEqual([y, 'move']); } } }
+  });
+  it('never kills from full health, and leaves team mates alone', () => {
+    for (const p of ALL) for (const teams of [[0, 0], [1, 2]]) { const w = scene(p, [60, 75], teams); twice(w); run(w, 110); const [, a, b] = w.fighters, hit = (o: typeof a) => o.health < 90 || o.jam > 0 || o.mode === 'ice'; expect(a.health > 50 && b.health > 50, POWERS[p].name).toBe(true); if (teams[0]) { expect(hit(a), POWERS[p].name + ' on a mate').toBe(false); expect(hit(b) || p === FREEZE && w.fighters[2].mode !== 'move' || p === FREEZE, POWERS[p].name).toBe(true); } }
+  });
+});
+
+it('everyone pressing anything with powers always full: nobody ends up in a wall, on any map', () => {
+  for (const [m, map] of MAPS.entries()) { if (!m) continue;
+    const w = newMatch(m, Array(8).fill(0), 0, false, 1, false, [], [...ALL, DASH, STEP]); w.match!.phase = FIGHT; let s = 11 + m; const rnd = () => (s = (s * 16807) % 2147483647); let k: number[] = Array(8).fill(0), used = 0;
+    for (let i = 0; i < 1800; i++) { if (i % 5 === 0) k = k.map(() => (rnd() % 3 ? G * (rnd() % 2) : 0) | rnd() & rnd() & 15); for (const f of w.fighters) { f.charge = FULL; f.health = Math.max(f.health, 60); } step(w, k);
+      for (const f of w.fighters) { if (f.mode === 'power') used++; if (!Number.isFinite(f.x + f.y + f.vx + f.vy)) throw new Error('not a number'); if (['move', 'power', 'ice'].includes(f.mode) && map.solids.some(b => f.x > b.x + 1 && f.x < b.x + b.w - 1 && f.y - 6 > b.y + 1 && f.y - 6 < b.y + b.h - 1)) throw new Error(`${map.name}: in a wall at ${f.x} ${f.y} ${f.mode} ${f.power}`); } }
+    expect(used, map.name).toBeGreaterThan(100);
+  }
+});
+it('arrives the same over the network', () => { const w = scene(FREEZE, [90]); twice(w); run(w, 20); w.fighters[1].zap = 7; const v = unpackWorld(JSON.parse(JSON.stringify(packWorld(w)))); expect(v.fighters[0]).toMatchObject({ mode: 'power', power: FREEZE, charge: w.fighters[0].charge }); expect(v.fighters[1]).toMatchObject({ mode: 'ice', zap: 7 }); });
+it('the practice room gives a full bar in 5 seconds and keeps the power after coming back', () => { const w = newWorld(); w.fighters[0].power = SLAM; run(w, 310); expect(w.fighters[0].charge).toBe(FULL); hurt(w, w.fighters[0], 999, 1); run(w, 600); expect([w.fighters[0].mode, w.fighters[0].power]).toEqual(['move', SLAM]); });
+it('computer fighters use all six powers and finish their matches', () => {
+  const used = new Set<number>(), hit = new Set<number>(); for (const [n, map] of [3, 4, 9, 14, 18].entries()) { const w = newMatch(map, [0, 0, 0, 0], 3, false, n + 3, false, [], n % 2 ? [DASH, HACK, FREEZE, FREEZE] : [WAVE, STEP, SLAM, FREEZE]), b = [2, 2, 1, 2].map(newBrain); let t = 0;
+    while (w.match!.phase !== MATCH_OVER && t++ < 60 * 240) { step(w, w.fighters.map((_, i) => botInput(w, i, b[i]))); for (const f of w.fighters) { if (f.mode === 'power') used.add(f.power); if (f.mode === 'ice') hit.add(FREEZE); if (f.jam) hit.add(HACK); if (f.zap) hit.add(DASH); } } expect(w.match!.phase, MAPS[map].name).toBe(MATCH_OVER); }
+  expect([...used].sort()).toEqual(ALL); expect(hit.size).toBe(3);
+});

@@ -23,7 +23,7 @@ export class NetGame {
   me = -1;
   seats: Seat[] = [];
   goal = 2;
-  rise = false; random = false; pool: number[] = [];
+  rise = false; powers = false; random = false; pool: number[] = [];
   /** The place of the person who made the room. */
   host = -1;
   world?: World;
@@ -52,7 +52,7 @@ export class NetGame {
 
   receive(m: ToClient, now: number) {
     if (m.t === 'hi') this.me = m.i;
-    else if (m.t === 'who') { this.seats = m.p; this.goal = m.goal; this.rise = m.rise; this.host = m.host; this.random = m.random; this.pool = m.pool; }
+    else if (m.t === 'who') { this.seats = m.p; this.goal = m.goal; this.rise = m.rise; this.host = m.host; this.random = m.random; this.pool = m.pool; this.powers = m.powers; }
     else if (m.t === 'pong') { this.busy = m.w ?? 0; const p = now - m.n; this.ping = this.ping ? mix(this.ping, p, 0.3) : p; }
     else if (m.t === 's' || m.t === 'd') {
       if (m.t === 'd' && !this.list) return;

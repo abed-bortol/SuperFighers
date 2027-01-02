@@ -202,6 +202,8 @@ speeds and jump heights will be tuned by playing step 1.
   screen, lightning, and rising water after one minute if chosen in the menu. The practice room is not used for matches.
 - **Step 7, rooms:** ready to try on the same network. Room codes, invite link, QR code, several rooms at
   once, and your place back after a lost connection or a refresh. Internet play comes with step 8.
+- **Special powers:** the first six are ready to try (Ultimate Hadi, Hadi, Abed Ice, Abed Fire, Abed Dark, Boris). A bar that fills
+  up, block twice to use it, on or off in the lobby. The other 16 follow in small groups.
 - **Step 8:** ready to host (`render.yaml`), with messages about 8 times smaller, hits judged by what the attacker saw (at most
   a quarter of a second back), and limits on guessing codes, rooms and connections. Still to do: a match between two homes.
 - **Lobby, settings and sound:** fighter cards with arrows, all maps on one screen, keys that can be changed

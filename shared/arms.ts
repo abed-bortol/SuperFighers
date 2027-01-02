@@ -1,7 +1,8 @@
 // Bullets, bombs, fire, pickups and breakable things.
 import { MAPS, hang, type Box } from './map.ts';
 import { Btn, DT, HALF, heightOf, hurt, setMode, wound, type Fighter, type Mode, type World } from './sim.ts';
-import { seaOf } from './match.ts';
+import { mates, seaOf } from './match.ts';
+import { gaveHit } from './powers.ts';
 import { BODY } from './melee.ts';
 import * as W from './weapons.ts';
 
@@ -124,7 +125,7 @@ export function stepLoads(w: World, full: boolean) {
 }
 const inside = (x: number, y: number, b: Box, pad = 0) => x > b.x - pad && x < b.x + b.w + pad && y > b.y - pad && y < b.y + b.h + pad;
 const DODGE: Mode[] = ['roll', 'tuck', 'down', 'ko'];
-const canHit = (o: Fighter) => o.active && !o.safeT && !DODGE.includes(o.mode);
+export const canHit = (o: Fighter) => o.active && !o.safeT && !DODGE.includes(o.mode);
 /** Bullets, flames and a rocket itself miss someone in a dive. Explosions, boxes and burning floors do not. */
 const canShoot = (o: Fighter) => canHit(o) && o.mode !== 'dive';
 /** Where a fighter was on the screen of whoever attacks. */
@@ -137,7 +138,7 @@ export const spotOf = (o: Fighter): Spot => ({ x: o.x, y: o.y, tall: heightOf(o)
 export const spot = (w: World, i: number, j: number) => seen?.(i, j) ?? spotOf(w.fighters[j]);
 const middle = (o: Fighter) => o.y - heightOf(o) / 2;
 /** Nothing solid between two points. */
-function clear(w: World, x0: number, y0: number, x1: number, y1: number) {
+export function clear(w: World, x0: number, y0: number, x1: number, y1: number) {
   const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 4);
   for (let i = 1; i < n; i++) { const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n; if (mapOf(w).solids.some(b => inside(x, y, b))) return false; }
   return true;
@@ -299,7 +300,7 @@ function meet(w: World, s: Shot, j: number, full: boolean) {
   if (s.kind === W.S_ROCKET && o.mode === 'ride') { burst(w, s, full); return false; }
   if (!full) return false;
   if (s.kind === W.S_ROCKET) { setMode(o, 'ride'); o.sprint = 0; o.crouch = false; o.grounded = false; o.onCargo = 0; s.stuck = j; s.t = W.RIDE.life; return true; }
-  if (s.kind === W.S_OIL) { splash(w, s); o.burn = W.BURN_ROLLS; } else { const damage = hitDamage(k, (at.y - s.y) / at.tall); wound(w, o, damage, dir * 3 * Math.min(40, damage)); }
+  if (s.kind === W.S_OIL) { splash(w, s); o.burn = W.BURN_ROLLS; } else { const damage = hitDamage(k, (at.y - s.y) / at.tall), by = w.fighters[s.owner]; if (by && s.owner !== j && !mates(w, s.owner, j)) gaveHit(by, damage); wound(w, o, damage, dir * 3 * Math.min(40, damage)); }
   return false;
 }
 
