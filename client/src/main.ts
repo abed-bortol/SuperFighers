@@ -193,7 +193,7 @@ const drops = Array.from({ length: 420 }, () => ({ x: Math.random(), y: Math.ran
 
 const TUMBLE = .44; // one turn in the air, after a hard hit
 function look(f: Fighter, firing: boolean): [string, number] {
-  const t = f.modeT; if (f.mode === 'power' || f.mode === 'ice') return pose(f);
+  const t = f.modeT; if (f.mode === 'power' || f.mode === 'ice' || f.mode === 'bubble' || f.mode === 'net') return pose(f);
   if (f.mode === 'roll') return ['roll', Math.floor(t / DEFAULT_TUNING.rollTime * 6) % 4];
   if (f.mode === 'attack') {
     const s = STRIKES[f.strike], name = 'strike' + f.strike;
@@ -385,7 +385,7 @@ function lamps(now: number, t: Things | undefined, shown: Shown[]): Light[] {
 function blockers(shown: Shown[], t: Things | undefined, alpha: number): Box[] {
   const m = MAPS[here], out: Box[] = [...m.solids, ...m.platforms];
   m.loads.forEach((_, i) => { const b = loadAt(world, i, world.tick - 1 + alpha); if (b) out.push(b); });
-  for (const s of shown) if (s.f.mode !== 'ko') { const low = s.f.crouch || !['move', 'aim', 'attack', 'block', 'hold', 'toss', 'climb', 'hurt', 'grab', 'power', 'ice'].includes(s.f.mode); out.push({ x: s.x - 3, y: s.y - (low ? 13 : 24), w: 6, h: low ? 12 : 23 }); }
+  for (const s of shown) if (s.f.mode !== 'ko') { const low = s.f.crouch || !['move', 'aim', 'attack', 'block', 'hold', 'toss', 'climb', 'hurt', 'grab', 'power', 'ice', 'bubble'].includes(s.f.mode); out.push({ x: s.x - 3, y: s.y - (low ? 13 : 24), w: 6, h: low ? 12 : 23 }); }
   t?.props.forEach((p, i) => { if (p.hp > 0) out.push({ x: p.x + 1, y: p.y + 1, w: m.props[i].w - 2, h: m.props[i].h - 1 }); });
   return out;
 }
@@ -581,7 +581,7 @@ function render(now: number, alpha: number, dt: number) {
   }
   for (const s of shown) {
     if (gone.has(s.slot)) continue;
-    const up = ['move', 'climb', 'aim', 'toss', 'attack', 'block', 'grab', 'hurt', 'power', 'ice'].includes(s.f.mode) ? isTall(CREW[s.crew]) ? 41 : 36 : s.f.mode === 'hold' ? 60 : 24, mx = Math.round(s.x) - 9, my = Math.round(s.y) - up;
+    const up = ['move', 'climb', 'aim', 'toss', 'attack', 'block', 'grab', 'hurt', 'power', 'ice', 'bubble'].includes(s.f.mode) ? isTall(CREW[s.crew]) ? 41 : 36 : s.f.mode === 'hold' ? 60 : 24, mx = Math.round(s.x) - 9, my = Math.round(s.y) - up;
     if (s.f.mode === 'ko' && (world.match || s.f.of >= 0)) continue;
     if (!s.me) {
       ui.rect(mx - 1, my - 1, 20, 4).fill('#0a1519').rect(mx, my, 18 * s.f.health / 100, 2).fill(s.f.health > 35 ? '#5fd38a' : '#ff6b57');

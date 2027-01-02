@@ -4,7 +4,7 @@ import { seaOf, mates, standing, FIGHT, TIDE_AT } from './match.ts';
 import { navOf, routes, type Edge, type Spot } from './nav.ts';
 import { ESCAPE, STRIKES } from './melee.ts';
 import { Btn, HALF, heightOf, type Fighter, type World } from './sim.ts';
-import { BLAST, DASH, FREEZE, FULL, HACK, RING, ROAR, SHIELD, SLAM, STEP, THUNDER, TWIN, WAVE, dashLength, ready } from './powers.ts';
+import { BLAST, BUBBLE, CALL, CRANE, DASH, FIST, FREEZE, FULL, GULLS, HACK, NET, PLANE, RING, ROAR, SHIELD, SLAM, STEP, SUPPLY, THUNDER, TURRET, TWIN, WATER, WAVE, dashLength, ready } from './powers.ts';
 import * as W from './weapons.ts';
 
 export const LEVELS = ['Easy', 'Normal', 'Hard'];
@@ -72,7 +72,7 @@ function keysOf(w: World, i: number, b: Brain): number {
 }
 /** Is now a good moment for the special power? Returns the side to look at, 0 for no. */
 function goodMoment(w: World, i: number, f: Fighter): number {
-  const foes = w.fighters.filter((o, j) => j !== i && standing(o) && !mates(w, i, j) && !o.safeT && o.mode !== 'down' && o.mode !== 'ice').map(o => ({ o, dx: o.x - f.x, far: Math.abs(o.x - f.x), dy: Math.abs(o.y - f.y) })).sort((a, c) => a.far - c.far), side = (q?: { dx: number }) => q ? Math.sign(q.dx) || 1 : 0;
+  const foes = w.fighters.filter((o, j) => j !== i && standing(o) && !mates(w, i, j) && !o.safeT && !['down', 'ice', 'bubble', 'net'].includes(o.mode)).map(o => ({ o, dx: o.x - f.x, far: Math.abs(o.x - f.x), dy: Math.abs(o.y - f.y) })).sort((a, c) => a.far - c.far), side = (q?: { dx: number }) => q ? Math.sign(q.dx) || 1 : 0;
   switch (f.power) {
     case DASH: { const q = foes.find(q => q.far > 28 && q.far < dashLength - 20 && q.dy < 14), s = side(q); return s && [.5, .75, 1, 1.1].every(k => support(w, f.x + s * dashLength * k, f.y)) ? s : 0; }
     case HACK: return side(foes.find(q => q.o.gun > 0 && q.far > 90 && q.far < 330));
@@ -85,6 +85,14 @@ function goodMoment(w: World, i: number, f: Fighter): number {
     case THUNDER: return side(foes.find(q => q.far < 280 && Math.abs(q.o.vx) < 40));
     case BLAST: return side(foes.find(q => q.far > 25 && q.far < 180 && q.dy < 12 && sees(w, f.x, f.y - 16, q.o.x, q.o.y - 16)));
     case RING: return side(foes.find(q => q.far < 75 && q.dy < 16));
+    case CALL: return side(foes.find(q => q.far < 150 && q.dy < 40));
+    case SUPPLY: return f.gun > W.PISTOL || foes.some(q => q.far < 70 && q.dy < 20) ? 0 : f.face;
+    case WATER: return side(foes.find(q => q.far < 140 && q.dy < 8));
+    case BUBBLE: case NET: return side(foes.find(q => q.far > 18 && q.far < 105 && q.dy < 12 && sees(w, f.x, f.y - 14, q.o.x, middle(q.o))));
+    case TURRET: return side(foes.find(q => q.far < 190 && q.dy < 60 && sees(w, f.x, f.y - 15, q.o.x, middle(q.o))));
+    case GULLS: return side(foes.find(q => q.far < 260 && q.dy < 160));
+    case CRANE: case PLANE: return side(foes.find(q => q.far > (f.power === PLANE ? 75 : 20) && q.far < 290 && Math.abs(q.o.vx) < 50));
+    case FIST: return side(foes.find(q => q.far > 25 && q.far < 120 && q.dy < 12 && sees(w, f.x, f.y - 17, q.o.x, q.o.y - 15)));
     case SHIELD: return f.health < 75 ? side(foes.find(q => q.far < 120 && q.dy < 30)) : 0;
   }
   return 0;

@@ -38,7 +38,7 @@ export function drawMenu(box: HTMLElement, st: MenuState, act: MenuActions) {
     const turn = (by: number) => { const b = arrow(by, `Place ${i + 1}: ${by < 0 ? 'fighter before' : 'next fighter'}`, () => act.seat(i, { crew: (s.crew + by + CREW.length) % CREW.length })); b.dataset.key = `m${by}${i}`; b.hidden = !s.kind || !mayChange; return b; };
     const hero = make('div', 'hero'); hero.append(turn(-1), portrait(s.crew), turn(1));
     const kinds: [number, string][] = [[EMPTY, 'Nobody'], ...(!st.online && i === 1 ? [[PERSON, 'Player 2'] as [number, string]] : []), ...LEVELS.map((l, k) => [BOT + k, `Computer, ${l.toLowerCase()}`] as [number, string])];
-    card.append(hero, make('b', '', s.kind ? CREW[s.crew].name : 'Empty')); if (st.powers && s.kind) { const p = POWERS[powerOf(s.crew)], line = make('small', 'power', p.name || 'No power yet'); line.title = p.about; card.append(line); }
+    card.append(hero, make('b', '', s.kind ? CREW[s.crew].name : 'Empty')); if (st.powers && s.kind) { const p = POWERS[powerOf(s.crew)], line = make('small', 'power', p.name); line.title = p.about; card.append(line); }
     if (mine || (person && st.online)) card.append(make('p', 'whose', seatName(s, i, st.me, true) + (st.online && i === st.host ? ', room maker' : '')));
     else { const kind = choice(`Place ${i + 1}: who plays`, kinds, s.kind, n => act.seat(i, { kind: n })); kind.disabled = !mayChange; kind.dataset.key = 'k' + i; card.append(kind); }
     const team = choice(`Place ${i + 1}: team`, TEAMS.map((t, k) => [k, t]), s.team, n => act.seat(i, { team: n })); team.disabled = !s.kind || !mayChange; team.dataset.key = 't' + i; if (s.kind) card.append(team);

@@ -41,14 +41,14 @@ fighter), the teams, the map and how many rounds win. Online, the person who mad
 sets the map, the rounds, the water and the computer fighters, and starts the match; everyone picks
 their own fighter and team. When that person leaves, the next one takes over. A match needs at least two people;
 computer fighters can fill the other places. The last fighter or team standing wins the round.
-With "Powers" on, some fighters have a special power, see below. With "Rising water" on, the water comes up after a minute. "Endless rounds" goes on until you leave through the menu. Hold Tab for
+With "Powers" on, every fighter has a special power, see below. With "Rising water" on, the water comes up after a minute. "Endless rounds" goes on until you leave through the menu. Hold Tab for
 the leaderboard: every round won is a point. Esc pauses when you play on one computer.
 
 ## Special powers
 
 Switch them on in the lobby, or try them in Practice. The thin third bar on your card fills up in 25 seconds, and faster when you
 hit or get hit. When it is full, **press block twice quickly**. Without an enemy it could reach, the bar is kept. No power
-kills from full health, a raised guard or a good roll stops most of them, and team mates are left alone (but fire burns everyone).
+kills from full health, a raised guard or a good roll stops most of them, and team mates are left alone (but fire and bombs hurt everyone).
 
 | Fighter | Power |
 |---|---|
@@ -64,8 +64,16 @@ kills from full health, a raised guard or a good roll stops most of them, and te
 | Abed Ultra | Energy blast: a big shot that pushes far away |
 | Scorpion | Fire circle: a ring of fire all around for 3 seconds |
 | Abed Hero | Hero shield: nothing hurts for 2 seconds |
-
-The other fighters get theirs later.
+| Abed | Captain's call: the whole team moves and hits faster for 5 seconds |
+| Billy | Supply drop: a box with a weapon falls next to him |
+| Marlow | Big wave: water pushes everyone ahead away and puts out fires |
+| Brine | Bubble: the enemy ahead floats up in a bubble |
+| Sparks | Turret: a small gun that shoots by itself for 5 seconds |
+| Old Gull | Gull attack: seagulls fly at the nearest enemy |
+| Kelp | Net: holds the enemy ahead for 2 seconds |
+| Rivet | Crane drop: a container falls where the nearest enemy stood |
+| Aicha | Air strike: a plane drops three small bombs |
+| Wissam | Robot punch: the fist flies out and comes back |
 
 ## Controls
 

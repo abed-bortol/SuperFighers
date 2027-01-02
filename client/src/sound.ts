@@ -57,6 +57,10 @@ export const SOUNDS = {
   roar: (a: At) => { hiss(a, 1, .7, 500, 140, 'bandpass', 0, 2.5, .05); tone(a, .5, .6, 150, 62, 'sawtooth', 0, .05); tone(a, .3, .55, 97, 48, 'square', .03, .05); },
   blast: (a: At) => { tone(a, .5, .45, 900, 90, 'sawtooth'); hiss(a, .6, .4, 3000, 300, 'bandpass'); tone(a, .5, .3, 120, 45); },
   shield: (a: At) => { [520, 780, 1040].forEach((f, i) => tone(a, .14, .4, f, f * 1.01, 'sine', i * .05, .02)); },
+  pop: (a: At) => { tone(a, .4, .07, 380, 1100); hiss(a, .2, .05, 4000, 2000, 'bandpass', .03); },
+  water: (a: At) => { hiss(a, .9, 1, 500, 1400, 'bandpass', 0, .6, .15); hiss(a, .35, 1, 3500, 1200, 'highpass', .1, .6, .2); },
+  gull: (a: At) => { [0, .13, .25].forEach((l, i) => tone(a, .14, .1, 1500 - i * 90, 980, 'sawtooth', l, .01)); },
+  engine: (a: At) => { tone(a, .22, 1.3, 95, 70, 'sawtooth', 0, .25); hiss(a, .5, 1.3, 260, 160, 'lowpass', 0, 1, .25); },
   full: (a: At) => { tone(a, .16, .1, 700, 720, 'triangle'); tone(a, .16, .2, 1050, 1080, 'triangle', .09); },
   // Calls and buttons
   round: (a: At) => { tone(a, .22, .12, 440, 440, 'triangle'); }, fight: (a: At) => { tone(a, .3, .5, 880, 870, 'triangle'); tone(a, .14, .4, 1760, 1740); }, over: (a: At) => { tone(a, .26, .18, 590, 580, 'triangle'); tone(a, .26, .45, 440, 430, 'triangle', .18); },
