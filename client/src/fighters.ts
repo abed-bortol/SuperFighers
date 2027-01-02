@@ -76,7 +76,7 @@ export const CREW: Crew[] = [
     head: ['.hh......hh..', '.hgh....hgh..', '.hgghhhhggh..', '..hjjhhhhggg.', '..hjhhhhggkkg', '.hhjhhhggkkkk', '.hhhhhhgkkkkk', '.hhhhhhgeekee', '.HhhhhhgmmmmM', '.HHhhhHggmmmM', '..HHHHHhgmmM.', '.uuiiiuuuuuu.', 'uuuuuiiiuuuuU', '.UUuuuuuuUUU.', '......UuuU...'],
     back: ['.hh.......hh.', '.hhh.....hhh.', '.hhhhhhhhhhh.', '..hhhjjhhhh..', '.hhhjhhhhhhh.', '.hhhjhhhhhhh.', '.hhhhhhhhhhh.', '.hhhhhhhhhHh.', '.HhhhhhhhhHh.', '.HHhhhhhhHHh.', '..HHHHHHHHH..', '.uuiiiuuuuuu.', 'uuuuuiiuuuuuu', 'UuuuuuuuuuuuU', '.UUuuuuuuuUU.'] },
   ...['Hero', 'Dark', 'Fire', 'Ice', 'Ultra'].map((art): Crew => ({ name: 'Abed ' + art, role: 'Captain', coat: 'short', colors: {}, head: [], back: [], art })),
-  ...[['Abed', 'Captain'], ['Billy', 'Field scout']].map(([name, role]): Crew => ({ name, role, coat: 'short', colors: {}, head: [], back: [], art: name })),
+  ...[['Abed', 'Captain'], ['Billy', 'Field scout'], ['Hadi', 'Programmer']].map(([name, role]): Crew => ({ name, role, coat: 'short', colors: {}, head: [], back: [], art: name })),
 ];
 
 /** Below this much health a fighter bleeds a little from the face. */
