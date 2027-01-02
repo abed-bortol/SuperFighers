@@ -1,8 +1,8 @@
 // Special powers. A bar fills up with time, with hits given and hits taken. When it is full, block twice quickly uses it.
-import { addFire, canHit, chance, clear, drop, explode, fullCount, mapOf, spot, walls } from './arms.ts';
+import { addFire, canHit, clear, explode, mapOf, miniGun, ownGun, spot, walls } from './arms.ts';
 import { FIGHT, mates, seaOf } from './match.ts';
 import { DT, HALF, TALL, hurt, roomToStand, setMode, wound, type Fighter, type Mode, type World } from './sim.ts';
-import { BURN_ROLLS, LAST_GUN, PISTOL } from './weapons.ts';
+import { BURN_ROLLS, MINIGUN } from './weapons.ts';
 
 export const DASH = 1, HACK = 2, FREEZE = 3, WAVE = 4, STEP = 5, SLAM = 6, ROAR = 7, TWIN = 8, THUNDER = 9, BLAST = 10, RING = 11, SHIELD = 12,
   CALL = 13, SUPPLY = 14, WATER = 15, BUBBLE = 16, TURRET = 17, GULLS = 18, NET = 19, CRANE = 20, PLANE = 21, FIST = 22;
@@ -22,7 +22,7 @@ export const POWERS: { name: string; about: string }[] = [
   { name: 'Fire circle', about: 'A ring of fire all around for 3 seconds' },
   { name: 'Hero shield', about: 'Nothing hurts for 2 seconds' },
   { name: "Captain's call", about: 'The whole team moves and hits faster for 5 seconds' },
-  { name: 'Supply drop', about: 'A box with a weapon falls from the sky' },
+  { name: 'Supply drop', about: 'A box brings his minigun: 6 seconds, endless bullets' },
   { name: 'Big wave', about: 'Water pushes everyone ahead away' },
   { name: 'Bubble', about: 'The enemy ahead floats up in a bubble' },
   { name: 'Turret', about: 'A small gun that shoots by itself for 5 seconds' },
@@ -56,7 +56,7 @@ export const BLASTING = { wait: .358, end: .708, ticks: 60, speed: 4.2, size: 13
 export const RINGING = { end: .258, ticks: 180, reach: 29, high: 22, damage: 6, near: 160 };
 export const SHIELDING = { end: .208, ticks: 120 };
 export const CALLING = { end: .258, ticks: 300, run: 1.35, hit: 1.6 };
-export const SUPPLYING = { end: .358, ticks: 62, ahead: 24 };
+export const SUPPLYING = { end: .358, falls: 62, gun: 360, ahead: 24 };
 export const FLOODING = { wait: .208, end: .558, ticks: 62, speed: 3.3, wide: 15, damage: 8 };
 export const BUBBLING = { wait: .308, end: .508, reach: 165, time: 1.608, lift: 38, damage: 6 };
 export const GUARDING = { end: .408, ticks: 300, every: 42, reach: 240, damage: 3, ahead: 18 };
@@ -209,7 +209,7 @@ export function stepPower(w: World, f: Fighter, i: number, full: boolean, gravit
     case CALL: {
       f.vx *= .8; if (!f.struck) { f.struck = 1; f.haste = CALLING.ticks; if (full) w.fighters.forEach((o, j) => { if (o.active && o.mode !== 'ko' && mates(w, i, j)) o.haste = CALLING.ticks; }); } if (t > CALLING.end) done(); return;
     }
-    case SUPPLY: if (!f.struck) { f.struck = 1; f.spell = SUPPLYING.ticks; f.tx = Math.max(12, Math.min(mapOf(w).w - 12, f.x + f.face * SUPPLYING.ahead)); if (!clear(w, f.x, f.y - 10, f.tx, f.y - 10)) f.tx = f.x; f.ty = f.y; } f.vx *= .8; if (t > SUPPLYING.end) done(); return;
+    case SUPPLY: if (!f.struck) { f.struck = 1; f.spell = SUPPLYING.falls + SUPPLYING.gun; f.tx = Math.max(12, Math.min(mapOf(w).w - 12, f.x + f.face * SUPPLYING.ahead)); if (!clear(w, f.x, f.y - 10, f.tx, f.y - 10)) f.tx = f.x; f.ty = f.y; } f.vx *= .8; if (t > SUPPLYING.end) done(); return;
     case WATER: if (t >= FLOODING.wait && !f.struck) { f.struck = 1; f.spell = FLOODING.ticks; f.tx = f.x + f.face * 10; f.ty = f.y; f.tj = f.face > 0 ? 1 : 2; } f.vx *= .8; if (t > FLOODING.end) done(); return;
     case BUBBLE: case NET: {
       const net = f.power === NET, q = net ? NETTING : BUBBLING; f.vx *= .8; if (t > q.end) { done(); return; } if (t < q.wait || f.struck) return; f.struck = 1;
@@ -236,11 +236,12 @@ function sweep(w: World, f: Fighter, i: number, wide: number, touches: (at: { x:
 }
 /** One tick of what goes on by itself: the twin, the big shot, the ring, the shield and so on. `tx`, `ty`: where it is, `tj`: see below. */
 export function stepSpell(w: World, f: Fighter, i: number, full: boolean) {
+  if (f.gun === MINIGUN && f.mode !== 'ko' && (!f.spell || f.power !== SUPPLY)) { ownGun(f); if (f.mode === 'aim') { setMode(f, f.perch ? 'climb' : 'move'); f.burst = -2; } } // the time is up: let go of the button first
   if (!f.spell) return;
   switch (f.power) {
     case SHIELD: f.safeT = Math.max(f.safeT, 2); f.burn = 0; return;
     case SUPPLY:
-      if (full && f.spell === 1) { const kinds = Array.from({ length: LAST_GUN }, (_, k) => k + 1).filter(k => k !== PISTOL), kind = kinds[Math.floor(chance(w.tick, i + 5) * kinds.length)]; drop(w, kind, fullCount(kind), f.tx, f.ty - 2); }
+      if (f.spell === SUPPLYING.gun && f.gun !== MINIGUN) { miniGun(f); if (f.mode === 'aim') setMode(f, f.perch ? 'climb' : 'move'); }
       return;
     case WATER: {
       const dir = f.tj & 1 ? 1 : -1, x = f.tx + dir * FLOODING.speed, m = mapOf(w); if (m.solids.some(b => x > b.x && x < b.x + b.w && f.ty - 5 > b.y && f.ty - 5 < b.y + b.h) || ![...m.solids, ...m.platforms].some(b => x > b.x && x < b.x + b.w && Math.abs(b.y - f.ty) < 2)) { f.spell = 0; return; }

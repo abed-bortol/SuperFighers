@@ -31,7 +31,7 @@ export interface Room { map: number; loads: Hung[]; broken: boolean[]; shots: Sh
   /** Moves on with every random choice, so the same start always gives the same weapons. */
   dice: number }
 
-export const fullCount = (kind: number) => kind <= W.LAST_GUN ? W.GUNS[kind]!.ammo : kind <= W.LAST_CAN ? W.CANS[kind - W.LAST_GUN]!.count : W.AID[kind] ? 1 : W.WRENCH.hits;
+export const fullCount = (kind: number) => W.GUNS[kind] ? W.GUNS[kind]!.ammo : kind <= W.LAST_CAN ? W.CANS[kind - W.LAST_GUN]!.count : W.AID[kind] ? 1 : W.WRENCH.hits;
 /** The wait before the next thing, for a number from 0 to 1. */
 const pause = (luck: number) => Math.round(W.NEXT[0] + luck * (W.NEXT[1] - W.NEXT[0]));
 /** This place is empty now. */
@@ -148,12 +148,16 @@ export function chance(a: number, b: number) { let h = Math.imul(a + 1, 37476139
 
 export const muzzleY = (f: Fighter) => f.y - (f.crouch ? 8 : 16);
 
+/** The minigun for the gun in hand, which waits in `tj` until the time is up. */
+export function miniGun(f: Fighter) { f.tj = f.gun * 1000 + f.ammo; f.gun = W.MINIGUN; f.ammo = 1; f.aimT = f.coolT = f.burst = 0; }
+export function ownGun(f: Fighter) { f.gun = Math.floor(f.tj / 1000); f.ammo = f.tj % 1000; f.tj = f.aimT = 0; f.coolT = 12; }
+
 export const throwSpeed = (seconds: number) => W.TOSS.min + (W.TOSS.max - W.TOSS.min) * Math.min(1, seconds / W.TOSS.charge);
 
 /** Fire the gun in hand. `full` is false while a browser only predicts. */
 export function shoot(w: World, f: Fighter, i: number, full: boolean) {
   const g = W.GUNS[f.gun], paid = !!g?.use && f.burst < g.burst!; if (!g || (f.ammo <= 0 && !paid) || f.coolT) return;
-  if (!paid) f.ammo = Math.max(0, f.ammo - (g.use ?? 1)); f.shotN++; f.coolT = g.cool;
+  if (!paid && f.gun !== W.MINIGUN) f.ammo = Math.max(0, f.ammo - (g.use ?? 1)); f.shotN++; f.coolT = g.cool;
   f.aimT = keepAim(g);
   const y = muzzleY(f), way = (deg: number) => { const a = deg * Math.PI / 180; return [Math.cos(a) * f.face, -Math.sin(a)]; };
   const [ux, uy] = way(f.aim + (chance(f.shotN, i) - 0.5) * 2 * (g.spread ?? 0));
@@ -194,6 +198,7 @@ export function stepArms(w: World, only?: Set<number>) {
   pellets.forEach((n, i) => { const o = w.fighters[i]; if (n && Math.abs(n) >= W.PELLETS.knock && o.mode !== 'ko') hurt(w, o, 0, Math.sign(n), { x: 200, y: -150 }); });
   for (const b of w.booms) b.t--; w.booms = w.booms.filter(b => b.t > 0);
   stepFuel(w); stepFires(w);
+  for (const f of w.fighters) if (f.active && f.mode === 'ko' && f.gun === W.MINIGUN) ownGun(f);
   for (const f of w.fighters) if (f.active && f.mode === 'ko' && f.gun > 1) { drop(w, f.gun, f.ammo, f.x, f.y - 2); f.gun = 0; f.ammo = 0; }
   for (const f of w.fighters) if (f.active && f.mode === 'move' && f.grounded) pickUp(w, f, true, true);
   w.items = w.items.filter((q, i) => {
@@ -542,7 +547,7 @@ export function pickUp(w: World, f: Fighter, full: boolean, free = false) {
 }
 const has = (f: Fighter, kind: number) => kind <= W.LAST_GUN ? f.gun : kind <= W.LAST_CAN ? f.cans : W.AID[kind] ? +(f.health >= 100) : f.tool;
 /** Not if we already have as many as we can carry. Healing can always be taken, even only to keep it from the others. */
-const wants = (f: Fighter, q: Item) => !!W.AID[q.kind] || (q.kind <= W.LAST_GUN ? (q.kind === f.gun ? f.ammo : 0) : q.kind <= W.LAST_CAN ? (q.kind - W.LAST_GUN === f.can ? f.cans : 0) : f.tool) < fullCount(q.kind);
+const wants = (f: Fighter, q: Item) => !!W.AID[q.kind] || (q.kind <= W.LAST_GUN ? (f.gun === W.MINIGUN ? Infinity : q.kind === f.gun ? f.ammo : 0) : q.kind <= W.LAST_CAN ? (q.kind - W.LAST_GUN === f.can ? f.cans : 0) : f.tool) < fullCount(q.kind);
 function take(f: Fighter, q: Item) {
   if (W.AID[q.kind]) { f.health = Math.min(100, f.health + W.AID[q.kind].heal); return; }
   const add = (have: number) => Math.min(fullCount(q.kind), have + q.n);

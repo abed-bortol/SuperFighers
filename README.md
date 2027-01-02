@@ -65,7 +65,7 @@ kills from full health, a raised guard or a good roll stops most of them, and te
 | Scorpion | Fire circle: a ring of fire all around for 3 seconds |
 | Abed Hero | Hero shield: nothing hurts for 2 seconds |
 | Abed | Captain's call: the whole team moves and hits faster for 5 seconds |
-| Billy | Supply drop: a box with a weapon falls next to him |
+| Billy | Supply drop: a box brings his own minigun, with endless bullets for 6 seconds. Hold the shoot button to keep firing |
 | Marlow | Big wave: water pushes everyone ahead away and puts out fires |
 | Brine | Bubble: the enemy ahead floats up in a bubble |
 | Sparks | Turret: a small gun that shoots by itself for 5 seconds |

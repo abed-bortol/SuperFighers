@@ -1,7 +1,7 @@
 // Game rules with no drawing, so the browser and a server can run the same code.
 import { MAPS, SPAWN, type Box } from './map.ts';
 import { KICKED, heldBy, isBody, gunOut, landed, shove, chance, damageProp, freshRoom, loadAt, loads, mapOf, pickUp, ridden, shoot, stepArms, stepLoads, toss, walls, type Room, HELD, liftable, lifted, putDown, stepHeld, throwProp, lookWith, spot, type Seen } from './arms.ts';
-import { AIM_MAX, AIM_STEP, GUNS, TOSS_ANGLE, WRENCH, SHOVE } from './weapons.ts';
+import { AIM_MAX, AIM_STEP, GUNS, TOSS_ANGLE, WRENCH, SHOVE, MINIGUN } from './weapons.ts';
 import { READY, mates, seaOf, stepMatch, type Match } from './match.ts';
 import { BUBBLING, CALLING, FREEZING, NETTING, begin, gaveHit, stepPower, stepSpell, tookHit, wearOff } from './powers.ts';
 import { AIR, BLOCK_COST, BODY, COMBO_TICKS, ESCAPE, GRAB, GUARD_BREAK, HOLD_SECONDS, HOLD_SPEED, HOLD_UP, KICK, SAFE_TICKS, STRIKES, THROW, THROWN } from './melee.ts';
@@ -253,7 +253,7 @@ function strike(w: World, f: Fighter, o: Fighter) {
     if (!o.energy) flinch(w, o, GUARD_BREAK);
     return;
   }
-  if (gunOut(o)) { o.gun = o.ammo = o.aimT = 0; o.burst = CANCELLED; } // knocked out of the hand, and gone
+  if (gunOut(o) && o.gun !== MINIGUN) { o.gun = o.ammo = o.aimT = 0; o.burst = CANCELLED; } // knocked out of the hand, and gone
   hurt(w, o, s.damage, f.face, s.knock, s.stun); gaveHit(f, s.damage);
 }
 
@@ -468,6 +468,8 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
       if (pressed(Btn.block)) { setMode(f, f.mode === 'aim' && f.perch ? 'climb' : 'move'); f.aimT = 0; f.burst = CANCELLED; } // change your mind
       else if (f.mode === 'toss') { if (!held(Btn.toss)) { toss(w, f, i, f.modeT); setMode(f, 'attack'); f.strike = THROW; } }
       else {
+        // The minigun fires as long as the button is held
+        if (f.gun === MINIGUN) { if (!held(Btn.shoot)) setMode(f, f.perch ? 'climb' : 'move'); else if (!f.coolT) shoot(w, f, i, full); break; }
         // Nothing fires until the button is let go
         if (!f.burst && !held(Btn.shoot)) f.burst = f.coolT > 10 ? -1 : g?.burst ?? 1;
         if (f.burst > 0 && !f.coolT) { shoot(w, f, i, full); if (!--f.burst) f.burst = -1; }

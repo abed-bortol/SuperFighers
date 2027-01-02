@@ -2,7 +2,7 @@ import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import { CRANE_DECK, MAPS, RANDOM_MAP, arenaFor, poolOf, randomArena, type Box } from '../../shared/map.ts';
 import { ESCAPE, STRIKES } from '../../shared/melee.ts';
-import { BLINKS, GUN_OUT, FLAMER, GUNS, LAST_GUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, TAKE_REACH, itemName } from '../../shared/weapons.ts';
+import { BLINKS, GUN_OUT, FLAMER, GUNS, LAST_GUN, MINIGUN, RPG, SHOTGUN, SHOTS, S_FUSE, S_ROCKET, S_TAR, TAKE_REACH, itemName } from '../../shared/weapons.ts';
 import { type Prop, FLIES, HELD, burnedOut, inPieces, itemNear, loadAt, muzzleY, throwSpeed } from '../../shared/arms.ts';
 import { MOVERS, PLACE_LIGHTS, liftArt, liftLooks } from './depths.ts';
 import { Bursts } from './burst.ts';
@@ -10,7 +10,7 @@ import { charred, embers } from './char.ts';
 import { Flames } from './fire.ts';
 import { Magic, TINTS, pose, twin, veil } from './magic.ts';
 import { BLAST, DASH, FULL, POWERS, RING, SHIELD, powerOf } from '../../shared/powers.ts';
-import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
+import { FLYING, GEAR, MINI, barrel, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, FIRST_BODY, MOST_BODIES, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type World } from '../../shared/sim.ts';
 import { LOOSE, SHOULDER, AIM_HAND, ANIM, BLEEDS, CREW, DIVE_TILTS, FOOT, PERCH, SIZE, drawFrame, facePicture, isTall } from './fighters.ts';
 import { Cloak, Gulls, Post, Swarm, rgb, type Light, type Look } from './effects.ts';
@@ -131,7 +131,7 @@ for (const h of heroes) h.anchor.set(FOOT.x, FOOT.y);
 view.addChild(backSea, wall, moving, roomArt, cable, hung, panes, lights);
 const glowTex = tex(art.glow());
 const crowd = new Container({ sortableChildren: true }); crowd.addChild(...heroes, ...twins); for (const h of twins) { h.anchor.set(FOOT.x, FOOT.y); h.visible = false; h.zIndex = .4; }
-const gearTex = GEAR.map(a => a && tex(a.cv)), flyTex = FLYING.map(a => tex(a.cv)), crateTex = tex(crate()), drumTex = Array.from({ length: 10 }, (_, n) => tex(drum(n)));
+const gearTex = GEAR.map(a => a && tex(a.cv)), miniTex = MINI.map(a => tex(a.cv)), flyTex = FLYING.map(a => tex(a.cv)), crateTex = tex(crate()), drumTex = Array.from({ length: 10 }, (_, n) => tex(drum(n)));
 const propBox = new Container(), things = new Container(), guns = heroes.map(() => new Sprite());
 /** Sprites handed out anew each frame, for things that come and go. */
 const pool: Sprite[] = []; let used = 0;
@@ -330,11 +330,11 @@ function burn(t: Things, now: number, dt: number, shown: Shown[]) {
 }
 /** The weapon in a fighter's hands. Guns only come out to aim and shoot. */
 function drawGun(s: Shown) {
-  const g = guns[s.slot], f = s.f, swing = f.mode === 'attack' && f.tool && f.strike < 2, aim = f.mode === 'aim', perch = f.perch && (aim || f.mode === 'climb'), out = (f.mode === 'move' || perch) && memory.get(s.slot)!.fired > 0, kind = swing ? LAST_GUN + 4 : f.mode === 'toss' ? f.can + LAST_GUN : aim || out ? memory.get(s.slot)!.gun : 0;
+  const g = guns[s.slot], f = s.f, swing = f.mode === 'attack' && f.tool && f.strike < 2, aim = f.mode === 'aim', perch = f.perch && (aim || f.mode === 'climb'), out = (f.mode === 'move' || perch) && memory.get(s.slot)!.fired > 0, kind = swing ? LAST_GUN + 4 : f.mode === 'toss' ? f.can + LAST_GUN : f.gun === MINIGUN && (aim || f.mode === 'move') ? MINIGUN : aim || out ? memory.get(s.slot)!.gun : 0;
   if (!kind || !gearTex[kind]) { g.visible = false; return; }
   const a = GEAR[kind]!;
-  const at = f.aim * Math.PI / 180, spot = [(perch ? PERCH : 1) + Math.cos(at) * AIM_HAND, (f.crouch ? -8 : -15) - Math.sin(at) * AIM_HAND], [hx, hy] = swing ? [f.modeT < .05 ? 2 : 14, -17] : f.mode === 'toss' ? [-8, -20] : spot;
-  g.visible = true; g.texture = gearTex[kind]!; g.anchor.set(a.ax, a.ay); g.scale.x = f.face; g.alpha = heroes[s.slot].alpha; g.zIndex = heroes[s.slot].zIndex + .5;
+  const at = kind === MINIGUN && !aim && !out ? 0 : f.aim * Math.PI / 180, spot = [(perch ? PERCH : 1) + Math.cos(at) * AIM_HAND, (f.crouch ? -8 : -15) - Math.sin(at) * AIM_HAND], [hx, hy] = swing ? [f.modeT < .05 ? 2 : 14, -17] : f.mode === 'toss' ? [-8, -20] : spot;
+  g.visible = true; g.texture = kind === MINIGUN ? miniTex[memory.get(s.slot)!.fired > .2 && !still ? Math.floor(performance.now() / 40) % 3 : 0] : gearTex[kind]!; g.anchor.set(a.ax, a.ay); g.scale.x = f.face; g.alpha = heroes[s.slot].alpha; g.zIndex = heroes[s.slot].zIndex + .5;
   g.position.set(heroes[s.slot].x + hx * f.face, heroes[s.slot].y + hy); g.rotation = f.face * (swing ? (f.modeT < .05 ? -2 : 2.9) : aim || out ? -at : 0);
 }
 
@@ -417,7 +417,7 @@ function effects(shown: Shown[], dt: number) {
     if (f.shotN > m.shotN && f.mode !== 'attack') { muzzle(f, x, y, f.gun || m.gun); m.fired = GUN_OUT / 60; if (f.gun) m.gun = f.gun; }
     // Out of bullets, or punched out of the hand: the gun falls and is gone. After a knock-out it may lie on the floor instead
     const lies = f.mode === 'ko' && world.items.some(q => q.kind === m.gun && Math.abs(q.x - x) < 40 && Math.abs(q.y - y) < 60); if (lies) m.gun = 0;
-    if (m.gun && !f.gun && (m.fired <= dt || ['hurt', 'down', 'ko'].includes(f.mode))) { hear('empty', x, y, 1, slot); fallen.push({ kind: m.gun, x: x + f.face * 8, y: y - 14, vx: f.face * 25, vy: -70, t: 0 }); m.gun = 0; }
+    if (m.gun && (!f.gun || (m.gun === MINIGUN && f.gun !== MINIGUN)) && (m.gun === MINIGUN || m.fired <= dt || ['hurt', 'down', 'ko'].includes(f.mode))) { hear('empty', x, y, 1, slot); fallen.push({ kind: m.gun, x: x + f.face * 8, y: y - 14, vx: f.face * 25, vy: -70, t: 0 }); m.gun = 0; }
     const { glow } = CREW[who]; if (glow && !still && f.mode !== 'ko' && Math.random() < dt * 6) bits.push({ x: x + (Math.random() - .5) * 22, y: y - Math.random() * 22, vx: 0, vy: -26, life: .4 + Math.random() * .5, color: Math.random() < .5 ? glow : '#fff0a0', size: 1, g: -10 }); // sparks rise
     if (!m.grounded && f.grounded && m.vy > 200) spray(8, x, y, ['#d8cdb4', '#8d9a94'], 90, 120, 12);
     // Healed: green crosses rise
@@ -454,8 +454,8 @@ const cards = heroes.slice(0, MAX_PLAYERS).map((_, slot) => {
   const q = <T extends HTMLElement = HTMLElement>(s: string) => el.querySelector<T>(s)!, was: Record<string, unknown> = {}; $('hud').append(el);
   const set = (key: string, value: unknown, apply: () => void) => { if (was[key] !== value) { was[key] = value; apply(); } };
   const gear = (id: string, kind: number, left: number) => {
-    const box = q('.' + id), img = box.querySelector('img')!; set(id, kind, () => { box.hidden = !kind; if (kind) { const c = GEAR[kind]!.cv; img.src = icons[kind]!; img.width = c.width * 2; img.height = c.height * 2; img.alt = img.title = itemName(kind); } });
-    set(id + 'n', left, () => { box.querySelector('i')!.textContent = String(left); });
+    const box = q('.' + id), img = box.querySelector('img')!; set(id, kind, () => { box.hidden = !kind; if (kind) { const c = GEAR[kind]!.cv; img.src = icons[kind]!; const k = kind === MINIGUN ? 1 : 2; img.width = c.width * k; img.height = c.height * k; img.alt = img.title = itemName(kind); } });
+    set(id + 'n', kind === MINIGUN ? -1 : left, () => { box.querySelector('i')!.textContent = kind === MINIGUN ? '∞' : String(left); });
   };
   return (s: Shown | undefined) => {
     set('here', !!s, () => { el.hidden = !s; }); if (!s) return; const f = s.f, name = CREW[s.crew].name, mt = world.match, won = mt?.wins[slot] ?? 0;
@@ -576,7 +576,7 @@ function render(now: number, alpha: number, dt: number) {
   // Where the shot or throw will go. Online you only see your own
   for (const s of shown) if (human(s.slot) || (!link && !world.match)) {
     const g = s.f, a = g.aim * Math.PI / 180, ux = Math.cos(a) * g.face, uy = -Math.sin(a), my = s.y + muzzleY(g) - g.y;
-    if (g.mode === 'aim' && g.burst <= 0) for (let i = 0, d = AIM_HAND + barrel(g.gun) + 5; i < 12; i++, d += 8) ui.rect(Math.round(s.x + ux * d) - 1, Math.round(my + uy * d) - 1, 2, 2).fill({ color: '#ffe27a', alpha: .95 - i * .07 });
+    if (g.mode === 'aim' && g.burst <= 0 && g.gun !== MINIGUN) for (let i = 0, d = AIM_HAND + barrel(g.gun) + 5; i < 12; i++, d += 8) ui.rect(Math.round(s.x + ux * d) - 1, Math.round(my + uy * d) - 1, 2, 2).fill({ color: '#ffe27a', alpha: .95 - i * .07 });
     if (g.mode === 'toss') { const v = throwSpeed(g.modeT), fall = SHOTS[S_FUSE].gravity; for (let i = 1; i < 13; i++) { const q = i * .05; ui.rect(Math.round(s.x + (ux * v + g.vx * .5) * q) - 1, Math.round(my - 3 + uy * v * q + fall * q * q / 2) - 1, 2, 2).fill({ color: '#ffe27a', alpha: .95 - i * .06 }); } }
   }
   for (const s of shown) {

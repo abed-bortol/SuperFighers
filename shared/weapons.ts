@@ -25,10 +25,13 @@ export const WRENCH = { name: 'Pipe wrench', hits: 10, damage: 6, reach: 5 };
 /** Things lying around: 1-8 guns, 9-11 throwables, 12 the wrench, 13 the bandage, 14 the medkit. */
 /** Crane loads: how much their cable takes. Whoever they fall on is out. */
 export const LOAD = { cable: 12 };
+/** Only Billy's power gives it, so it never lies around: it fires as long as the button is held and never runs empty. */
+export const MINIGUN = 15;
+GUNS[MINIGUN] = { name: 'Minigun', ammo: 1, cool: 4, kick: 4, spread: 2.5, shot: 10, long: true };
 export const LAST_GUN = 8, LAST_CAN = 11, TOOL = 12, BANDAGE = 13, MEDKIT = 14;
 /** Health given back. */
 export const AID: Record<number, { name: string; heal: number }> = { [BANDAGE]: { name: 'Bandage', heal: 25 }, [MEDKIT]: { name: 'Medkit', heal: 100 } };
-export const itemName = (kind: number) => kind <= LAST_GUN ? GUNS[kind]!.name : kind <= LAST_CAN ? CANS[kind - LAST_GUN]!.name : AID[kind]?.name ?? WRENCH.name;
+export const itemName = (kind: number) => GUNS[kind] ? GUNS[kind]!.name : kind <= LAST_CAN ? CANS[kind - LAST_GUN]!.name : AID[kind]?.name ?? WRENCH.name;
 
 export const S_ROCKET = 4, S_PELLET = 5, S_FUSE = 6, S_TAR = 7, S_OIL = 8;
 export interface ShotKind { speed: number; gravity: number; life: number; bounce?: number; blast?: { r: number; damage: number };
@@ -47,6 +50,7 @@ export const SHOTS: ShotKind[] = [
   { speed: 0, gravity: 800, damage: 0, life: 150, blast: { r: 50, damage: 46 } },
   { speed: 0, gravity: 800, damage: 0, life: 300 },
   { speed: 410, gravity: 0, damage: 4.2, life: 130 },
+  { speed: 410, gravity: 0, damage: 2.8, life: 130 }, // the minigun: two thirds of the assault rifle
 ];
 /** A fighter hit by a rocket is carried along and steers it, in degrees per tick, until it hits something. */
 export const RIDE = { speed: 250, turn: 4.8, life: 420, takes: 26 }; // takes: anyone this close to the crash goes down too

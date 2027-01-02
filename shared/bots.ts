@@ -30,7 +30,7 @@ export interface Brain {
   off: number;
 }
 export const newBrain = (level: number): Brain => ({ map: -1, level, path: [], think: 0, foe: -1, fire: 40, hit: 0, aim: 0, low: 0, sprint: 0, roll: 0, stuck: 0, x: 0, y: 0, dodge: 0, key: 0, pause: 0, begun: -1, want: -1, skip: -1, bad: -1, sulk: 0, same: 0, at: -1, back: false, off: 0, tap: 0, side: 0, rest: 60 });
-const RANGE = [0, 260, 210, 280, 105, 460, 300, 170, 280]; // from how far each gun is worth firing
+const RANGE = [0, 260, 210, 280, 105, 460, 300, 170, 280, 0, 0, 0, 0, 0, 0, 260]; // from how far each gun is worth firing
 const { left: L, right: R, up: U, down: D, attack: F, block: G, shoot: H, toss: J } = Btn;
 const middle = (o: Fighter) => o.y - heightOf(o) / 2;
 
@@ -86,7 +86,7 @@ function goodMoment(w: World, i: number, f: Fighter): number {
     case BLAST: return side(foes.find(q => q.far > 25 && q.far < 180 && q.dy < 12 && sees(w, f.x, f.y - 16, q.o.x, q.o.y - 16)));
     case RING: return side(foes.find(q => q.far < 75 && q.dy < 16));
     case CALL: return side(foes.find(q => q.far < 150 && q.dy < 40));
-    case SUPPLY: return f.gun > W.PISTOL || foes.some(q => q.far < 70 && q.dy < 20) ? 0 : f.face;
+    case SUPPLY: return side(foes.find(q => q.far > 45 && q.far < 300 && q.dy < 110));
     case WATER: return side(foes.find(q => q.far < 140 && q.dy < 8));
     case BUBBLE: case NET: return side(foes.find(q => q.far > 18 && q.far < 105 && q.dy < 12 && sees(w, f.x, f.y - 14, q.o.x, middle(q.o))));
     case TURRET: return side(foes.find(q => q.far < 190 && q.dy < 60 && sees(w, f.x, f.y - 15, q.o.x, middle(q.o))));
@@ -168,11 +168,12 @@ function decide(w: World, i: number, b: Brain): number {
 
   // ---- Aiming and throwing: keep the button down until it points right ----
   if (f.mode === 'aim') {
+    const mini = f.gun === W.MINIGUN; if (mini && (!foe || foe.mode === 'down' || foe.safeT || inWay(0) || Math.hypot(dx, dy) > RANGE[W.MINIGUN] + 40 || !sees(w, f.x, muzzleY(f), foe.x, middle(foe)))) { b.fire = 8; return 0; }
     if (f.burst) return 0;
-    if (!foe || (b.begun >= 0 && w.tick - b.begun > 130)) return G; // lost them: put the gun down
+    if (!foe || (!mini && b.begun >= 0 && w.tick - b.begun > 130)) return G; // lost them: put the gun down
     let want = Math.atan2(muzzleY(f) - middle(foe), Math.max(4, far)) * 180 / Math.PI + b.aim; want = Math.max(-88, Math.min(88, want));
     const turn = dx * f.face < -4 ? to : 0, off = want - f.aim;
-    if (Math.abs(off) <= 2.1 && !turn && f.modeT * 60 >= s.react && !inWay(boom)) { b.fire = s.shots + W.GUNS[f.gun]!.cool + Math.floor(luck(2) * s.shots * 0.6); return 0; }
+    if (!mini && Math.abs(off) <= 2.1 && !turn && f.modeT * 60 >= s.react && !inWay(boom)) { b.fire = s.shots + W.GUNS[f.gun]!.cool + Math.floor(luck(2) * s.shots * 0.6); return 0; }
     return H | turn | (Math.abs(off) <= 1.5 ? 0 : off > 0 ? (f.aimLock & U ? 0 : U) : f.aimLock & D ? 0 : D);
   }
   if (f.mode === 'toss') {

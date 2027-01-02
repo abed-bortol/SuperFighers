@@ -30,7 +30,7 @@ export const SOUNDS = {
   gun5: (a: At) => { shot(.6, .95, .2, 65, 5200)(a); hiss(a, .22, .7, 1600, 250, 'lowpass', .06); },
   gun6: (a: At) => { tone(a, .7, .16, 160, 48); hiss(a, .6, .55, 700, 3200, 'bandpass', 0, .7, .03); },
   gun7: (a: At) => { hiss(a, 1.3, .24, 500, 1500, 'bandpass', 0, .6, .03); hiss(a, 1, .26, 300, 160, 'lowpass', 0, .7, .02); },
-  gun8: shot(.34, .52, .1, 85, 3000),
+  gun8: shot(.34, .52, .1, 85, 3000), gun15: shot(.3, .46, .08, 75, 2500),
   boom: (a: At) => { hiss(a, 1.1, .9, 2600, 60); tone(a, 1, .55, 130, 28); hiss(a, .25, .5, 5000, 900, 'bandpass', .05); },
   crash: (a: At) => { hiss(a, .9, .5, 1400, 90); tone(a, .8, .3, 110, 40); tone(a, .16, .5, 410, 380, 'square', .01); tone(a, .12, .4, 633, 600, 'square', .02); },
   spark: (a: At) => { tone(a, .22, .18, 1900, 1750, 'square'); tone(a, .14, .24, 2730, 2600); hiss(a, .2, .05, 6000, 4000, 'highpass'); },

@@ -26,13 +26,24 @@ export const GEAR: (Art | undefined)[] = [undefined,
   art(['.wwwww...', 'wSwwwSw..', 'wwwhwww..', 'wwhhhww..', 'wwwhwww..', 'wSwwwSwww', '.wwwwwSSw'], 4, 3),
   art(['....KKKK....', '....K..K....', 'wwwwwwwwwwww', 'wwwwwhhwwwww', 'wwwhhhhhhwww', 'wwwhhhhhhwww', 'wwwwwhhwwwww', 'SSSSSSSSSSSS'], 6, 1),
 ];
+/** Billy's minigun, with the barrels turned a little further in each picture. */
+export const MINI: Art[] = [0, 1, 2].map(turn => {
+  const w = 38, h = 14, raw = canvas(w, h, g => {
+    const r = (x: number, y: number, a: number, b: number, c: string) => { g.fillStyle = c; g.fillRect(x, y, a, b); };
+    r(0, 5, 3, 3, '#39434a'); r(0, 8, 2, 3, '#22343b'); r(3, 3, 11, 8, '#56702f'); r(3, 3, 11, 2, '#8aa850'); r(3, 10, 11, 1, '#33441c'); r(7, 5, 1, 1, '#ffe27a'); r(6, 6, 3, 1, '#ffe27a'); r(7, 7, 1, 1, '#ffe27a'); r(6, 8, 1, 1, '#ffe27a'); r(8, 8, 1, 1, '#ffe27a'); r(5, 1, 7, 1, '#d08a14'); r(5, 2, 1, 1, '#8a5a0c'); r(11, 2, 1, 1, '#8a5a0c');
+    r(14, 1, 3, 12, '#d08a14'); r(14, 1, 1, 12, '#ffe27a'); r(16, 1, 1, 12, '#8a5a0c'); for (let i = 0; i < 4; i++) { const lit = (i + turn) % 3 === 0; r(17, 3 + i * 2, 19, 1, lit ? '#dfe6ea' : '#7f8c94'); r(17, 4 + i * 2, 19, 1, lit ? '#7f8c94' : '#2b353c'); }
+    for (const x of [23, 31]) { r(x, 2, 2, 10, '#d08a14'); r(x, 2, 2, 1, '#ffe27a'); } r(36, 3, 1, 8, '#22343b');
+  }), px = raw.getContext('2d')!.getImageData(0, 0, w, h).data, on = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && px[(y * w + x) * 4 + 3] > 0;
+  return { ax: 6.5 / (w + 2), ay: 8.5 / (h + 2), cv: canvas(w + 2, h + 2, g => { g.fillStyle = '#0a0d12'; for (let y = -1; y <= h; y++) for (let x = -1; x <= w; x++) if (!on(x, y) && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1))) g.fillRect(x + 1, y + 1, 1, 1); g.drawImage(raw, 1, 1); }) };
+});
+GEAR[15] = MINI[0];
 /** How far the end of the barrel is from the grip. */
 export const barrel = (kind: number) => { const a = GEAR[kind]!; return a.cv.width * (1 - a.ax) - 1; };
 const bullet = (row: string) => art([row], row.length - 1, 0);
 /** By entry of SHOTS. */
 export const FLYING: Art[] = [
   bullet('nyw'), bullet('ny'), bullet('nyyww'), bullet('nnyyywwww'), art(['K.....rr', 'KKqqqqrrr', 'K.....RR'], 4, 1), bullet('yw'),
-  { ...GEAR[9]!, ax: .5, ay: .5 }, { ...GEAR[10]!, ax: .5, ay: .5 }, { ...GEAR[11]!, ax: .5, ay: .5 }, bullet('nyyw'),
+  { ...GEAR[9]!, ax: .5, ay: .5 }, { ...GEAR[10]!, ax: .5, ay: .5 }, { ...GEAR[11]!, ax: .5, ay: .5 }, bullet('nyyw'), bullet('nyw'),
 ];
 const R = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
 export const crate = () => canvas(18, 18, g => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CREW } from '../client/src/fighters.ts';
 import { botInput, newBrain } from '../shared/bots.ts';
 import { cheat } from '../shared/cheats.ts';
+import { GUNS, MINIGUN, RIFLE, SHOTS } from '../shared/weapons.ts';
 import { MAPS } from '../shared/map.ts';
 import { FIGHT, MATCH_OVER, newMatch } from '../shared/match.ts';
 import { BLAST, BUBBLE, CALL, CRANE, DASH, FIST, FREEZE, FULL, GULLS, HACK, HACKING, NET, PLANE, POWERS, RING, ROAR, SHIELD, SLAM, STEP, SUPPLY, THUNDER, TURRET, TWIN, WATER, WAVE, powerOf } from '../shared/powers.ts';
@@ -100,7 +101,18 @@ describe('each power', () => {
     const w = scene(CALL, [20, 300], [1, 2]), [f, a, b] = w.fighters; twice(w); run(w, 30); expect([f.haste > 200, a.haste > 200, b.haste]).toEqual([true, true, 0]); const x = f.x, y = b.x; run(w, 60, R, 0, L); expect(f.x - x).toBeGreaterThan((y - b.x) * 1.2); run(w, 300); expect(f.haste).toBe(0);
     const time = (h: number) => { const v = scene(0, [200]); v.fighters[0].haste = h; run(v, 1, F); let n = 0; while (v.fighters[0].mode === 'attack') { run(v, 1); n++; } return n; }; expect(time(99)).toBeLessThan(time(0) - 2);
   });
-  it('supply drop: a weapon lies there after a second, never another pistol', () => { const kinds = new Set<number>(); for (let d = 0; d < 20; d++) { const w = scene(SUPPLY, [200]); w.tick = d * 37; twice(w); run(w, 50); expect(w.items.length).toBe(0); run(w, 25); expect(w.items.length).toBe(1); const [q] = w.items; kinds.add(q.kind); expect(q.kind).toBeGreaterThan(1); expect(q.kind).toBeLessThan(9); expect(Math.abs(q.x - X - 24)).toBeLessThan(2); } expect(kinds.size).toBeGreaterThan(3); });
+  it('supply drop: the minigun comes straight into his hands for 6 seconds, then his own gun is back', () => {
+    const w = scene(SUPPLY, [150]), [f, o] = w.fighters; f.gun = 3; f.ammo = 5; twice(w); run(w, 50); expect(f.gun).toBe(3); run(w, 20); expect([f.gun, w.items.length]).toEqual([MINIGUN, 0]); const n = f.shotN; run(w, 60, H); expect(f.shotN - n).toBeGreaterThan(13); expect([f.gun, f.ammo, f.mode]).toEqual([MINIGUN, 1, 'aim']); expect(o.health).toBeLessThan(80);
+    run(w, 3); expect(f.mode).toBe('move'); const m = f.shotN; run(w, 20); expect(f.shotN).toBe(m); let held = 88; while (f.gun === MINIGUN && held < 999) { run(w, 1, H); held++; } expect(Math.abs(held - 360)).toBeLessThan(8); expect([f.gun, f.ammo, f.mode]).toEqual([3, 5, 'move']); const k = f.shotN; run(w, 40, H); run(w, 20); expect(f.shotN).toBe(k); run(w, 20, H); run(w, 10); expect(f.ammo).toBe(4);
+  });
+  it('the minigun: two thirds of a normal bullet, cannot be knocked away, swapped or left behind', () => {
+    expect(SHOTS[GUNS[MINIGUN]!.shot!].damage / SHOTS[GUNS[RIFLE]!.shot!].damage).toBeCloseTo(2 / 3); expect(GUNS[MINIGUN]!.cool).toBeLessThanOrEqual(GUNS[RIFLE]!.cool);
+    const get = (gun = 0, ammo = 0) => { const w = scene(SUPPLY, [14]); w.fighters[0].gun = gun; w.fighters[0].ammo = ammo; twice(w); run(w, 72); return w; };
+    let w = get(); w.fighters[1].x = w.fighters[0].x + 14; run(w, 1, H); w.fighters[1].face = -1; run(w, 1, H, F); run(w, 12, H); expect(w.fighters[0].gun).toBe(MINIGUN); run(w, 360); expect(w.fighters[0].gun).toBe(0);
+    w = get(3, 5); hurt(w, w.fighters[0], 999, 1); run(w, 3); expect(w.items.map(q => [q.kind, q.n])).toEqual([[3, 5]]); expect(w.fighters[0].gun).toBe(0);
+    w = get(); w.items.push({ kind: 8, x: w.fighters[0].x, y: floor.y, n: 20, t: 0, left: 300 }); run(w, 30); expect([w.fighters[0].gun, w.items.length]).toEqual([MINIGUN, 1]);
+    w = get(3, 5); w.fighters[0].power = DASH; run(w, 1); expect([w.fighters[0].gun, w.fighters[0].ammo]).toEqual([3, 5]);
+  });
   it('big wave: washes everyone on this floor away and puts out fires', () => {
     const w = scene(WATER, [60, 120]), [, a, b] = w.fighters; w.fires.push({ x: X + 90, y: floor.y, t: 200 }); b.burn = 2; twice(w); run(w, 60); expect([a.health, b.health > 85, b.burn]).toEqual([92, true, 0]); expect(a.x).toBeGreaterThan(X + 110); expect(w.fires.length).toBe(0);
     const v = scene(WATER, [60]); v.fighters[1].y -= 120; v.fighters[1].fallFrom = v.fighters[1].y; v.fighters[1].vy = -119; v.fighters[1].grounded = false; twice(v); run(v, 30); expect(v.fighters[1].health).toBe(100);

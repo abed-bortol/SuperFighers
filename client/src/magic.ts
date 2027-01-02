@@ -1,6 +1,8 @@
 // How the special powers look. All drawn here, over the fighters. The rules are in shared/powers.ts.
 import type { Graphics } from 'pixi.js';
 import { BLAST, BLASTING, BOMBING, BUBBLE, BUBBLING, BURNING, CALL, CRANE, DASH, DASHING, FIST, FLOODING, FREEZE, FREEZING, GUARDING, GULLS, HACK, HACKING, LOWERING, NET, NETTING, PECKING, PLANE, PUNCHING, RING, RINGING, ROAR, ROARING, SHIELD, SHIELDING, SLAM, SLAMMING, STEP, STEPPING, STRIKING, SUPPLY, SUPPLYING, THUNDER, TURRET, TWIN, TWINNING, WATER, WAVE } from '../../shared/powers.ts';
+import { MINIGUN } from '../../shared/weapons.ts';
+import { AIM_HAND } from './fighters.ts';
 import type { Fighter } from '../../shared/sim.ts';
 
 /** The color of each power, by number. */
@@ -50,6 +52,8 @@ export function twin(f: Fighter, toX: number): { face: 1 | -1; anim: string; n: 
 function blaze(g: Graphics, x: number, y: number, h: number, k: number, wide = 8) {
   for (let i = -wide / 2; i < wide / 2; i += 2) { const q = h * (1 - Math.abs(i) / (wide / 2 + 1)) * (.6 + .6 * noise(k + i * 7 + x)); box(g, x + i, y - q, 2, q, '#d9481c'); box(g, x + i, y - q * .72, 2, q * .72, '#ff9d3b'); box(g, x + i, y - q * .4, 2, q * .4, '#ffe27a'); }
 }
+/** Billy with his minigun in both hands. */
+const armed = (f: Fighter) => f.gun === MINIGUN && f.spell > 0 && (f.mode === 'aim' || f.mode === 'move');
 /** A net over somebody, standing on (x, y). */
 function net(g: Graphics, x: number, y: number, w: number, h: number) { for (let i = 0; i <= 5; i++) { g.moveTo(x - w / 2 + w * i / 5, y - h + Math.abs(i - 2.5) * h * .14).lineTo(x - w / 2 - 3 + (w + 6) * i / 5, y); } for (let j = 0; j < 5; j++) g.moveTo(x - w / 2 - j * .6, y - h + j * h / 4.2 + 1).lineTo(x + w / 2 + j * .6, y - h + j * h / 4.2 + 1); g.stroke({ width: 1, color: '#d8c890' }); for (let i = 0; i <= 5; i++) box(g, x - w / 2 - 3 + (w + 6) * i / 5 - 1, y - 2, 3, 3, '#5a6478'); }
 const CODE = ['.#..#.#.', '#..#...#', '.#.#..#.'];
@@ -59,7 +63,10 @@ interface Trace { mode: string; power: number; struck: number; x: number; y: num
 export class Magic {
   private was = new Map<number, Trace>();
   /** Behind the fighters: the far half of a ring of fire. */
-  behind(g: Graphics, f: Fighter, x: number, y: number, now: number, still: boolean) { if (f.power === RING && f.spell && f.mode !== 'ko') this.ring(g, f, x, y, now, still, false); }
+  behind(g: Graphics, f: Fighter, x: number, y: number, now: number, still: boolean) {
+    if (armed(f)) { const a = x - f.face * 11, b = y - (f.crouch ? 17 : 24); box(g, a - 5, b - 1, 9, 13, '#0a0d12'); box(g, a - 4, b, 7, 11, '#56702f'); box(g, a - 4, b, 7, 2, '#a8c060'); box(g, a - 2, b + 5, 3, 3, '#ffe27a'); }
+    if (f.power === RING && f.spell && f.mode !== 'ko') this.ring(g, f, x, y, now, still, false);
+  }
   private ring(g: Graphics, f: Fighter, x: number, y: number, now: number, still: boolean, near: boolean) {
     const k = still ? 1 : Math.floor(now / 70), r = RINGING.reach * Math.min(1, (RINGING.ticks - f.spell) / 14), low = Math.min(1, f.spell / 25); for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283 + (still ? 0 : now / 330); if (Math.sin(a) > 0 === near) blaze(g, x + Math.cos(a) * r, y + 1 + Math.sin(a) * 4, 13 * low, k + i * 3, 6); }
   }
@@ -108,8 +115,15 @@ export class Magic {
     if (f.haste && f.mode !== 'ko') { if (Math.random() < dt * 26) spray(1, x - f.face * 4, y - 4, ['#ffd24a', '#fff6c0'], 20, -60, 16); const a = Math.min(1, f.haste / 40); for (let i = 0; i < 3; i++) { const q = (now / 500 + i / 3 + slot * .2) % 1; box(g, x - 9 + i * 8, y - q * 40, 2, 4, '#ffd24a', (1 - q) * a); } }
     const live = f.spell && f.mode !== 'ko', dir = f.tj & 1 ? 1 : -1;
     if (f.power === SUPPLY) {
-      if (live) { const h = (f.spell - 1) * 2.3, a = f.tx, b = f.ty - h; m.orb = { x: a, y: f.ty }; box(g, a - 9, b - 16, 18, 16, '#0a0d16'); box(g, a - 8, b - 15, 16, 14, '#6f8a40'); box(g, a - 8, b - 15, 16, 2, '#a8c060'); box(g, a - 1, b - 15, 2, 14, '#4a5c28'); box(g, a - 6, b - 9, 12, 2, '#ffffff'); for (let j = 0; j < 12; j++) { const w = Math.sqrt(144 - (12 - j) ** 2); box(g, a - w, b - 46 + j, w * 2, 1, j % 4 < 2 ? '#d8dcc0' : '#6f8a40'); } g.moveTo(a - 10, b - 34).lineTo(a - 7, b - 16).moveTo(a + 10, b - 34).lineTo(a + 7, b - 16).stroke({ width: 1, color: '#d8dcc0' }); }
+      if (live && f.spell > SUPPLYING.gun) { const h = (f.spell - SUPPLYING.gun - 1) * 2.3, a = f.tx, b = f.ty - h; m.orb = { x: a, y: f.ty }; box(g, a - 9, b - 16, 18, 16, '#0a0d16'); box(g, a - 8, b - 15, 16, 14, '#6f8a40'); box(g, a - 8, b - 15, 16, 2, '#a8c060'); box(g, a - 1, b - 15, 2, 14, '#4a5c28'); box(g, a - 6, b - 9, 12, 2, '#ffffff'); for (let j = 0; j < 12; j++) { const w = Math.sqrt(144 - (12 - j) ** 2); box(g, a - w, b - 46 + j, w * 2, 1, j % 4 < 2 ? '#d8dcc0' : '#6f8a40'); } g.moveTo(a - 10, b - 34).lineTo(a - 7, b - 16).moveTo(a + 10, b - 34).lineTo(a + 7, b - 16).stroke({ width: 1, color: '#d8dcc0' }); }
       else if (m.orb) { say('wood'); spray(22, m.orb.x, m.orb.y - 8, ['#6f8a40', '#a8c060', '#4a5c28'], 190, 480, 16, true); m.orb = undefined; }
+    }
+    if (armed(f)) { // the belt from his back, the arm and the hands, and how long it stays
+      const s = f.face, aim = f.mode === 'aim' || f.aimT > 0 ? f.aim * Math.PI / 180 : 0, c = Math.cos(aim), n = Math.sin(aim), gx = x + s * (1 + c * AIM_HAND), gy = y - (f.crouch ? 8 : 15) - n * AIM_HAND, at = (u: number, v: number) => [gx + s * (u * c + v * n), gy - u * n + v * c];
+      const [ex, ey] = at(-1, 4), sway = still ? 0 : Math.sin(now / 90) * .8; for (let i = 0; i <= 13; i++) { const q = i / 13, a = x - s * 8 + (ex - x + s * 8) * q, b = y - (f.crouch ? 7 : 14) + (ey - y + (f.crouch ? 7 : 14)) * q + Math.sin(q * 3.14) * (6 + sway); box(g, a, b, 1, 3, '#0a0d12'); box(g, a, b, 1, 2, i % 2 ? '#ffc62e' : '#d08a14'); }
+      const [hx, hy] = at(4, -9), x0 = x + s * 3, y0 = y - (f.crouch ? 12 : 19); for (const [w, color] of [[6, '#0a0d12'], [4, '#566a30'], [2, '#6f8a40']] as const) g.moveTo(x0, y0 - (w === 2 ? 1 : 0)).lineTo(hx, hy - (w === 2 ? 1 : 0)).stroke({ width: w, color });
+      for (const [a, b] of [[hx, hy], [gx - s * 3, gy]]) { box(g, a - 3, b - 3, 6, 6, '#0a0d12'); box(g, a - 2, b - 2, 4, 4, '#5a3a20'); box(g, a - 2, b - 2, 3, 1, '#7a5230'); }
+      const left = Math.min(1, f.spell / SUPPLYING.gun); box(g, x - 13, y - 62, 26, 4, '#08222a'); box(g, x - 12, y - 61, 24 * left, 2, left < .25 && Math.floor(now / 120) % 2 ? '#ff6b57' : '#ffc62e');
     }
     if (f.power === WATER) {
       if (live) { if (!m.orb) { m.orb = { x: f.tx, y: f.ty }; say('water'); } m.orb.x += (f.tx - m.orb.x) * .6; const a = m.orb.x, big = Math.min(1, (FLOODING.ticks - f.spell) / 10) * Math.min(1, f.spell / 8); for (let i = 0; i < 30; i++) { const q = i / 30, h = 34 * big * Math.sin(Math.min(1, q * 1.25) * 1.57) * (1 - Math.max(0, q - .82) * 4), X = a + dir * (i * 2 - 46); box(g, X, f.ty - h, 2, h, '#2a8188', .92); box(g, X, f.ty - h * .55, 2, h * .55, '#1c5f69', .92); box(g, X, f.ty - h - 2, 2, 3, i % 5 < 3 ? '#e9fbf5' : '#8fd6cf'); } if (Math.random() < dt * 45) spray(2, a + dir * 12, f.ty - 26, ['#e9fbf5', '#8fd6cf'], 130, 300, 10); }
