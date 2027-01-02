@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CREW } from '../client/src/fighters.ts';
 import { botInput, newBrain } from '../shared/bots.ts';
+import { cheat } from '../shared/cheats.ts';
 import { MAPS } from '../shared/map.ts';
 import { FIGHT, MATCH_OVER, newMatch } from '../shared/match.ts';
 import { BLAST, BUBBLE, CALL, CRANE, DASH, FIST, FREEZE, FULL, GULLS, HACK, HACKING, NET, PLANE, POWERS, RING, ROAR, SHIELD, SLAM, STEP, SUPPLY, THUNDER, TURRET, TWIN, WATER, WAVE, powerOf } from '../shared/powers.ts';
@@ -31,6 +32,10 @@ describe('the bar and the double block', () => {
     w = scene(DASH, [14]); run(w, 2, G); run(w, 1, G | F); run(w, 12, G); expect(w.fighters[0].mode).toBe('hold'); w = scene(0, [300]); w.fighters[0].charge = FULL; twice(w); expect(w.fighters[0].mode).toBe('block');
   });
   it('is kept when there is nothing to use it on', () => { for (const [p, at] of [[FREEZE, [-60]], [FREEZE, [260]], [STEP, [400]], [HACK, [500]]] as const) { const w = scene(p, [...at]); twice(w); expect([w.fighters[0].mode, w.fighters[0].charge], POWERS[p].name).toEqual(['block', FULL]); } });
+  it('can be filled at once, only for who asks, and only while standing with powers on', () => {
+    const w = scene(DASH, [200]), [f, o] = w.fighters; f.charge = 20; o.power = SLAM; expect(cheat(w, ' Power ', 0)).toBe('Lightning dash is ready. Press block twice.'); expect([f.charge, o.charge]).toEqual([FULL, 0]); expect(cheat(w, 'power', 0)).toContain('already full'); twice(w); expect(f.mode).toBe('power');
+    f.power = 0; f.mode = 'move'; expect(cheat(w, 'power', 0)).toContain('off'); hurt(w, o, 999, 1); expect(cheat(w, 'power', 1)).toContain('You are out'); w.match!.phase = 0; f.power = DASH; expect(cheat(w, 'power', 0)).toContain('Wait');
+  });
   it('a hit stops it before it works', () => { const w = scene(HACK, [100]); twice(w); run(w, 20); hurt(w, w.fighters[0], 5, 1, undefined, .3); run(w, 80); expect(w.fighters[1].jam).toBe(0); });
   it('stays off in a match unless it was switched on, and starts empty in every round', () => {
     expect(newMatch(1, [0, 0], 1).fighters.map(f => f.power)).toEqual([0, 0]); const w = newMatch(1, [0, 0], 2, false, 1, false, [], [DASH, SLAM]); expect(w.fighters.map(f => [f.power, f.charge])).toEqual([[DASH, 0], [SLAM, 0]]);

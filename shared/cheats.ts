@@ -2,6 +2,7 @@
 import { blowDrum, fullCount, mapOf } from './arms.ts';
 import { MAPS } from './map.ts';
 import { FIGHT } from './match.ts';
+import { FULL, POWERS } from './powers.ts';
 import { hurt, revive, type Fighter, type World } from './sim.ts';
 import { RPG } from './weapons.ts';
 
@@ -23,6 +24,7 @@ const COMMANDS: { is: RegExp; run: (w: World, me: Fighter, n: string) => string;
   { is: /^aspirine?$/, alive: true, run: (_, me) => { if (me.health >= 100) return 'Your health is already full.'; me.health = 100; return 'Full health.'; } },
   { is: /^myr[bp]g$/, alive: true, run: (_, me) => { me.gun = RPG; me.ammo = fullCount(RPG); me.aimT = 0; me.burst = Math.min(me.burst, -1); return 'You have an RPG.'; } },
   { is: /^reload$/, alive: true, run: (_, me) => { if (!me.gun || !me.ammo) return 'You have no weapon to reload.'; if (me.ammo >= fullCount(me.gun)) return 'Your weapon is already full.'; me.ammo = fullCount(me.gun); return 'Reloaded.'; } },
+  { is: /^power$/, alive: true, run: (_, me) => { if (!me.power) return 'Powers are off. Switch them on in the lobby.'; if (me.charge >= FULL) return 'Your power is already full.'; me.charge = FULL; return `${POWERS[me.power].name} is ready. Press block twice.`; } },
   { is: /^revive$/, run: (w, me) => { if (!me?.active) return 'You are not in this round.'; if (me.mode !== 'ko') return 'You are still standing.'; revive(w, w.fighters.indexOf(me)); return 'You are back!'; } },
   { is: /^gg$/, alive: true, run: (w, me) => { const others = w.fighters.filter(o => o !== me && o.active && o.mode !== 'ko'); for (const o of others) hurt(w, o, 999, Math.sign(o.x - me.x) || 1); return others.length ? 'Good game!' : 'Nobody else is standing.'; } },
 ];
