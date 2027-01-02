@@ -3,7 +3,7 @@ import { MAPS, SPAWN, type Box } from './map.ts';
 import { KICKED, heldBy, isBody, gunOut, landed, shove, chance, damageProp, freshRoom, loadAt, loads, mapOf, pickUp, ridden, shoot, stepArms, stepLoads, toss, walls, type Room, HELD, liftable, lifted, putDown, stepHeld, throwProp, lookWith, spot, type Seen } from './arms.ts';
 import { AIM_MAX, AIM_STEP, GUNS, TOSS_ANGLE, WRENCH, SHOVE } from './weapons.ts';
 import { READY, mates, seaOf, stepMatch, type Match } from './match.ts';
-import { FREEZING, begin, gaveHit, stepPower, tookHit, wearOff } from './powers.ts';
+import { FREEZING, begin, gaveHit, stepPower, stepSpell, tookHit, wearOff } from './powers.ts';
 import { AIR, BLOCK_COST, BODY, COMBO_TICKS, ESCAPE, GRAB, GUARD_BREAK, HOLD_SECONDS, HOLD_SPEED, HOLD_UP, KICK, SAFE_TICKS, STRIKES, THROW, THROWN } from './melee.ts';
 
 export const DT = 1 / 60;
@@ -107,6 +107,10 @@ export interface Fighter {
   power: number; charge: number; blockT: number;
   /** Ticks left in which the gun does not work, and in which lightning still runs over them. */
   jam: number; zap: number;
+  /** Ticks left in which left and right are swapped. */
+  dizzy: number;
+  /** What a power set going: ticks left, where it is, and who or which way. */
+  spell: number; tx: number; ty: number; tj: number;
   home: { x: number; y: number };
 }
 /** `broken` marks smashed panes. They stay broken for the whole round. */
@@ -136,7 +140,7 @@ const DOUBLE_TAP = 16; // ticks allowed between two taps
 
 export const newFighter = (x = SPAWN.x, y = SPAWN.y): Fighter => ({
   active: true, x, y, vx: 0, vy: 0, face: 1, mode: 'move', modeT: 0, grounded: false, onCargo: 0, crouch: false,
-  of: -1, power: 0, charge: 0, blockT: 0, jam: 0, zap: 0, energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, soft: 0, holding: -1, strike: 0, struck: 0, combo: 0, comboT: 0, attackBuf: 0, stun: 0, safeT: 0, guarded: 0, gun: 1, ammo: 15, can: 1, cans: 3, tool: 0, aim: 0, aimLock: 0, burst: 0, coolT: 0, shotN: 0, burn: 0, calm: 0, code: 0, codeN: 0, codeT: 0, aimT: 0, perch: 0, door: 0, home: { x, y },
+  of: -1, power: 0, charge: 0, blockT: 0, jam: 0, zap: 0, dizzy: 0, spell: 0, tx: 0, ty: 0, tj: 0, energy: 100, health: 100, fallFrom: y, coyote: 0, jumpBuf: 0, dropT: 0, climbLock: 0, prevInput: 0, sprint: 0, tapDir: 0, tapT: 0, downT: 0, splashes: 0, carrying: -1, soft: 0, holding: -1, strike: 0, struck: 0, combo: 0, comboT: 0, attackBuf: 0, stun: 0, safeT: 0, guarded: 0, gun: 1, ammo: 15, can: 1, cans: 3, tool: 0, aim: 0, aimLock: 0, burst: 0, coolT: 0, shotN: 0, burn: 0, calm: 0, code: 0, codeN: 0, codeT: 0, aimT: 0, perch: 0, door: 0, home: { x, y },
 });
 export const newWorld = (map = 0, dice = 1): World => {
   const { starts: [a], partner: b } = MAPS[map];
@@ -356,6 +360,7 @@ export function setMode(f: Fighter, m: Mode) { f.mode = m; f.modeT = 0; if (m ==
 
 function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, full: boolean) {
   if (w.match && f.mode === 'ko' && f.y > seaOf(w) + 24) { f.modeT += DT; return; } // under water
+  if (f.dizzy && f.mode !== 'held') input = input & ~(Btn.left | Btn.right) | (input & Btn.left ? Btn.right : 0) | (input & Btn.right ? Btn.left : 0);
   const held = (b: number) => (input & b) !== 0;
   const pressed = (b: number) => held(b) && !(f.prevInput & b);
   const dir = (held(Btn.right) ? 1 : 0) - (held(Btn.left) ? 1 : 0);
@@ -363,7 +368,7 @@ function stepFighter(w: World, f: Fighter, i: number, input: number, t: Tuning, 
   f.safeT = Math.max(0, f.safeT - 1);
   f.comboT = Math.max(0, f.comboT - 1);
   f.coolT = Math.max(0, f.coolT - 1);
-  f.aimT = Math.max(0, f.aimT - 1); wearOff(w, f);
+  f.aimT = Math.max(0, f.aimT - 1); wearOff(w, f); stepSpell(w, f, i, full);
   f.attackBuf = pressed(Btn.attack) ? 9 : Math.max(0, f.attackBuf - 1);
   if (f.mode === 'held') escape(w, f, i, input, full);
   if (f.mode === 'carried' || f.mode === 'held' || f.mode === 'ride') { f.prevInput = input; return; }

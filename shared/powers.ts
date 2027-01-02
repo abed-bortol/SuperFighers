@@ -4,7 +4,7 @@ import { FIGHT, mates, seaOf } from './match.ts';
 import { DT, HALF, TALL, hurt, roomToStand, setMode, type Fighter, type Mode, type World } from './sim.ts';
 import { BURN_ROLLS } from './weapons.ts';
 
-export const DASH = 1, HACK = 2, FREEZE = 3, WAVE = 4, STEP = 5, SLAM = 6;
+export const DASH = 1, HACK = 2, FREEZE = 3, WAVE = 4, STEP = 5, SLAM = 6, ROAR = 7, TWIN = 8, THUNDER = 9, BLAST = 10, RING = 11, SHIELD = 12;
 /** Name and what it does, by number. */
 export const POWERS: { name: string; about: string }[] = [
   { name: '', about: '' },
@@ -14,9 +14,15 @@ export const POWERS: { name: string; about: string }[] = [
   { name: 'Fire wave', about: 'Fire runs along the floor' },
   { name: 'Shadow step', about: 'Comes out behind the nearest enemy' },
   { name: 'Ground slam', about: 'Everyone near falls' },
+  { name: 'Lion roar', about: 'Left and right are swapped for enemies near, for 2 seconds' },
+  { name: 'Shadow twin', about: 'A shadow fights along for 3 seconds' },
+  { name: 'Thunder', about: 'Lightning strikes where the nearest enemy stands' },
+  { name: 'Energy blast', about: 'A big shot that pushes far away' },
+  { name: 'Fire circle', about: 'A ring of fire all around for 3 seconds' },
+  { name: 'Hero shield', about: 'Nothing hurts for 2 seconds' },
 ];
 /** Which fighter has which power, by their number in the list of fighters. */
-const OWNER: Record<number, number> = { 8: SLAM, 14: STEP, 15: WAVE, 16: FREEZE, 20: HACK, 21: DASH };
+const OWNER: Record<number, number> = { 8: SLAM, 9: THUNDER, 10: RING, 11: ROAR, 12: TWIN, 13: SHIELD, 17: BLAST, 14: STEP, 15: WAVE, 16: FREEZE, 20: HACK, 21: DASH };
 export const powerOf = (crew: number) => OWNER[crew] ?? 0;
 
 export const FULL = 100;
@@ -31,6 +37,13 @@ export const FREEZING = { wait: .28, end: .508, reach: 170, high: 20, ice: 1.508
 export const BURNING = { wait: .25, end: .858, first: 16, apart: 8, flames: 15, life: 100, damage: 8 };
 export const STEPPING = { wait: .22, hit: .38, end: .608, reach: 260, behind: 17, damage: 18 };
 export const SLAMMING = { up: 300, turn: .308, down: 520, reach: 78, damage: 14, end: .358 };
+export const ROARING = { wait: .2, end: .608, reach: 130, high: 60, dizzy: 120 };
+/** What goes on by itself after the pose: `ticks` of it. */
+export const TWINNING = { end: .358, ticks: 180, every: 42, beside: 16, speed: 4.5, damage: 5, stun: .28, reach: 300 };
+export const STRIKING = { mark: .158, hit: .608, end: .858, reach: 320, wide: 18, damage: 20 };
+export const BLASTING = { wait: .358, end: .708, ticks: 60, speed: 4.2, size: 13, damage: 14, push: 340, high: 45 };
+export const RINGING = { end: .258, ticks: 180, reach: 29, high: 22, damage: 6, near: 160 };
+export const SHIELDING = { end: .208, ticks: 120 };
 const AWAY: Mode[] = ['carried', 'held', 'ride', 'ko', 'ice'];
 
 export const gain = (f: Fighter, points: number) => { if (f.power && f.mode !== 'ko') f.charge = Math.min(FULL, f.charge + Math.round(points)); };
@@ -38,7 +51,7 @@ export const gaveHit = (f: Fighter, damage: number) => gain(f, damage * GIVEN);
 export const tookHit = (f: Fighter, damage: number) => gain(f, damage * TAKEN);
 /** The bar fills by itself, and what was done to a fighter wears off. */
 export function wearOff(w: World, f: Fighter) {
-  f.blockT = Math.max(0, f.blockT - 1); f.jam = Math.max(0, f.jam - 1); f.zap = Math.max(0, f.zap - 1);
+  f.blockT = Math.max(0, f.blockT - 1); f.jam = Math.max(0, f.jam - 1); f.zap = Math.max(0, f.zap - 1); f.dizzy = Math.max(0, f.dizzy - 1); f.spell = f.mode === 'ko' ? 0 : Math.max(0, f.spell - 1);
   if (f.power && f.charge < FULL && w.tick % (w.match ? FILL : FILL_PRACTICE) === 0 && (!w.match || w.match.phase === FIGHT)) gain(f, 1);
 }
 
@@ -66,6 +79,8 @@ function beside(w: World, o: Fighter) {
 }
 const stepTarget = (w: World, i: number) => nearest(w, i, STEPPING.reach, o => !!beside(w, o));
 
+/** Close enough to the roar. */
+const hears = (w: World, i: number) => (o: Fighter) => !o.safeT && Math.abs(o.y - w.fighters[i].y) < ROARING.high;
 /** Could it do anything right now? Otherwise the bar is kept. */
 export function ready(w: World, f: Fighter, i: number) {
   if (!f.power || f.charge < FULL || !['move', 'block'].includes(f.mode) || !roomToStand(w, f)) return false;
@@ -74,6 +89,12 @@ export function ready(w: World, f: Fighter, i: number) {
     case HACK: return f.grounded && gunner(w, i) >= 0;
     case FREEZE: return iceTarget(w, i) >= 0;
     case STEP: return stepTarget(w, i) >= 0;
+    case ROAR: return nearest(w, i, ROARING.reach, hears(w, i)) >= 0;
+    case TWIN: return nearest(w, i, TWINNING.reach, () => true) >= 0;
+    case THUNDER: return nearest(w, i, STRIKING.reach, () => true) >= 0;
+    case BLAST: return nearest(w, i, BLASTING.ticks * BLASTING.speed, (o, j) => { const at = spot(w, i, j); return (at.x - f.x) * f.face > 0 && Math.abs(at.y - f.y) < BLASTING.high; }) >= 0;
+    case RING: return nearest(w, i, RINGING.near, () => true) >= 0;
+    case SHIELD: return true;
     default: return f.grounded;
   }
 }
@@ -139,7 +160,55 @@ export function stepPower(w: World, f: Fighter, i: number, full: boolean, gravit
       w.fighters.forEach((o, j) => { if (j === i || !o.grounded || !canHit(o) || mates(w, i, j) || Math.abs(o.x - f.x) > SLAMMING.reach || Math.abs(o.y - f.y) > 14) return; const dir = Math.sign(o.x - f.x) || 1; if (!guards(o, f.x, 45)) hurt(w, o, SLAMMING.damage, dir, { x: 150, y: -200 }); });
       return;
     }
+    case ROAR: {
+      f.vx *= .8; if (t > ROARING.end) { done(); return; } if (t < ROARING.wait || f.struck) return; f.struck = 1; if (!full) return;
+      w.fighters.forEach((o, j) => { if (j === i || !o.active || o.mode === 'ko' || mates(w, i, j) || Math.hypot(o.x - f.x, o.y - f.y) > ROARING.reach || !hears(w, i)(o) || guards(o, f.x, 30)) return; o.dizzy = ROARING.dizzy; o.sprint = 0; });
+      return;
+    }
+    case TWIN: if (f.grounded) f.vx *= .8; if (!f.struck) { f.struck = 1; f.spell = TWINNING.ticks; f.tx = f.x; f.ty = f.y; f.tj = nearest(w, i, TWINNING.reach, () => true); } if (t > TWINNING.end) done(); return;
+    case THUNDER: {
+      f.vx *= .8; if (t > STRIKING.end) { done(); return; }
+      if (t >= STRIKING.mark && !f.struck) { const o = w.fighters[nearest(w, i, STRIKING.reach, () => true)]; f.struck = 1; if (!full && !o) return; if (!o) { done(); f.charge = FULL / 2; return; } f.tx = o.x; f.ty = o.y; return; } // it strikes there, so stepping aside helps
+      if (t < STRIKING.hit || f.struck !== 1) return; f.struck = 2; if (!full) return;
+      w.fighters.forEach((o, j) => { if (j === i || !canHit(o) || mates(w, i, j) || Math.abs(o.x - f.tx) > STRIKING.wide || o.y < f.ty - 60 || o.y > f.ty + 30) return; hurt(w, o, STRIKING.damage, Math.sign(o.x - f.tx) || f.face, { x: 110, y: -200 }); o.zap = 30; });
+      return;
+    }
+    case BLAST: {
+      f.vx *= .8; if (t > BLASTING.end) { done(); return; } if (t < BLASTING.wait || f.struck) return;
+      f.struck = 1; f.spell = BLASTING.ticks; f.tx = f.x + f.face * 14; f.ty = f.y - 16; f.tj = f.face > 0 ? 1 : 2; f.vx = -f.face * 60; return;
+    }
+    case RING: if (!f.struck) { f.struck = 1; f.spell = RINGING.ticks; } f.vx *= .8; if (t > RINGING.end) done(); return;
+    case SHIELD: if (!f.struck) { f.struck = 1; f.spell = SHIELDING.ticks; f.burn = 0; f.safeT = Math.max(f.safeT, 2); } f.vx *= .8; if (t > SHIELDING.end) done(); return;
     default: done();
+  }
+}
+/** One tick of what goes on by itself: the twin, the big shot, the ring, the shield. `tx`, `ty`: where it is, `tj`: see below. */
+export function stepSpell(w: World, f: Fighter, i: number, full: boolean) {
+  if (!f.spell) return;
+  switch (f.power) {
+    case SHIELD: f.safeT = Math.max(f.safeT, 2); f.burn = 0; return;
+    case RING:
+      if (full) w.fighters.forEach((o, j) => {
+        if (j === i || !canHit(o) || o.mode === 'ride' || mates(w, i, j) || Math.abs(o.x - f.x) > RINGING.reach || Math.abs(o.y - f.y) > RINGING.high) return; const dir = Math.sign(o.x - f.x) || f.face;
+        if (o.mode === 'block' && (f.x - o.x) * o.face >= 0) { if (f.spell % 20 === 0) guards(o, f.x, 20); o.vx = dir * 60; return; }
+        hurt(w, o, RINGING.damage, dir, { x: 140, y: -140 }); o.burn = BURN_ROLLS;
+      });
+      return;
+    case BLAST: { // `tj`: 1 flies right, 2 left, and from 4 on one bit for everyone it has hit
+      const dir = f.tj & 1 ? 1 : -1; f.tx += dir * BLASTING.speed; mapOf(w).glass.forEach((b, k) => { if (Math.abs(f.tx - b.x - b.w / 2) < BLASTING.size + b.w / 2 && f.ty > b.y - 8 && f.ty < b.y + b.h + 8) w.broken[k] = true; });
+      if (mapOf(w).solids.some(b => f.tx > b.x && f.tx < b.x + b.w && f.ty > b.y && f.ty < b.y + b.h)) { f.spell = 0; return; }
+      if (full) w.fighters.forEach((o, j) => {
+        if (j === i || f.tj & 4 << j || !canHit(o) || o.mode === 'ride' || mates(w, i, j)) return; const at = spot(w, i, j); if (Math.abs(at.x - f.tx) > BLASTING.size + HALF - 2 || f.ty + 10 < at.y - at.tall || f.ty - 10 > at.y) return;
+        f.tj |= 4 << j; if (!guards(o, f.tx - dir * 20, 50)) hurt(w, o, BLASTING.damage, dir, { x: BLASTING.push, y: -130 });
+      });
+      return;
+    }
+    case TWIN: { // `tj`: who it is after. It flies through everything, always to the other side of them
+      if (!full) return; const fits = (o?: Fighter) => o?.active && !AWAY.includes(o.mode); let o: Fighter | undefined = w.fighters[f.tj];
+      if (!fits(o)) { f.tj = nearest(w, i, TWINNING.reach, () => true); o = w.fighters[f.tj]; }
+      const x = o ? o.x + (f.x <= o.x ? 1 : -1) * TWINNING.beside : f.x - f.face * 18, y = o ? o.y : f.y, d = Math.hypot(x - f.tx, y - f.ty), k = Math.min(1, TWINNING.speed / (d || 1)); f.tx += (x - f.tx) * k; f.ty += (y - f.ty) * k;
+      if (o && f.spell % TWINNING.every === 0 && d < 14 && canHit(o) && !guards(o, f.tx, 15)) hurt(w, o, TWINNING.damage, Math.sign(o.x - f.tx) || 1, undefined, TWINNING.stun);
+    }
   }
 }
 /** Where a dash in this direction ends, for computer fighters. */

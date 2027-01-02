@@ -8,8 +8,8 @@ import { MOVERS, PLACE_LIGHTS, liftArt, liftLooks } from './depths.ts';
 import { Bursts } from './burst.ts';
 import { charred, embers } from './char.ts';
 import { Flames } from './fire.ts';
-import { Magic, TINTS, pose, veil } from './magic.ts';
-import { DASH, FULL, POWERS, powerOf } from '../../shared/powers.ts';
+import { Magic, TINTS, pose, twin, veil } from './magic.ts';
+import { BLAST, DASH, FULL, POWERS, RING, SHIELD, powerOf } from '../../shared/powers.ts';
 import { FLYING, GEAR, barrel, crate, drum } from './gear.ts';
 import { Btn, DEFAULT_TUNING, DT, FIRST_BODY, MOST_BODIES, TUCK, escapeKeys, isFalling, newWorld, step, type Fighter, type World } from '../../shared/sim.ts';
 import { LOOSE, SHOULDER, AIM_HAND, ANIM, BLEEDS, CREW, DIVE_TILTS, FOOT, PERCH, SIZE, drawFrame, facePicture, isTall } from './fighters.ts';
@@ -126,11 +126,11 @@ const rigs = new TilingSprite({ texture: Texture.EMPTY, width: 10, height: 380 }
 const flash = new Graphics(), view = new Container(), backSea = new TilingSprite({ texture: Texture.EMPTY, width: 2600, height: 90 });
 const frontSea = new TilingSprite({ texture: Texture.EMPTY, width: 2600, height: 90 }), deep = new Graphics();
 const whole = new Container(), ui = new Graphics(); whole.addChild(sky, rigs, flash, view); app.stage.addChild(whole, ui); // `ui`: bars and aim dots, never lit
-const cable = new Graphics(), roomArt = new Sprite(), wall = new Sprite(), moving = new Container(), hung = new Container(), lights = new Container(), panes = new Graphics(), fx = new Graphics(), heroes = Array.from({ length: FIRST_BODY + MOST_BODIES }, () => new Sprite());
+const cable = new Graphics(), roomArt = new Sprite(), wall = new Sprite(), moving = new Container(), hung = new Container(), lights = new Container(), panes = new Graphics(), fx = new Graphics(), behindFx = new Graphics(), twins = Array.from({ length: MAX_PLAYERS }, () => new Sprite()), heroes = Array.from({ length: FIRST_BODY + MOST_BODIES }, () => new Sprite());
 for (const h of heroes) h.anchor.set(FOOT.x, FOOT.y);
 view.addChild(backSea, wall, moving, roomArt, cable, hung, panes, lights);
 const glowTex = tex(art.glow());
-const crowd = new Container({ sortableChildren: true }); crowd.addChild(...heroes);
+const crowd = new Container({ sortableChildren: true }); crowd.addChild(...heroes, ...twins); for (const h of twins) { h.anchor.set(FOOT.x, FOOT.y); h.visible = false; h.zIndex = .4; }
 const gearTex = GEAR.map(a => a && tex(a.cv)), flyTex = FLYING.map(a => tex(a.cv)), crateTex = tex(crate()), drumTex = Array.from({ length: 10 }, (_, n) => tex(drum(n)));
 const propBox = new Container(), things = new Container(), guns = heroes.map(() => new Sprite());
 /** Sprites handed out anew each frame, for things that come and go. */
@@ -138,7 +138,7 @@ const pool: Sprite[] = []; let used = 0;
 const place = (t: Texture, x: number, y: number, ax: number, ay: number, turn = 0) => { const s = pool[used++] ??= things.addChild(new Sprite()); s.visible = true; s.texture = t; s.anchor.set(ax, ay); s.position.set(x, y); s.rotation = turn; s.scale.set(1); s.alpha = 1; return s; };
 guns.forEach(g => { g.visible = false; }); crowd.addChild(...guns);
 const flames = new Graphics(), fire = new Flames(heroes.length, app.renderer), bursts = new Bursts(), gone = new Set<number>(), sooted = new Set<number>(), swarm = new Swarm(2600), cloth = new Swarm(6000), birds = new Swarm(1200), smears = new Container();
-view.addChildAt(birds.mesh, 1); view.addChild(propBox, smears, things, bursts.view, fire.back, cloth.mesh, crowd, fire.front, flames, fx, frontSea, deep, swarm.mesh);
+view.addChildAt(birds.mesh, 1); view.addChild(propBox, smears, things, bursts.view, fire.back, behindFx, cloth.mesh, crowd, fire.front, flames, fx, frontSea, deep, swarm.mesh);
 
 /** What a map looks like: painted the first time it is shown. */
 interface Scene { behind?: Texture; movers: Sprite[]; art: Texture; sky: Texture; far: Texture; front: Texture; back: Texture; wet: boolean; low: string; wheel?: Sprite; props: Sprite[]; loads: Sprite[]; lights: Sprite[] }
@@ -174,6 +174,12 @@ const frames = CREW.map(c => Object.fromEntries(Object.entries(ANIM).map(([k, ps
 /** The same without a cloak, for fighters whose cloak is moving cloth. */
 const bareFrames = CREW.map((c, i) => c.colors.r && c.name === 'Thor Wissam' ? Object.fromEntries(Object.entries(ANIM).map(([k, ps]) => [k, later(ps.length, n => LOOSE(ps[n]) ? tex(drawFrame(c, ps[n], true)) : frames[i][k][n])])) : frames[i]);
 /** The same picture with a little blood on the face, painted when first needed. */
+/** A fighter as a purple shadow of itself. */
+const shades = new Map<string, Texture>();
+function shadow(crew: number, anim: string, n: number) {
+  const key = `${crew} ${anim} ${n}`, known = shades.get(key); if (known) return known; const cv = drawFrame({ ...CREW[crew], glow: undefined }, ANIM[anim][n]), g = cv.getContext('2d')!;
+  g.globalCompositeOperation = 'source-atop'; g.globalAlpha = .72; g.fillStyle = '#6a3fd0'; g.fillRect(0, 0, cv.width, cv.height); const t = tex(cv); shades.set(key, t); return t;
+}
 const bloody = new Map<Texture, Texture>();
 function bleeding(crew: number, anim: string, n: number) { const clean = (fancy() ? bareFrames : frames)[crew][anim][n]; let t = bloody.get(clean); if (!t) bloody.set(clean, t = tex(drawFrame(CREW[crew], ANIM[anim][n], clean !== frames[crew][anim][n], true))); return t; }
 interface Bit { /** Turns in 3D while it flies: the axis and how fast. */ spin?: [V3, number]; long?: number; x: number; y: number; vx: number; vy: number; life: number; color: string; size: number; g: number }
@@ -366,7 +372,7 @@ function lamps(now: number, t: Things | undefined, shown: Shown[]): Light[] {
   for (const r of rings) out.push({ x: r.x, y: r.y, reach: r.r * 4.5, color: hex('#ffb060', 3.4 * Math.max(0, 1 - r.t / .3)) });
   if (bolt && bolt.t <= 0) out.push({ x: bolt.x, y: bolt.y - 60, reach: 420, color: hex('#cfeaff', still ? 1 : 3 * Math.max(0, 1 + bolt.t / 15)) });
   for (const s of shown) { const f = s.f, m = memory.get(s.slot)!, a = f.aim * Math.PI / 180, far = AIM_HAND + (m.gun ? barrel(m.gun) : 0); if (m.fired > GUN_OUT / 60 - .07 && m.gun) out.push({ x: s.x + Math.cos(a) * f.face * far, y: s.y + muzzleY(f) - f.y - Math.sin(a) * far, reach: 130, color: hex('#ffd890', still ? .8 : 2) }); if (f.burn > 0 && f.mode !== 'ko') out.push({ x: s.x, y: s.y - 14, reach: 90, color: hex('#ff9a40', .7 * wave(s.slot)) }); else if (burnedOut(f) && !gone.has(s.slot) && embers(f.modeT).hot > .1) out.push({ x: s.x, y: s.y - 8, reach: 80, color: hex('#ff8a38', embers(f.modeT).fire * wave(s.slot) + .15 * embers(f.modeT).hot) }); }
-  for (const { f, x, y } of shown) { const on = f.mode === 'power', k = on ? f.power : f.zap && f.mode !== 'ko' ? DASH : 0; if (k) out.push({ x, y: y - 15, reach: 130, color: hex(TINTS[k], k === DASH ? .8 : .5) }); else if (f.mode === 'ice') out.push({ x, y: y - 18, reach: 80, color: hex('#9fe4ff', .6) }); }
+  for (const { f, x, y } of shown) { const on = f.mode === 'power', k = on ? f.power : f.zap && f.mode !== 'ko' ? DASH : 0; if (k) out.push({ x, y: y - 15, reach: 130, color: hex(TINTS[k], k === DASH ? .8 : .5) }); else if (f.mode === 'ice') out.push({ x, y: y - 18, reach: 80, color: hex('#9fe4ff', .6) }); if (f.spell && f.mode !== 'ko') { if (f.power === BLAST) out.push({ x: f.tx, y: f.ty, reach: 120, color: hex('#14e0f2', 1) }); else if (f.power === RING) out.push({ x, y: y - 6, reach: 110, color: hex('#ff8a38', .9 * wave(x)) }); else if (f.power === SHIELD) out.push({ x, y: y - 16, reach: 80, color: hex('#ffe27a', .45) }); } }
   for (const s of t?.shots ?? []) if (s.kind === S_ROCKET) out.push({ x: s.x, y: s.y, reach: 110, color: hex('#ffb060', 1.6) });
   const near: Light[] = []; for (const q of t?.fires ?? []) if (!near.some(l => Math.hypot(l.x - q.x, l.y - q.y) < 26)) near.push({ x: q.x, y: q.y - 7, reach: 95, color: hex('#ff8a38', 1.05 * wave(q.x) * Math.min(1, q.t / 40)) }); out.push(...near.slice(0, 7));
   const air: Light[] = []; for (const p of fire.flying) if (air.length < 4 && !air.some(l => Math.hypot(l.x - p.x, l.y - p.y) < 45)) air.push({ x: p.x, y: p.y, reach: 100, color: hex('#ff9a40', .3 + .8 * p.heat) }); out.push(...air);
@@ -502,7 +508,7 @@ function render(now: number, alpha: number, dt: number) {
       const tilt = DIVE_TILTS[look(diver.f, false)[1]] ?? 0, a = tilt * Math.PI / 180 * diver.f.face, x = diver.f.face * OVER[0], y = OVER[1];
       h.rotation = a; h.position.set(diver.x + x * Math.cos(a) - y * Math.sin(a), diver.y - 6 + x * Math.sin(a) + y * Math.cos(a)); h.zIndex = 1.2;
     }
-    h.alpha = s.f.safeT && s.f.mode === 'move' && s.f.safeT % 8 < 4 ? .45 : 1; // cannot be hit yet
+    h.alpha = s.f.safeT && !(s.f.power === SHIELD && s.f.spell) && s.f.mode === 'move' && s.f.safeT % 8 < 4 ? .45 : 1; // cannot be hit yet
     const [seenAs, tint] = veil(s.f); if (s.f.mode !== 'ko') { h.alpha *= seenAs; if (tint !== '#ffffff' && h.tint === 0xffffff) h.tint = tint; }
     drawGun(s);
   }
@@ -548,6 +554,11 @@ function render(now: number, alpha: number, dt: number) {
   panes.clear();
   map.glass.forEach((g, n) => { if (world.broken[n]) return; panes.rect(g.x, g.y, g.w, g.h).fill({ color: '#7fe3e0', alpha: .55 }).rect(g.x, g.y, g.w > g.h ? g.w : 1, g.w > g.h ? 1 : g.h).fill('#e9fffb'); if (g.w > g.h) panes.rect(g.x + g.w - 1, g.y - 1, 2, g.h + 2).fill('#e9e6da'); });
   fx.clear();
+  behindFx.clear(); for (const t of twins) t.visible = false;
+  for (const { slot, f, x, y, crew: who } of shown) if (!gone.has(slot) && slot < MAX_PLAYERS) {
+    magic.behind(behindFx, f, x, y, now, still); const to = shown.find(q => q.slot === f.tj), tw = twin(f, to ? to.x : x), at = magic.twinAt(slot); if (!tw || !at) continue;
+    const t = twins[slot]; t.visible = true; t.texture = shadow(who, tw.anim, tw.n); t.position.set(Math.round(at.x), Math.round(at.y) + 1); t.scale.x = tw.face; t.alpha = tw.alpha;
+  }
   for (const { slot, f, x, y } of shown) if (!gone.has(slot)) magic.draw(fx, slot, f, x, y, human(slot), now, dt, still, spray, (name, vol = 1) => hear(name, x, y, vol, slot), q => { shake = Math.max(shake, q); });
   const z0 = world.match?.bolt; // lightning: a flicker first, then the strike
   if (z0) {

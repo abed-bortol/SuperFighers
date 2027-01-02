@@ -6,7 +6,7 @@ import { newFighter, type Fighter, type Mode, type World } from './sim.ts';
 
 /** How many fighters there are to pick from. */
 export const CREWS = 22;
-export const VERSION = 71;
+export const VERSION = 72;
 export const MAX_PLAYERS = 8;
 /** Ticks between two pictures of the game: 60 a second at home, 30 on the internet, where the server is small. */
 export const EVERY = { home: 1, hosted: 2 };
@@ -72,7 +72,7 @@ export const asPacked = ([k, m, b, g, f, r]: unknown[]) => ({ k, m, b, g, f, r }
 const MODES: Mode[] = ['move', 'roll', 'dive', 'slide', 'climb', 'stagger', 'tumble', 'tuck', 'carried', 'down', 'ko', 'attack', 'block', 'grab', 'hold', 'held', 'hurt', 'aim', 'toss', 'ride', 'power', 'ice'];
 const NUMS = ['x', 'y', 'vx', 'vy', 'face', 'modeT', 'energy', 'health', 'fallFrom', 'coyote', 'jumpBuf', 'dropT', 'climbLock', 'prevInput', 'sprint', 'tapDir', 'tapT', 'downT', 'splashes', 'carrying', 'soft',
   'holding', 'strike', 'struck', 'combo', 'comboT', 'attackBuf', 'stun', 'safeT', 'guarded',
-  'gun', 'ammo', 'can', 'cans', 'tool', 'aim', 'aimLock', 'burst', 'coolT', 'shotN', 'burn', 'calm', 'code', 'codeN', 'codeT', 'aimT', 'perch', 'door', 'of', 'power', 'charge', 'blockT', 'jam', 'zap'] as const;
+  'gun', 'ammo', 'can', 'cans', 'tool', 'aim', 'aimLock', 'burst', 'coolT', 'shotN', 'burn', 'calm', 'code', 'codeN', 'codeT', 'aimT', 'perch', 'door', 'of', 'power', 'charge', 'blockT', 'jam', 'zap', 'dizzy', 'spell', 'tx', 'ty', 'tj'] as const;
 const round = (n: number) => Math.round(n * 1e4) / 1e4;
 
 const pack = (f: Fighter, slot: number) =>

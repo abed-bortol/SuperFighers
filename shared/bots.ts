@@ -4,7 +4,7 @@ import { seaOf, mates, standing, FIGHT, TIDE_AT } from './match.ts';
 import { navOf, routes, type Edge, type Spot } from './nav.ts';
 import { ESCAPE, STRIKES } from './melee.ts';
 import { Btn, HALF, heightOf, type Fighter, type World } from './sim.ts';
-import { DASH, FREEZE, FULL, HACK, SLAM, STEP, WAVE, dashLength, ready } from './powers.ts';
+import { BLAST, DASH, FREEZE, FULL, HACK, RING, ROAR, SHIELD, SLAM, STEP, THUNDER, TWIN, WAVE, dashLength, ready } from './powers.ts';
 import * as W from './weapons.ts';
 
 export const LEVELS = ['Easy', 'Normal', 'Hard'];
@@ -51,6 +51,10 @@ function worth(f: Fighter, q: Item) {
 const support = (w: World, x: number, y: number) => { const sea = seaOf(w); return [...walls(w), ...mapOf(w).platforms, ...loads(w)].some(b => x + HALF > b.x && x - HALF < b.x + b.w && b.y >= y - 2 && b.y < Math.min(sea, y + 112)); };
 /** The keys this fighter holds this tick. The last check keeps them from stepping into nothing. */
 export function botInput(w: World, i: number, b: Brain): number {
+  const k = keysOf(w, i, b), f = w.fighters[i]; if (!f?.dizzy || !f.grounded || !(k & (L | R))) return k;
+  return support(w, f.x + (k & R ? -14 : 14), f.y) ? k : k & ~(L | R); // swapped, it would walk off the edge
+}
+function keysOf(w: World, i: number, b: Brain): number {
   if (b.map !== w.map) Object.assign(b, newBrain(b.level), { map: w.map }); // another map: the old ways and places mean nothing here
   const special = usePower(w, i, b); if (special >= 0) return special;
   const f = w.fighters[i], k = decide(w, i, b), way = b.path[0]?.edge.way; if (!f?.active || f.mode !== 'move') return k;
@@ -73,9 +77,15 @@ function goodMoment(w: World, i: number, f: Fighter): number {
     case DASH: { const q = foes.find(q => q.far > 28 && q.far < dashLength - 20 && q.dy < 14), s = side(q); return s && [.5, .75, 1, 1.1].every(k => support(w, f.x + s * dashLength * k, f.y)) ? s : 0; }
     case HACK: return side(foes.find(q => q.o.gun > 0 && q.far > 90 && q.far < 330));
     case FREEZE: return side(foes.find(q => q.far > 20 && q.far < 120 && q.dy < 12 && sees(w, f.x, f.y - 14, q.o.x, middle(q.o))));
-    case WAVE: return side(foes.find(q => q.far > 24 && q.far < 105 && q.dy < 4 && sees(w, f.x, f.y - 6, q.o.x, q.o.y - 6)));
+    case WAVE: return side(foes.find(q => q.far > 20 && q.far < 115 && q.dy < 6 && sees(w, f.x, f.y - 6, q.o.x, q.o.y - 6)));
     case STEP: return side(foes.find(q => q.far > 45 && Math.hypot(q.dx, q.dy) < 220));
     case SLAM: return side(foes.find(q => q.far < 55 && q.dy < 8));
+    case ROAR: return side(foes.find(q => q.far < 100 && q.dy < 40));
+    case TWIN: return side(foes.find(q => q.far < 130 && q.dy < 30));
+    case THUNDER: return side(foes.find(q => q.far < 280 && Math.abs(q.o.vx) < 40));
+    case BLAST: return side(foes.find(q => q.far > 25 && q.far < 180 && q.dy < 12 && sees(w, f.x, f.y - 16, q.o.x, q.o.y - 16)));
+    case RING: return side(foes.find(q => q.far < 75 && q.dy < 16));
+    case SHIELD: return f.health < 75 ? side(foes.find(q => q.far < 120 && q.dy < 30)) : 0;
   }
   return 0;
 }

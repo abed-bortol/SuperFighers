@@ -54,6 +54,9 @@ export const SOUNDS = {
   step: (a: At) => { hiss(a, .7, .28, 2200, 300, 'bandpass', 0, 1, .05); tone(a, .25, .25, 320, 110, 'triangle'); },
   typing: (a: At) => { hiss(a, .3, .02, 3500, 2500, 'bandpass', 0, 3); hiss(a, .25, .02, 3000, 2200, 'bandpass', .07, 3); },
   hacked: (a: At) => { tone(a, .2, .09, 900, 900, 'square'); tone(a, .2, .16, 450, 440, 'square', .1); },
+  roar: (a: At) => { hiss(a, 1, .7, 500, 140, 'bandpass', 0, 2.5, .05); tone(a, .5, .6, 150, 62, 'sawtooth', 0, .05); tone(a, .3, .55, 97, 48, 'square', .03, .05); },
+  blast: (a: At) => { tone(a, .5, .45, 900, 90, 'sawtooth'); hiss(a, .6, .4, 3000, 300, 'bandpass'); tone(a, .5, .3, 120, 45); },
+  shield: (a: At) => { [520, 780, 1040].forEach((f, i) => tone(a, .14, .4, f, f * 1.01, 'sine', i * .05, .02)); },
   full: (a: At) => { tone(a, .16, .1, 700, 720, 'triangle'); tone(a, .16, .2, 1050, 1080, 'triangle', .09); },
   // Calls and buttons
   round: (a: At) => { tone(a, .22, .12, 440, 440, 'triangle'); }, fight: (a: At) => { tone(a, .3, .5, 880, 870, 'triangle'); tone(a, .14, .4, 1760, 1740); }, over: (a: At) => { tone(a, .26, .18, 590, 580, 'triangle'); tone(a, .26, .45, 440, 430, 'triangle', .18); },

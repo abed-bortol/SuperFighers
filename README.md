@@ -58,6 +58,12 @@ kills from full health, a raised guard or a good roll stops most of them, and te
 | Abed Fire | Fire wave: fire runs along the floor |
 | Abed Dark | Shadow step: comes out behind the nearest enemy and hits |
 | Boris | Ground slam: everyone near falls |
+| Tomy | Lion roar: left and right are swapped for enemies near, for 2 seconds |
+| Samar | Shadow twin: a shadow fights along for 3 seconds |
+| Thor Wissam | Thunder: lightning strikes where the nearest enemy stood, so keep moving |
+| Abed Ultra | Energy blast: a big shot that pushes far away |
+| Scorpion | Fire circle: a ring of fire all around for 3 seconds |
+| Abed Hero | Hero shield: nothing hurts for 2 seconds |
 
 The other fighters get theirs later.
 
